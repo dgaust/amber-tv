@@ -762,6 +762,33 @@ fn content_type(i: &MusicItem) -> &'static str {
     }
 }
 
+/// The sample rate and bit depth of tracks already looked up, by rating key (0 when the server did not say).
+static FORMATS: Mutex<Vec<(String, i32, i32)>> = Mutex::new(Vec::new());
+
+/// `item` with its sample rate and bit depth filled in. The server's lists leave them out (only one track's own
+/// page has them), and a speaker has to be told early which tracks it cannot play as stored.
+fn with_audio_format(client: &plx_plex::plex::Client, item: &MusicItem) -> MusicItem {
+    let mut out = item.clone();
+    if out.sample_rate > 0 || out.rk.is_empty() || !out.lossless() {
+        return out;
+    }
+    let known = FORMATS.lock().ok().and_then(|g| g.iter().find(|(rk, ..)| *rk == out.rk).map(|(_, hz, bits)| (*hz, *bits)));
+    let (hz, bits) = known.unwrap_or_else(|| {
+        let (hz, bits) = client.music_item(&out.rk).map_or((0, 0), |d| (d.sample_rate, d.bit_depth));
+        // a failed lookup is not remembered: the next try may get an answer
+        if let (true, Ok(mut g)) = (hz > 0, FORMATS.lock()) {
+            if g.len() > 200 {
+                g.clear();
+            }
+            g.push((out.rk.clone(), hz, bits));
+        }
+        (hz, bits)
+    });
+    out.sample_rate = hz;
+    out.bit_depth = bits;
+    out
+}
+
 /// The track's metadata as the speaker's queue wants it (what the Sonos app shows).
 fn didl(i: &MusicItem, url: &str, art: Option<&str>) -> String {
     let art = art.map(|a| format!("<upnp:albumArtURI>{}</upnp:albumArtURI>", esc(a))).unwrap_or_default();
@@ -1088,6 +1115,7 @@ impl Ctl {
     fn add(&self, item: &MusicItem, at: usize) -> Result<(), String> {
         let client = plx_plex::plex::client();
         let via = plex_home_address(client);
+        let item = &with_audio_format(client, item);
         let url = if item.speaker_needs_transcode() {
             plx_base::eventlog::log(&format!("sonos: \"{}\" is {}: the server re-encodes it for the speaker", item.title, item.quality_label()));
             client.music_lan_url_transcoded(&item.rk, via.as_deref())
