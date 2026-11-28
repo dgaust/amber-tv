@@ -686,6 +686,13 @@ fn download(key: String, total: usize, stream: Arc<decode::Stream>) {
                 chunk = 512 * 1024;
             }
         }
+        // the decoder moved back before the piece: it is the start of the file that it needs now (what the piece holds is kept)
+        if island && stream.island_start().is_some_and(|s| stream.read_pos() < s) {
+            island = false;
+            at = stream.prefix_len();
+            chunk = 512 * 1024;
+            continue;
+        }
         if total > 0 && at >= total {
             if island {
                 // the part from the decoder's place on is here: fetch what lies before it
@@ -701,8 +708,8 @@ fn download(key: String, total: usize, stream: Arc<decode::Stream>) {
             std::thread::sleep(std::time::Duration::from_millis(100));
             continue;
         }
-        // far enough ahead of the decoder: rest until it catches up (a piece it asked for is fetched regardless)
-        if !island && stream.is_ahead(at) {
+        // far enough ahead of the decoder: rest until it catches up
+        if stream.is_ahead(at) {
             if !rested {
                 rested = true;
                 plx_base::eventlog::log(&format!("music: the download rests at {} of {total} bytes, ahead of playback", at));

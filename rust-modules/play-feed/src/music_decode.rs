@@ -156,6 +156,10 @@ impl Stream {
     pub fn set_lead(&self, bytes: usize) {
         self.lead.store(bytes, Ordering::SeqCst);
     }
+    /// Where the decoder reads next.
+    pub fn read_pos(&self) -> usize {
+        self.read_pos.load(Ordering::SeqCst)
+    }
     /// The download, having reached `at`, is as far ahead of the decoder as it is to go.
     pub fn is_ahead(&self, at: usize) -> bool {
         at >= self.read_pos.load(Ordering::SeqCst).saturating_add(self.lead.load(Ordering::SeqCst))

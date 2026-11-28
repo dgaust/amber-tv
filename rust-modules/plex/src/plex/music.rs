@@ -477,7 +477,12 @@ impl Client {
             .int("offset", 0)
             .str("session", &session)
             .str("X-Plex-Session-Identifier", &session);
-        self.music_lan_url_via(&self.playback_identity(q).build(), via)
+        // the server picks how to encode from the client's profile: this one allows an MP3 stream and nothing else is asked
+        let q = self
+            .playback_identity(q)
+            .str("X-Plex-Client-Profile-Name", "Generic")
+            .str("X-Plex-Client-Profile-Extra", "add-transcode-target(type=musicProfile&context=streaming&protocol=http&container=mp3&audioCodec=mp3)");
+        self.music_lan_url_via(&q.build(), via)
     }
 
     /// The whole audio file of a track, as the server stores it.

@@ -1123,6 +1123,7 @@ mod tests {
         let u = c.music_lan_url_transcoded("28802", None).expect("a home address");
         assert!(u.starts_with("http://10.0.0.1:32400/music/:/transcode/universal/start.mp3?"), "{u}");
         assert!(u.contains("path=%2Flibrary%2Fmetadata%2F28802") && u.contains("X-Plex-Client-Identifier=cid-42"), "{u}");
+        assert!(u.contains("X-Plex-Client-Profile-Name=Generic") && u.contains("musicProfile"), "{u}");
         assert!(u.ends_with("&X-Plex-Token=tok-a"), "{u}");
         // the device id that was passed in is the one that goes on the wire
         assert!(c
