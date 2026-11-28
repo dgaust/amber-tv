@@ -762,6 +762,19 @@ fn content_type(i: &MusicItem) -> &'static str {
     }
 }
 
+/// Is `uri`, what a speaker says it plays, `item` as this controller queued it: the file itself, or the server's
+/// re-encoding of it (a speaker is sent that for a track it cannot play as stored).
+fn is_our_track(item: &MusicItem, uri: &str) -> bool {
+    let id = item.part_key.split('/').nth(3).unwrap_or("");
+    if !id.is_empty() && uri.contains(&format!("/library/parts/{id}/")) {
+        return true;
+    }
+    // the re-encoding names the track as `path=%2Flibrary%2Fmetadata%2F<rk>` (or unescaped, as a speaker may report it)
+    !item.rk.is_empty()
+        && uri.contains("/music/:/transcode/")
+        && (uri.contains(&format!("%2Flibrary%2Fmetadata%2F{}&", item.rk)) || uri.contains(&format!("/library/metadata/{}&", item.rk)))
+}
+
 /// The sample rate and bit depth of tracks already looked up, by rating key (0 when the server did not say).
 static FORMATS: Mutex<Vec<(String, i32, i32)>> = Mutex::new(Vec::new());
 
@@ -1263,10 +1276,7 @@ impl Ctl {
             self.played = true;
         }
         let qpos = self.base + track - 1;
-        let ours = super::music::sonos_item(qpos).is_some_and(|it| {
-            let id = it.part_key.split('/').nth(3).unwrap_or("");
-            !id.is_empty() && uri.contains(&format!("/library/parts/{id}/"))
-        });
+        let ours = super::music::sonos_item(qpos).is_some_and(|it| is_our_track(&it, &uri));
         if !ours {
             // between two tracks the speaker may name none for a moment: only a second look in a row ends the session
             if state == "TRANSITIONING" {
@@ -1364,6 +1374,19 @@ mod tests {
         let cd = MusicItem { codec: "flac".into(), sample_rate: 44_100, bit_depth: 16, ..Default::default() };
         assert_eq!(content_type(&hires), "audio/mpeg");
         assert_eq!(content_type(&cd), "audio/flac");
+    }
+
+    #[test]
+    fn a_speaker_playing_the_re_encoded_track_is_still_ours() {
+        let it = MusicItem { rk: "28802".into(), part_key: "/library/parts/51778/1672787226/file.flac".into(), ..Default::default() };
+        assert!(is_our_track(&it, "http://10.0.0.5:32400/library/parts/51778/1672787226/file.flac?X-Plex-Token=t"));
+        let re = "http://10.0.0.5:32400/music/:/transcode/universal/start.mp3?path=%2Flibrary%2Fmetadata%2F28802&mediaIndex=0&X-Plex-Token=t";
+        assert!(is_our_track(&it, re));
+        assert!(is_our_track(&it, &re.replace("%2F", "/")));
+        // another track (28802 is not a prefix match for 288020), and something else entirely
+        let other = MusicItem { rk: "288020".into(), part_key: "/library/parts/9/1/file.flac".into(), ..Default::default() };
+        assert!(!is_our_track(&other, re));
+        assert!(!is_our_track(&it, "x-sonos-htastream:RINCON_1:spdif"));
     }
 
     #[test]
