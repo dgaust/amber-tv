@@ -13,6 +13,7 @@
 //! - `PUT /:/rate?key={rk}&identifier=com.plexapp.plugins.library&rating=0..10`;
 //! - the audio bytes are the track's Part (`Media[0].Part[0].key`), fetched as they are.
 
+use super::client::QueryBuilder;
 use super::Client;
 use serde_json::Value;
 
@@ -106,6 +107,15 @@ impl MusicItem {
     pub fn artist(&self) -> &str {
         if self.kind == MusicKind::Track { &self.grandparent_title } else { &self.parent_title }
     }
+    /// A speaker turns down a file above this sample rate (a Beam reads the start of a 24-bit / 96 kHz FLAC and drops
+    /// it), so the server re-encodes such a track for it.
+    pub const SPEAKER_MAX_HZ: i32 = 48_000;
+
+    /// The speakers cannot play this track as it is stored.
+    pub fn speaker_needs_transcode(&self) -> bool {
+        self.sample_rate > Self::SPEAKER_MAX_HZ
+    }
+
     /// Lossless in the sense a badge means it.
     pub fn lossless(&self) -> bool {
         matches!(self.codec.as_str(), "flac" | "alac" | "wav" | "pcm" | "ape" | "wavpack" | "aiff")
@@ -452,6 +462,24 @@ impl Client {
         Some(format!("http://{host}:{port}{}", self.with_token(path)))
     }
 
+    /// As [`Client::music_lan_url_via`], for the track `rk` re-encoded by the server as a 320 kbps MP3: the link for a
+    /// track a speaker cannot play as it is stored ([`MusicItem::speaker_needs_transcode`]).
+    pub fn music_lan_url_transcoded(&self, rk: &str, via: Option<&str>) -> Option<String> {
+        let session = format!("amber-music-{rk}");
+        let q = QueryBuilder::new("/music/:/transcode/universal/start.mp3")
+            .str("path", &format!("/library/metadata/{rk}"))
+            .int("mediaIndex", 0)
+            .int("partIndex", 0)
+            .str("protocol", "http")
+            .int("directPlay", 0)
+            .int("directStream", 0)
+            .int("musicBitrate", 320)
+            .int("offset", 0)
+            .str("session", &session)
+            .str("X-Plex-Session-Identifier", &session);
+        self.music_lan_url_via(&self.playback_identity(q).build(), via)
+    }
+
     /// The whole audio file of a track, as the server stores it.
     pub fn music_fetch_part(&self, part_key: &str) -> Option<Vec<u8>> {
         self.body_2xx_bulk(part_key, &[])
@@ -555,6 +583,16 @@ mod tests {
         assert_eq!(classify(&[ip("203.0.113.9"), ip("2001:db8::5")]), Lan::No, "a public IPv4 address is where the token would go");
         assert_eq!(classify(&[ip("2001:db8::5")]), Lan::Name, "an IPv6-only name stays a name");
         assert_eq!(classify(&[]), Lan::Name, "not known from here: the speaker looks it up");
+    }
+
+    #[test]
+    fn a_track_above_48_khz_is_one_a_speaker_cannot_play() {
+        let t = |hz| MusicItem { sample_rate: hz, ..Default::default() };
+        assert!(!t(0).speaker_needs_transcode(), "unknown: sent as it is");
+        assert!(!t(44_100).speaker_needs_transcode());
+        assert!(!t(48_000).speaker_needs_transcode());
+        assert!(t(88_200).speaker_needs_transcode());
+        assert!(t(96_000).speaker_needs_transcode());
     }
 
     const TRACKS: &str = r#"{"MediaContainer":{"size":2,"totalSize":42,"offset":0,"Metadata":[

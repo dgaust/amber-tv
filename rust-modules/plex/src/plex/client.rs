@@ -1119,6 +1119,11 @@ mod tests {
             "/library/sections?X-Plex-Token=tok-a"
         );
         assert_eq!(c.with_token("/x?a=1"), "/x?a=1&X-Plex-Token=tok-a");
+        // a speaker's link for a re-encoded track names the track, says who asks, and carries the token last
+        let u = c.music_lan_url_transcoded("28802", None).expect("a home address");
+        assert!(u.starts_with("http://10.0.0.1:32400/music/:/transcode/universal/start.mp3?"), "{u}");
+        assert!(u.contains("path=%2Flibrary%2Fmetadata%2F28802") && u.contains("X-Plex-Client-Identifier=cid-42"), "{u}");
+        assert!(u.ends_with("&X-Plex-Token=tok-a"), "{u}");
         // the device id that was passed in is the one that goes on the wire
         assert!(c
             .playback_identity(QueryBuilder::new("/p"))

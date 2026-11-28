@@ -748,6 +748,10 @@ fn fmt_hms(ms: i64) -> String {
 }
 
 fn content_type(i: &MusicItem) -> &'static str {
+    // a track the server re-encodes for the speaker comes as an MP3
+    if i.speaker_needs_transcode() {
+        return "audio/mpeg";
+    }
     match i.codec.as_str() {
         "flac" => "audio/flac",
         "mp3" => "audio/mpeg",
@@ -1084,7 +1088,13 @@ impl Ctl {
     fn add(&self, item: &MusicItem, at: usize) -> Result<(), String> {
         let client = plx_plex::plex::client();
         let via = plex_home_address(client);
-        let Some(url) = client.music_lan_url_via(&item.part_key, via.as_deref()) else { return Err(NO_LAN.into()) };
+        let url = if item.speaker_needs_transcode() {
+            plx_base::eventlog::log(&format!("sonos: \"{}\" is {}: the server re-encodes it for the speaker", item.title, item.quality_label()));
+            client.music_lan_url_transcoded(&item.rk, via.as_deref())
+        } else {
+            client.music_lan_url_via(&item.part_key, via.as_deref())
+        };
+        let Some(url) = url else { return Err(NO_LAN.into()) };
         let art = (!item.cover().is_empty()).then(|| client.music_lan_url_via(item.cover(), via.as_deref())).flatten();
         let meta = didl(item, &url, art.as_deref());
         self.av(
@@ -1318,6 +1328,14 @@ mod tests {
         assert!(d.contains("X-Plex-Token=a&amp;b=c"));
         assert!(d.contains("audio/flac") && d.contains("0:01:01"));
         assert!(tag(&format!("<x>{}</x>", esc(&d)), "x").unwrap() == d, "escaping twice round-trips");
+    }
+
+    #[test]
+    fn a_high_resolution_track_is_queued_as_the_server_re_encodes_it() {
+        let hires = MusicItem { codec: "flac".into(), sample_rate: 96_000, bit_depth: 24, ..Default::default() };
+        let cd = MusicItem { codec: "flac".into(), sample_rate: 44_100, bit_depth: 16, ..Default::default() };
+        assert_eq!(content_type(&hires), "audio/mpeg");
+        assert_eq!(content_type(&cd), "audio/flac");
     }
 
     #[test]
