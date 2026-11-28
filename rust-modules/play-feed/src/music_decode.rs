@@ -63,6 +63,10 @@ pub struct Stream {
     cap: AtomicUsize,
     /// A place the decoder is waiting for that is far ahead of what has arrived (usize::MAX = none).
     want: AtomicUsize,
+    /// Where the decoder reads next.
+    read_pos: AtomicUsize,
+    /// The download rests when it is this far ahead of the decoder (usize::MAX = it never does).
+    lead: AtomicUsize,
 }
 
 impl Stream {
@@ -74,6 +78,8 @@ impl Stream {
             state: AtomicU8::new(0),
             cap: AtomicUsize::new(usize::MAX),
             want: AtomicUsize::new(usize::MAX),
+            read_pos: AtomicUsize::new(0),
+            lead: AtomicUsize::new(usize::MAX),
         }
     }
     /// The next bytes of the file from its start.
@@ -145,6 +151,14 @@ impl Stream {
     }
     pub fn cap(&self) -> usize {
         self.cap.load(Ordering::SeqCst)
+    }
+    /// The download rests once it is `bytes` ahead of where the decoder reads, and goes on as the decoder catches up.
+    pub fn set_lead(&self, bytes: usize) {
+        self.lead.store(bytes, Ordering::SeqCst);
+    }
+    /// The download, having reached `at`, is as far ahead of the decoder as it is to go.
+    pub fn is_ahead(&self, at: usize) -> bool {
+        at >= self.read_pos.load(Ordering::SeqCst).saturating_add(self.lead.load(Ordering::SeqCst))
     }
     pub fn downloaded(&self) -> usize {
         self.buf.lock().map_or(0, |b| b.data.len() + b.island.as_ref().map_or(0, |i| i.1.len()))
@@ -243,11 +257,13 @@ const AVERROR_IO: c_int = -5;
 extern "C" fn mem_read(op: *mut c_void, dst: *mut u8, n: c_int) -> c_int {
     let io = unsafe { &mut *(op as *mut MemIo) };
     let Ok(mut b) = io.stream.buf.lock() else { return AVERROR_IO };
+    io.stream.read_pos.store(io.pos, Ordering::SeqCst);
     loop {
         if io.pos < b.data.len() {
             let take = (b.data.len() - io.pos).min(n.max(0) as usize);
             unsafe { std::ptr::copy_nonoverlapping(b.data.as_ptr().add(io.pos), dst, take) };
             io.pos += take;
+            io.stream.read_pos.store(io.pos, Ordering::SeqCst);
             io.stream.want.store(usize::MAX, Ordering::SeqCst);
             return take as c_int;
         }
@@ -256,6 +272,7 @@ extern "C" fn mem_read(op: *mut c_void, dst: *mut u8, n: c_int) -> c_int {
                 let take = (*s + isl.len() - io.pos).min(n.max(0) as usize);
                 unsafe { std::ptr::copy_nonoverlapping(isl.as_ptr().add(io.pos - *s), dst, take) };
                 io.pos += take;
+                io.stream.read_pos.store(io.pos, Ordering::SeqCst);
                 io.stream.want.store(usize::MAX, Ordering::SeqCst);
                 return take as c_int;
             }
@@ -320,6 +337,7 @@ extern "C" fn mem_seek(op: *mut c_void, offset: i64, whence: c_int) -> i64 {
         return -1;
     }
     io.pos = to as usize;
+    io.stream.read_pos.store(io.pos, Ordering::SeqCst);
     to
 }
 
@@ -466,6 +484,27 @@ pub fn recv(rx: &Receiver<Msg>, ms: u64) -> Option<Msg> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_download_rests_a_lead_ahead_of_the_decoder_and_goes_on_as_it_catches_up() {
+        let stream = Arc::new(Stream::new(100));
+        assert!(!stream.is_ahead(1_000_000), "no lead set: it never rests");
+        stream.set_lead(10);
+        assert!(!stream.is_ahead(9));
+        assert!(stream.is_ahead(10));
+        let mut io = MemIo { stream: stream.clone(), stop: Arc::new(AtomicBool::new(false)), pos: 0 };
+        stream.push(&[0u8; 40]);
+        let mut dst = [0u8; 8];
+        assert_eq!(mem_read(&mut io as *mut MemIo as *mut c_void, dst.as_mut_ptr(), 8), 8);
+        assert_eq!(mem_read(&mut io as *mut MemIo as *mut c_void, dst.as_mut_ptr(), 8), 8);
+        // the decoder is 16 bytes in: a lead of 10 reaches 26
+        assert!(!stream.is_ahead(25));
+        assert!(stream.is_ahead(26));
+        // a seek moves the place the lead is counted from
+        mem_seek(&mut io as *mut MemIo as *mut c_void, 30, 0);
+        assert!(!stream.is_ahead(39));
+        assert!(stream.is_ahead(40));
+    }
 
     fn io_over(bytes: Vec<u8>, total: usize) -> MemIo {
         let stream = Arc::new(Stream::new(total));

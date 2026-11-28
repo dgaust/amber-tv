@@ -27,6 +27,22 @@ const MAX_FILE: usize = 260 * 1024 * 1024;
 const PREFETCH_HEAD: usize = 24 * 1024 * 1024;
 /// An mp4 file can keep its index at the end, so the decoder needs the whole of it: it is fetched ahead up to this size.
 const PREFETCH_MP4: usize = 100 * 1024 * 1024;
+/// A track is fetched no further ahead of the decoder than this long of its audio (and within these sizes), then the
+/// download rests until playback catches up: the whole file is not pulled when only the next minute is wanted.
+const LEAD_SECS: i64 = 45;
+const LEAD_MIN: usize = 4 * 1024 * 1024;
+const LEAD_MAX: usize = 16 * 1024 * 1024;
+
+/// How far ahead of the decoder a download may run for `item`: `None` when it should not rest (a file whose index is at
+/// its end needs all of it, and a track of unknown size or length has no rate to go by).
+fn read_ahead(item: &MusicItem, mp4: bool) -> Option<usize> {
+    if mp4 || item.part_size <= 0 || item.duration_ms <= 0 {
+        return None;
+    }
+    let per_sec = item.part_size as f64 / (item.duration_ms as f64 / 1000.0);
+    Some(((per_sec * LEAD_SECS as f64) as usize).clamp(LEAD_MIN, LEAD_MAX))
+}
+
 /// A next track that failed is not tried again for this long.
 const PREFETCH_RETRY: std::time::Duration = std::time::Duration::from_secs(20);
 
@@ -653,6 +669,7 @@ fn download(key: String, total: usize, stream: Arc<decode::Stream>) {
     let mut chunk = 512 * 1024usize;
     // fetching a piece the decoder jumped to, the start of the file still to come
     let mut island = false;
+    let mut rested = false;
     loop {
         // nobody is reading it any more (the track was skipped): stop fetching
         if Arc::strong_count(&stream) == 1 {
@@ -681,6 +698,15 @@ fn download(key: String, total: usize, stream: Arc<decode::Stream>) {
         }
         // a track held ready: wait here until it plays (a piece the decoder asked for is fetched regardless)
         if !island && at >= stream.cap() {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            continue;
+        }
+        // far enough ahead of the decoder: rest until it catches up (a piece it asked for is fetched regardless)
+        if !island && stream.is_ahead(at) {
+            if !rested {
+                rested = true;
+                plx_base::eventlog::log(&format!("music: the download rests at {} of {total} bytes, ahead of playback", at));
+            }
             std::thread::sleep(std::time::Duration::from_millis(100));
             continue;
         }
@@ -1202,8 +1228,11 @@ impl Engine {
     /// Start fetching `item`'s file, and (when `ahead`) decoding it from the start as it arrives.
     fn start_fetch(&mut self, item: &MusicItem, ahead: bool) {
         let stream = Arc::new(decode::Stream::new(item.part_size.max(0) as usize));
+        let mp4 = matches!(item.container.to_ascii_lowercase().as_str(), "mp4" | "m4a" | "m4b" | "mov") || matches!(item.codec.as_str(), "alac" | "aac" | "m4a") && item.container.is_empty();
+        if let Some(lead) = read_ahead(item, mp4) {
+            stream.set_lead(lead);
+        }
         if ahead {
-            let mp4 = matches!(item.container.to_ascii_lowercase().as_str(), "mp4" | "m4a" | "m4b" | "mov") || matches!(item.codec.as_str(), "alac" | "aac" | "m4a") && item.container.is_empty();
             stream.set_cap(if mp4 { PREFETCH_MP4 } else { PREFETCH_HEAD });
             plx_base::eventlog::log(&format!("music: holding \"{}\" ready ({} MB file)", item.title, item.part_size / 1_000_000));
         }
@@ -1775,6 +1804,22 @@ pub(crate) fn radio(rk: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_download_runs_a_little_over_half_a_minute_ahead_and_never_outside_its_sizes() {
+        let t = |size: i64, ms: i64| MusicItem { part_size: size, duration_ms: ms, ..Default::default() };
+        // 130 MB over 3 minutes (hi-res FLAC): 45 s is more than the largest lead
+        assert_eq!(read_ahead(&t(130_000_000, 179_000), false), Some(LEAD_MAX));
+        // 45 MB over 4 minutes: 45 s of it is about 8.4 MB
+        let lead = read_ahead(&t(45_000_000, 240_000), false).unwrap();
+        assert!((8_000_000..9_000_000).contains(&lead), "{lead}");
+        // a 320 kbps mp3: 45 s is under the smallest lead
+        assert_eq!(read_ahead(&t(9_600_000, 240_000), false), Some(LEAD_MIN));
+        // an mp4 needs its end; an unknown size or length has no rate to go by
+        assert_eq!(read_ahead(&t(45_000_000, 240_000), true), None);
+        assert_eq!(read_ahead(&t(0, 240_000), false), None);
+        assert_eq!(read_ahead(&t(45_000_000, 0), false), None);
+    }
 
     fn pcm(samples: &[i16]) -> Vec<u8> {
         samples.iter().flat_map(|s| s.to_le_bytes()).collect()
