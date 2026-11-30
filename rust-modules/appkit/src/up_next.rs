@@ -49,6 +49,14 @@ use std::os::raw::c_int;
 /// title and reach for the remote, short enough that "always the next episode" stays automatic.
 pub const COUNTDOWN_MS: u32 = 10_000;
 
+/// The longest the viewer can choose (`plx_data::layout::UP_NEXT_CHOICES`).
+pub const COUNTDOWN_MAX_MS: u32 = 30_000;
+
+/// How long the countdown runs now: the viewer's choice (0: it never starts the next episode by itself).
+pub fn countdown_ms() -> u32 {
+    u32::from(plx_data::layout::up_next_secs()) * 1000
+}
+
 /// The row's two items, in the order they are DRAWN — so `hud_nav.btn` and the arrow keys agree
 /// without a translation table (LEFT lands on 0 because 0 is the left one).
 ///
@@ -121,7 +129,11 @@ pub fn tick(&mut self, slot: crate::player_hud::ControlSlot, now: u32) {
         return;
     }
     if self.deadline == 0 && !self.cancelled {
-        self.deadline = now.wrapping_add(COUNTDOWN_MS).max(1);
+        // "never": the tile stays up and waits for the viewer
+        let ms = countdown_ms();
+        if ms > 0 {
+            self.deadline = now.wrapping_add(ms).max(1);
+        }
     }
 }
 }
@@ -165,7 +177,7 @@ pub fn armed(&self) -> bool {
 }
 
 pub fn view(&self, now: u32) -> CountdownView {
-    CountdownView { remaining_ms: self.armed().then(|| self.remaining_ms(now)), duration_ms: COUNTDOWN_MS }
+    CountdownView { remaining_ms: self.armed().then(|| self.remaining_ms(now)), duration_ms: countdown_ms().max(1) }
 }
 
 /// Milliseconds left (0 when disarmed or elapsed).
@@ -184,7 +196,7 @@ fn remaining_ms(&self, now: u32) -> u32 {
         return 0;
     }
     if let Some(held) = plx_machine::motion::held_clock_ms() {
-        return COUNTDOWN_MS.saturating_sub(held).max(1);
+        return countdown_ms().saturating_sub(held).max(1);
     }
     let left = d.wrapping_sub(now);
     if left == 0 || left >= 0x8000_0000 {

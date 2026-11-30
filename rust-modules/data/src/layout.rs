@@ -31,6 +31,9 @@ pub struct Layout {
     pub music_levelling: u8,
     /// Amber music: the Sonos room the viewer last chose to play on (its uuid); empty is this TV.
     pub music_speaker: String,
+    /// Seconds Up Next holds before it starts the next episode by itself; 0 is never (OK starts it), absent is
+    /// [`UP_NEXT_DEFAULT_SECS`].
+    pub up_next_secs: Option<u8>,
     /// Amber Home: how the billboard comes in when the page is arrived at from elsewhere (0 glide, 1 fade, 2 rise, 3 off); absent is rise.
     pub home_arrival: Option<u8>,
 }
@@ -141,6 +144,31 @@ pub fn toggle_music_levelling() -> bool {
     on
 }
 
+/// How long Up Next holds before it starts the next episode, unless the viewer chose another.
+pub const UP_NEXT_DEFAULT_SECS: u8 = 10;
+/// What the Settings row steps through (0 is never: the viewer starts the next episode).
+pub const UP_NEXT_CHOICES: [u8; 5] = [0, 5, 10, 15, 30];
+
+pub fn up_next_secs() -> u8 {
+    get().up_next_secs.unwrap_or(UP_NEXT_DEFAULT_SECS)
+}
+
+pub fn step_up_next_secs() -> u8 {
+    let now = up_next_secs();
+    let at = UP_NEXT_CHOICES.iter().position(|m| *m == now).unwrap_or(0);
+    let next = UP_NEXT_CHOICES[(at + 1) % UP_NEXT_CHOICES.len()];
+    update(|l| l.up_next_secs = Some(next));
+    next
+}
+
+/// "Never", "5 seconds".
+pub fn up_next_label(secs: u8) -> String {
+    match secs {
+        0 => "Never".to_string(),
+        n => format!("{n} seconds"),
+    }
+}
+
 /// Idle minutes before the screensaver, unless the viewer chose another.
 pub const SCREENSAVER_DEFAULT_MINUTES: u32 = 2;
 /// What the Settings row steps through (0 is off).
@@ -230,6 +258,14 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn up_next_waits_ten_seconds_unless_told_otherwise_and_never_is_a_choice() {
+        let l: Layout = serde_json::from_str("{}").unwrap();
+        assert_eq!(l.up_next_secs.unwrap_or(UP_NEXT_DEFAULT_SECS), 10);
+        assert!(UP_NEXT_CHOICES.contains(&UP_NEXT_DEFAULT_SECS) && UP_NEXT_CHOICES.contains(&0));
+        assert_eq!(up_next_label(0), "Never");
+        assert_eq!(up_next_label(15), "15 seconds");
+    }
     #[test]
     fn a_layout_saved_before_the_speaker_was_remembered_has_none() {
         let l: Layout = serde_json::from_str(r#"{"music_crossfade":4}"#).unwrap();

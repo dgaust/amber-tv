@@ -125,7 +125,7 @@ impl AppLabels {
             tab_info: msg::widgets_player_info_in(cx).to_owned(),
             tab_chapters: msg::widgets_player_chapters_in(cx).to_owned(),
             next_episode: msg::widgets_next_episode_in(cx).to_owned(),
-            next_seconds: (0..=crate::up_next::COUNTDOWN_MS / 1000).map(|s| msg::player_up_next_seconds_left_in(cx, i64::from(s))).collect(),
+            next_seconds: (0..=crate::up_next::COUNTDOWN_MAX_MS / 1000).map(|s| msg::player_up_next_seconds_left_in(cx, i64::from(s))).collect(),
             watch_credits: msg::widgets_next_credits_in(cx).to_owned(),
             skip_intro: msg::widgets_skip_intro_in(cx).to_owned(),
             watch_intro: msg::widgets_watch_intro_in(cx).to_owned(),
