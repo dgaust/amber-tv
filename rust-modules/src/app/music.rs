@@ -115,6 +115,7 @@ fn now_secs() -> i64 {
 
 /// Load the library's sections when due (once, then every ten minutes while the page is open).
 pub(crate) fn tick_data(active: bool) {
+    sonos::restore_saved();
     let now = now_secs();
     let cur_sid = plx_plex::plex::current_server().raw();
     let due = with(|s| {

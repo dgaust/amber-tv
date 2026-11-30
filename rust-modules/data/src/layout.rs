@@ -29,6 +29,8 @@ pub struct Layout {
     /// Amber music: seconds of crossfade between tracks (0 is gapless), and loudness levelling (0 off, 1 on).
     pub music_crossfade: u8,
     pub music_levelling: u8,
+    /// Amber music: the Sonos room the viewer last chose to play on (its uuid); empty is this TV.
+    pub music_speaker: String,
     /// Amber Home: how the billboard comes in when the page is arrived at from elsewhere (0 glide, 1 fade, 2 rise, 3 off); absent is rise.
     pub home_arrival: Option<u8>,
 }
@@ -116,6 +118,17 @@ pub fn step_home_arrival() -> u8 {
 
 pub fn home_arrival_label(i: u8) -> &'static str {
     HOME_ARRIVAL_LABELS[usize::from(i).min(HOME_ARRIVAL_LABELS.len() - 1)]
+}
+
+/// The speaker music was last sent to (empty: the TV itself).
+pub fn music_speaker() -> String {
+    get().music_speaker
+}
+
+pub fn set_music_speaker(id: &str) {
+    if get().music_speaker != id {
+        update(|l| l.music_speaker = id.to_string());
+    }
 }
 
 pub fn music_levelling() -> bool {
@@ -217,6 +230,13 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_layout_saved_before_the_speaker_was_remembered_has_none() {
+        let l: Layout = serde_json::from_str(r#"{"music_crossfade":4}"#).unwrap();
+        assert_eq!(l.music_speaker, "");
+        let l: Layout = serde_json::from_str(r#"{"music_speaker":"RINCON_1"}"#).unwrap();
+        assert_eq!(l.music_speaker, "RINCON_1");
+    }
     #[test]
     fn arrange_puts_named_first_and_keeps_the_rest_in_order() {
         let ids: Vec<String> = ["search", "home", "lib:1", "lib:2", "watchlist"].iter().map(|s| s.to_string()).collect();

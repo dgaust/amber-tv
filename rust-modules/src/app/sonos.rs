@@ -40,6 +40,10 @@ static ROOMS: Mutex<Vec<Room>> = Mutex::new(Vec::new());
 static VOLUMES: Mutex<Option<HashMap<String, i32>>> = Mutex::new(None);
 static TARGET: Mutex<Option<Room>> = Mutex::new(None);
 static SCANNING: AtomicBool = AtomicBool::new(false);
+/// A scan was asked for so that the speaker the viewer last used can be selected again once it is found.
+static RESTORE_PENDING: AtomicBool = AtomicBool::new(false);
+/// The saved speaker has been tried this run.
+static RESTORED: AtomicBool = AtomicBool::new(false);
 /// The volume of the playing group when it has more than one room (-1 otherwise).
 static GROUP_VOL: AtomicI32 = AtomicI32::new(-1);
 /// Rooms this app put into the group (they leave it when the music goes back to the TV).
@@ -184,7 +188,31 @@ pub(crate) fn rescan() {
         }
         refresh_target();
         refresh_group_volume();
+        if RESTORE_PENDING.swap(false, Ordering::AcqRel) {
+            restore_now();
+        }
     });
+}
+
+/// Once a run, put the music back on the speaker the viewer last chose (the scan finds it first).
+pub(crate) fn restore_saved() {
+    if RESTORED.swap(true, Ordering::AcqRel) || selected() || plx_data::layout::music_speaker().is_empty() {
+        return;
+    }
+    RESTORE_PENDING.store(true, Ordering::Release);
+    rescan();
+}
+
+fn restore_now() {
+    let id = plx_data::layout::music_speaker();
+    if id.is_empty() || selected() {
+        return;
+    }
+    if choose(&id) {
+        plx_base::eventlog::log("sonos: the speaker used last time is selected again");
+    } else {
+        plx_base::eventlog::log("sonos: the speaker used last time was not found; the music stays on this TV");
+    }
 }
 
 /// The target room as the latest topology names it.
@@ -852,6 +880,7 @@ pub(crate) fn choose(id: &str) -> bool {
         None => Vec::new(),
     };
     if id.is_empty() {
+        plx_data::layout::set_music_speaker("");
         // the old controller stops the speaker, gives the rooms back to the TV, and ends; nothing it does after this
         // touches what the page shows
         CTL_ID.fetch_add(1, Ordering::AcqRel);
@@ -871,6 +900,7 @@ pub(crate) fn choose(id: &str) -> bool {
     if same {
         return true;
     }
+    plx_data::layout::set_music_speaker(&room.uuid);
     // moving to a room of the group that played: the group stays as it is
     let wind = !playing.iter().any(|r| r.uuid == room.uuid);
     let ctl = CTL_ID.fetch_add(1, Ordering::AcqRel) + 1;
@@ -1192,7 +1222,26 @@ impl Ctl {
                 self.say(&format!("{} did not start playing.", self.room.name));
             }
             self.end_session(false, true);
+            self.give_up_the_speaker();
         }
+    }
+
+    /// The speaker would not start: it is no longer where the music goes (the next play is on the TV), and it is
+    /// not remembered for the next run.
+    fn give_up_the_speaker(&self) {
+        if !self.mine() {
+            return;
+        }
+        plx_data::layout::set_music_speaker("");
+        if let Ok(mut t) = TARGET.lock() {
+            *t = None;
+        }
+        // the controller's channel closes, which ends its loop
+        if let Ok(mut c) = CMD.lock() {
+            *c = None;
+        }
+        bump();
+        super::music::sonos_ended();
     }
 
     fn start(&mut self, pos: usize, offset_ms: i64) -> Result<(), String> {
