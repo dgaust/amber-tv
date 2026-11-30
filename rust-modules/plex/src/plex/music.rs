@@ -258,6 +258,171 @@ pub fn parse_item(m: &Value) -> MusicItem {
     item
 }
 
+/// One line of a song's words and when it is sung (0 for words that carry no times).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LyricLine {
+    pub at_ms: i64,
+    pub text: String,
+}
+
+/// A song's words: timed (a line per time) or plain text.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Lyrics {
+    pub lines: Vec<LyricLine>,
+    pub timed: bool,
+}
+
+impl Lyrics {
+    /// The line sung at `pos_ms`. Plain words carry no times: their place is guessed from how far through the
+    /// track it is (`dur_ms`).
+    pub fn current(&self, pos_ms: i64, dur_ms: i64) -> usize {
+        if self.lines.is_empty() {
+            return 0;
+        }
+        if self.timed {
+            return self.lines.partition_point(|l| l.at_ms <= pos_ms).saturating_sub(1);
+        }
+        if dur_ms <= 0 {
+            return 0;
+        }
+        ((pos_ms.max(0) as f64 / dur_ms as f64) * self.lines.len() as f64) as usize % self.lines.len().max(1)
+    }
+}
+
+/// `mm:ss`, `mm:ss.x`, `mm:ss.xx` or `mm:ss.xxx` (also `mm:ss:xx`) as milliseconds.
+fn lrc_stamp(tag: &str) -> Option<i64> {
+    let (mm, rest) = tag.split_once(':')?;
+    if mm.is_empty() || mm.len() > 3 || !mm.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let (ss, frac) = match rest.split_once(['.', ':']) {
+        Some((ss, f)) => (ss, f),
+        None => (rest, ""),
+    };
+    if ss.is_empty() || ss.len() > 2 || !ss.bytes().all(|b| b.is_ascii_digit()) || frac.len() > 3 || !frac.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let f_ms = if frac.is_empty() { 0 } else { frac.parse::<i64>().ok()? * 10i64.pow(3 - frac.len() as u32) };
+    Some(mm.parse::<i64>().ok()? * 60_000 + ss.parse::<i64>().ok()? * 1000 + f_ms)
+}
+
+/// `[ar:Name]`, `[by:Name]`, `[length: 03:21]`: a tag, not words (`[Chorus]` is words).
+fn is_lrc_meta(tag: &str) -> bool {
+    tag.split_once(':').is_some_and(|(k, _)| !k.is_empty() && k.len() <= 8 && k.bytes().all(|b| b.is_ascii_alphabetic()))
+}
+
+/// Words from `<mm:ss.xx>` marks between the words of an enhanced line are dropped.
+fn strip_word_marks(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find('<') {
+        match rest[i..].find('>') {
+            Some(j) if lrc_stamp(&rest[i + 1..i + j]).is_some() => {
+                out.push_str(&rest[..i]);
+                rest = &rest[i + j + 1..];
+            }
+            _ => {
+                out.push_str(&rest[..=i]);
+                rest = &rest[i + 1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Timed (LRC) or plain lyrics as text.
+pub fn parse_lyrics(text: &str) -> Lyrics {
+    let text = text.trim_start_matches('\u{feff}');
+    let mut offset = 0i64;
+    let mut timed: Vec<LyricLine> = Vec::new();
+    let mut plain: Vec<String> = Vec::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        let mut rest = line;
+        let mut stamps: Vec<i64> = Vec::new();
+        let mut meta = false;
+        while rest.starts_with('[') {
+            let Some(end) = rest.find(']') else { break };
+            let tag = &rest[1..end];
+            if let Some(ms) = lrc_stamp(tag) {
+                stamps.push(ms);
+            } else if let Some(v) = tag.strip_prefix("offset:") {
+                offset = v.trim().trim_start_matches('+').parse().unwrap_or(0);
+                meta = true;
+            } else if is_lrc_meta(tag) {
+                meta = true;
+            } else {
+                break;
+            }
+            rest = rest[end + 1..].trim_start();
+        }
+        if !stamps.is_empty() {
+            let words = strip_word_marks(rest);
+            for at in stamps {
+                timed.push(LyricLine { at_ms: at, text: words.clone() });
+            }
+        } else if !meta {
+            plain.push(line.to_owned());
+        } else if !rest.is_empty() {
+            plain.push(rest.to_owned());
+        }
+    }
+    if !timed.is_empty() {
+        timed.sort_by_key(|l| l.at_ms);
+        for l in &mut timed {
+            l.at_ms = (l.at_ms - offset).max(0);
+        }
+        // a pause is one empty line, and the words do not open or end on one
+        let mut lines: Vec<LyricLine> = Vec::with_capacity(timed.len());
+        for l in timed {
+            if l.text.is_empty() && lines.last().is_none_or(|p| p.text.is_empty()) {
+                continue;
+            }
+            lines.push(l);
+        }
+        while lines.last().is_some_and(|l| l.text.is_empty()) {
+            lines.pop();
+        }
+        return Lyrics { lines, timed: true };
+    }
+    let mut lines: Vec<LyricLine> = Vec::with_capacity(plain.len());
+    for t in plain {
+        if t.is_empty() && lines.last().is_none_or(|p| p.text.is_empty()) {
+            continue;
+        }
+        lines.push(LyricLine { at_ms: 0, text: t });
+    }
+    while lines.last().is_some_and(|l| l.text.is_empty()) {
+        lines.pop();
+    }
+    Lyrics { lines, timed: false }
+}
+
+/// The lyrics stream of a track's detail (`/library/streams/<id>`), a timed one when there is one.
+pub fn lyrics_stream(body: &[u8]) -> Option<String> {
+    let v: Value = serde_json::from_slice(body).ok()?;
+    let mut best: Option<(bool, String)> = None;
+    for media in arr(&v, "/MediaContainer/Metadata/0/Media") {
+        for part in arr(media, "/Part") {
+            for st in arr(part, "/Stream") {
+                if n(st, "streamType") != 4 {
+                    continue;
+                }
+                let key = s(st, "key");
+                if key.is_empty() {
+                    continue;
+                }
+                let timed = s(st, "timed") == "1" || s(st, "format") == "lrc" || s(st, "codec") == "lrc";
+                if best.as_ref().is_none_or(|(t, _)| timed && !t) {
+                    best = Some((timed, key));
+                }
+            }
+        }
+    }
+    best.map(|(_, k)| k)
+}
+
 pub fn parse_items(body: &[u8]) -> MusicPage {
     let Ok(v) = serde_json::from_slice::<Value>(body) else { return MusicPage::default() };
     let items: Vec<MusicItem> = arr(&v, "/MediaContainer/Metadata")
@@ -366,6 +531,15 @@ impl Client {
     pub fn music_item(&self, rk: &str) -> Option<MusicItem> {
         let body = self.body_2xx_bulk(&format!("/library/metadata/{rk}"), &[crate::http::ACCEPT_JSON])?;
         parse_items(&body).items.into_iter().next()
+    }
+
+    /// A track's lyrics, when the server has some for it.
+    pub fn music_lyrics(&self, rk: &str) -> Option<Lyrics> {
+        let body = self.body_2xx_bulk(&format!("/library/metadata/{rk}"), &[crate::http::ACCEPT_JSON])?;
+        let key = lyrics_stream(&body)?;
+        let text = self.body_2xx_bulk(&key, &[])?;
+        let lyrics = parse_lyrics(&String::from_utf8_lossy(&text));
+        (!lyrics.lines.is_empty()).then_some(lyrics)
     }
 
     pub fn music_hubs(&self, section: i64) -> Option<Vec<MusicHub>> {
@@ -564,6 +738,79 @@ fn lan_host(host: &str, port: i32) -> Lan {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const LRC: &str = "[au:Eddie Vedder, Mike Mccready]\r\n[by:Lyrics (c) Somebody]\r\n\r\n[00:13.33]He could've tuned in, tuned in\r\n[00:17.70]But he tuned out\r\n[00:19.74]A bad time nothing could save him\r\n[00:27.93]\r\n[00:33.350]Alone in a corridor\r\n";
+
+    #[test]
+    fn timed_words_come_with_their_times_and_without_their_tags() {
+        let l = parse_lyrics(LRC);
+        assert!(l.timed);
+        assert_eq!(l.lines.len(), 5);
+        assert_eq!(l.lines[0], LyricLine { at_ms: 13_330, text: "He could've tuned in, tuned in".into() });
+        assert_eq!(l.lines[3], LyricLine { at_ms: 27_930, text: String::new() }, "a pause is an empty line");
+        assert_eq!(l.lines[4].at_ms, 33_350);
+    }
+
+    #[test]
+    fn the_line_sung_is_the_last_one_begun() {
+        let l = parse_lyrics(LRC);
+        assert_eq!(l.current(0, 200_000), 0, "before the first line the first is the next to come");
+        assert_eq!(l.current(13_330, 200_000), 0);
+        assert_eq!(l.current(18_000, 200_000), 1);
+        assert_eq!(l.current(28_000, 200_000), 3);
+        assert_eq!(l.current(900_000, 200_000), 4);
+    }
+
+    #[test]
+    fn a_line_with_two_times_is_sung_twice_and_an_offset_moves_them_all() {
+        let l = parse_lyrics("[offset:+500]\n[00:10.00][00:20.00]Again\n[00:15.0]Between\n");
+        let at: Vec<(i64, &str)> = l.lines.iter().map(|x| (x.at_ms, x.text.as_str())).collect();
+        assert_eq!(at, [(9_500, "Again"), (14_500, "Between"), (19_500, "Again")]);
+    }
+
+    #[test]
+    fn enhanced_word_times_are_dropped() {
+        let l = parse_lyrics("[00:01.00]<00:01.00>Hello <00:01.50>there <not a time>friend\n");
+        assert_eq!(l.lines[0].text, "Hello there <not a time>friend");
+    }
+
+    #[test]
+    fn plain_words_keep_their_section_marks_and_blank_lines_collapse() {
+        let l = parse_lyrics("\u{feff}[Verse 1: Eddie]\nFirst line\n\n\n[Chorus]\nSecond line\n\n");
+        assert!(!l.timed);
+        let t: Vec<&str> = l.lines.iter().map(|x| x.text.as_str()).collect();
+        assert_eq!(t, ["[Verse 1: Eddie]", "First line", "", "[Chorus]", "Second line"]);
+    }
+
+    #[test]
+    fn plain_words_are_placed_by_how_far_through_the_track_it_is() {
+        let l = parse_lyrics("a\nb\nc\nd\n");
+        assert_eq!(l.current(0, 100_000), 0);
+        assert_eq!(l.current(50_000, 100_000), 2);
+        assert_eq!(l.current(99_000, 100_000), 3);
+        assert_eq!(l.current(10, 0), 0);
+    }
+
+    #[test]
+    fn nothing_but_tags_is_no_lyrics() {
+        assert!(parse_lyrics("[ar:Someone]\n[ti:Something]\n").lines.is_empty());
+        assert!(parse_lyrics("").lines.is_empty());
+    }
+
+    #[test]
+    fn a_tracks_timed_lyrics_stream_is_the_one_asked_for() {
+        let body = br#"{"MediaContainer":{"Metadata":[{"Media":[{"Part":[{"Stream":[
+            {"id":1,"streamType":2,"codec":"flac"},
+            {"id":134540,"key":"/library/streams/134540","streamType":4,"codec":"txt","format":"txt"},
+            {"id":134539,"key":"/library/streams/134539","streamType":4,"codec":"lrc","format":"lrc","timed":"1"}]}]}]}]}}"#;
+        assert_eq!(lyrics_stream(body).as_deref(), Some("/library/streams/134539"));
+        let only_plain = br#"{"MediaContainer":{"Metadata":[{"Media":[{"Part":[{"Stream":[
+            {"id":134540,"key":"/library/streams/134540","streamType":4,"codec":"txt"}]}]}]}]}}"#;
+        assert_eq!(lyrics_stream(only_plain).as_deref(), Some("/library/streams/134540"));
+        let none = br#"{"MediaContainer":{"Metadata":[{"Media":[{"Part":[{"Stream":[{"id":1,"streamType":2}]}]}]}]}}"#;
+        assert_eq!(lyrics_stream(none), None);
+        assert_eq!(lyrics_stream(b"not json"), None);
+    }
 
     fn ip(s: &str) -> std::net::IpAddr {
         s.parse().unwrap()

@@ -10,7 +10,7 @@ use plx_machine::machine::{
     Canon, Cx, Edge, Effects, EntryId, FocusKey, Fx, GroupId, Handled, InputKind, Key, LogicalState, Machine,
 };
 use plx_machine::present::Provenance;
-use plx_plex::plex::music::{MusicHub, MusicItem, MusicKind};
+use plx_plex::plex::music::{Lyrics, MusicHub, MusicItem, MusicKind};
 use plx_ui::screen::{
     At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, FocusSource, Focusable, GroupKind, GroupSpec, HitSource,
     Placed, RenderStrategy, Screen, ScreenEvent, Seat, Step,
@@ -60,6 +60,8 @@ pub struct NowPlaying {
     pub progress: f32,
     /// Moves a few times a second while waiting, for the moving mark.
     pub anim: u32,
+    /// The words of the track, once the server has answered and has some.
+    pub lyrics: Option<std::sync::Arc<Lyrics>>,
 }
 
 /// A Sonos speaker the music can be sent to.
@@ -202,6 +204,8 @@ pub struct MusicScreen {
     fresh: bool,
     /// Speakers: Left / Right change the volume of the row under the cursor (Right starts it; OK or Back ends it).
     adjust: bool,
+    /// Now Playing shows the words of the track where the cover would be (the green key).
+    lyrics_on: bool,
 }
 
 impl MusicScreen {
@@ -229,6 +233,7 @@ impl MusicScreen {
             want_play: None,
             fresh: true,
             adjust: false,
+            lyrics_on: false,
         }
     }
 
@@ -1224,7 +1229,11 @@ impl MusicScreen {
             return;
         };
         let it = &now.item;
-        self.art(p, it.cover(), Rect::new(LEFT + 40.0, 170.0, 640.0, 640.0), 16.0);
+        let art = Rect::new(LEFT + 40.0, 170.0, 640.0, 640.0);
+        match now.lyrics.as_deref().filter(|_| self.lyrics_on) {
+            Some(words) => Self::draw_lyrics(p, art, words, now.pos_ms, now.duration_ms),
+            None => self.art(p, it.cover(), art, 16.0),
+        }
         let x = LEFT + 780.0;
         let w = RIGHT - x;
         Self::text(p, &it.title, x, 220.0, 60, theme::TEXT_PRIMARY, 1, w);
@@ -1232,6 +1241,12 @@ impl MusicScreen {
         Self::text(p, &it.parent_title, x, 336.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, w);
         if !it.codec.is_empty() {
             Self::text(p, &it.quality_label(), x, 378.0, theme::size::MICRO, theme::TEXT_TERTIARY, 0, w);
+        }
+        // the words are there to be shown
+        if now.lyrics.is_some() {
+            let hint = if self.lyrics_on { "Green: the cover" } else { "Green: lyrics" };
+            let hw = CString::new(hint).map_or(0.0, |c| plx_gfx::text::text_width(c.as_ptr(), theme::size::MICRO, 0));
+            Self::text(p, hint, x + w - hw, 378.0, theme::size::MICRO, theme::RAIL_CURRENT, 0, 300.0);
         }
         // where it plays: every speaker by name (nothing is said for this TV)
         if !self.model.output.is_empty() {
@@ -1324,6 +1339,70 @@ impl MusicScreen {
         if let Some(next) = self.model.queue.get(self.model.qpos + 1) {
             Self::text(p, "NEXT", x, 880.0, theme::size::MICRO, theme::TEXT_TERTIARY, 1, 200.0);
             Self::text(p, &format!("{}  \u{b7}  {}", next.title, next.artist()), x, 912.0, theme::size::CAPTION, theme::TEXT_SECONDARY, 0, w);
+        }
+    }
+
+    /// `s` broken into rows of at most `max_w` (a word longer than that keeps a row of its own).
+    fn wrap(s: &str, max_w: f32, sz: i32, bold: i32) -> Vec<String> {
+        let mut rows: Vec<String> = Vec::new();
+        let mut cur = String::new();
+        for word in s.split_whitespace() {
+            let cand = if cur.is_empty() { word.to_owned() } else { format!("{cur} {word}") };
+            let fits = CString::new(cand.as_str()).map_or(true, |c| plx_gfx::text::text_width(c.as_ptr(), sz, bold) <= max_w);
+            if fits || cur.is_empty() {
+                cur = cand;
+            } else {
+                rows.push(std::mem::take(&mut cur));
+                cur = word.to_owned();
+            }
+        }
+        if !cur.is_empty() || rows.is_empty() {
+            rows.push(cur);
+        }
+        rows
+    }
+
+    /// The words of the song in `r`: the line being sung large and bright in the upper part, the ones before it dim
+    /// above and the ones to come below. Words that carry no times scroll with how far through the track it is.
+    fn draw_lyrics(p: Painter, r: Rect, words: &Lyrics, pos_ms: i64, dur_ms: i64) {
+        p.rrect(r, 16.0, 16.0, theme::scrim(0.62));
+        let sz = theme::size::BODY;
+        let pad = 32.0;
+        let width = r.w - 2.0 * pad;
+        let lh = sz as f32 * 1.45;
+        let cur = words.current(pos_ms, dur_ms);
+        // the rows of the lines near the current one, each remembering which line it belongs to
+        let first = cur.saturating_sub(6);
+        let last = (cur + 10).min(words.lines.len());
+        let mut rows: Vec<(usize, String)> = Vec::new();
+        for i in first..last {
+            let text = &words.lines[i].text;
+            if text.is_empty() {
+                rows.push((i, String::new()));
+            } else {
+                rows.extend(Self::wrap(text, width, sz, if i == cur && words.timed { 1 } else { 0 }).into_iter().map(|t| (i, t)));
+            }
+        }
+        let Some(at) = rows.iter().position(|(i, _)| *i == cur) else { return };
+        let anchor = r.y + r.h * 0.38;
+        for (k, (i, text)) in rows.iter().enumerate() {
+            if text.is_empty() {
+                continue;
+            }
+            let cy = anchor + (k as f32 - at as f32) * lh;
+            if cy < r.y + pad * 0.5 || cy > r.y + r.h - pad * 0.5 {
+                continue;
+            }
+            let (ink, bold) = if !words.timed {
+                (theme::TEXT_PRIMARY, 0)
+            } else if *i == cur {
+                (theme::RAIL_CURRENT, 1)
+            } else if *i < cur {
+                (theme::with_a(theme::TEXT_PRIMARY, 0.38), 0)
+            } else {
+                (theme::with_a(theme::TEXT_PRIMARY, 0.78), 0)
+            };
+            Self::text(p, text, r.x + pad, cy, sz, ink, bold, width);
         }
     }
 
@@ -1438,6 +1517,14 @@ impl<H: ContentLike> Machine<H> for MusicScreen {
             ScreenEvent::Input(input) if holds && matches!(input.kind, InputKind::Key { wcode: 488, edge: Edge::Down, .. }) => {
                 if self.model.now.is_some() {
                     Self::out(fx, MusicOut::ScreenOff);
+                    fx.invalidate(Provenance::Input);
+                }
+                Handled::Yes
+            }
+            // the green key shows the words of the song in place of the cover, and the cover again
+            ScreenEvent::Input(input) if holds && matches!(input.kind, InputKind::Key { wcode: 487, edge: Edge::Down, .. }) => {
+                if self.view == View::NowPlaying && self.model.now.as_ref().is_some_and(|n| n.lyrics.is_some()) {
+                    self.lyrics_on = !self.lyrics_on;
                     fx.invalidate(Provenance::Input);
                 }
                 Handled::Yes
@@ -1620,6 +1707,25 @@ mod tests {
         s.np_col = col;
         s.np_key(Key::Ok, &mut fx);
         out.into_iter().filter_map(|f| match f.fx { Fx::App(AppFx::Music(o)) => Some(o), _ => None }).collect()
+    }
+
+    #[test]
+    fn lyrics_are_shown_only_when_asked_for_and_never_before_the_server_has_answered() {
+        let mut s = MusicScreen::new(EntryId(1));
+        assert!(!s.lyrics_on, "the cover is what Now Playing opens on");
+        let now = NowPlaying { item: album("1"), ..Default::default() };
+        assert!(now.lyrics.is_none(), "nothing to show until the fetch lands");
+        s.input(MusicModel { status: MusicStatus::Ready, now: Some(now), ..Default::default() });
+    }
+
+    #[test]
+    fn long_words_are_broken_into_rows_and_an_empty_line_is_one_empty_row() {
+        let one = MusicScreen::wrap("a short line", 10_000.0, theme::size::BODY, 0);
+        assert_eq!(one, ["a short line"]);
+        assert_eq!(MusicScreen::wrap("", 100.0, theme::size::BODY, 0), [String::new()]);
+        // a word that cannot fit keeps a row of its own
+        let rows = MusicScreen::wrap("tiny enormousenormousenormous end", 1.0, theme::size::BODY, 0);
+        assert_eq!(rows.concat().replace(' ', ""), "tinyenormousenormousenormousend");
     }
 
     #[test]

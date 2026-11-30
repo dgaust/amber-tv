@@ -338,6 +338,7 @@ pub(crate) fn model() -> MusicModel {
                     status: if sn.loading { format!("Sending to {}", sonos::target_name()) } else { String::new() },
                     progress: -1.0,
                     anim,
+                    lyrics: None,
                 });
             }
             if starting.is_none() && !s.q.want_start {
@@ -345,10 +346,13 @@ pub(crate) fn model() -> MusicModel {
             }
             let (status, progress) = starting.unwrap_or(("Getting ready".to_owned(), -1.0));
             let item = s.q.items.get(*s.q.order.get(s.q.pos)?)?.clone();
-            Some(NowPlaying { duration_ms: item.duration_ms, item, pos_ms: 0, playing: false, buffering: true, status, progress, anim })
+            Some(NowPlaying { duration_ms: item.duration_ms, item, pos_ms: 0, playing: false, buffering: true, status, progress, anim, lyrics: None })
         });
         build_model(s, now)
     });
+    if let Some(now) = m.now.as_mut() {
+        now.lyrics = lyrics_for(&now.item.rk);
+    }
     m.output = sonos::target_name();
     m.speakers = sonos::speakers();
     // every room the music plays in, by name
@@ -359,6 +363,45 @@ pub(crate) fn model() -> MusicModel {
     m.scanning = sonos::scanning();
     m.group_volume = sonos::group_volume_now();
     m
+}
+
+/// The words of the last track that was asked about: its rating key, and what the server had (nothing, when it has none).
+static LYRICS: Mutex<(String, Option<std::sync::Arc<plx_plex::plex::music::Lyrics>>)> = Mutex::new((String::new(), None));
+/// The track whose words have been asked for (once; the answer lands in [`LYRICS`]).
+static LYRICS_ASKED: Mutex<String> = Mutex::new(String::new());
+
+/// The words of track `rk` when they are here. The first look starts the fetch; the page is told when it lands.
+fn lyrics_for(rk: &str) -> Option<std::sync::Arc<plx_plex::plex::music::Lyrics>> {
+    if rk.is_empty() {
+        return None;
+    }
+    if let Ok(g) = LYRICS.lock() {
+        if g.0 == rk {
+            return g.1.clone();
+        }
+    }
+    let first = LYRICS_ASKED.lock().is_ok_and(|mut a| {
+        let first = *a != rk;
+        if first {
+            *a = rk.to_owned();
+        }
+        first
+    });
+    if first {
+        let rk = rk.to_owned();
+        let _ = std::thread::Builder::new().name("music-lyrics".into()).spawn(move || {
+            let words = plx_plex::plex::client().music_lyrics(&rk).map(std::sync::Arc::new);
+            plx_base::eventlog::log(&format!("music: lyrics for {rk}: {}", words.as_ref().map_or("none".to_owned(), |w| format!("{} lines{}", w.lines.len(), if w.timed { ", timed" } else { "" }))));
+            // another track was asked about meanwhile: this answer is for one nobody is looking at
+            if LYRICS_ASKED.lock().is_ok_and(|a| *a == rk) {
+                if let Ok(mut g) = LYRICS.lock() {
+                    *g = (rk, words);
+                }
+                with(bump);
+            }
+        });
+    }
+    None
 }
 
 fn build_model(s: &mut Shared, now: Option<NowPlaying>) -> MusicModel {
@@ -1082,6 +1125,7 @@ impl Engine {
             status: String::new(),
             progress: -1.0,
             anim: 0,
+            lyrics: None,
         })
     }
 
