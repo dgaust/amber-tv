@@ -566,26 +566,50 @@ impl MusicScreen {
     }
 
     fn artist_key<H: ContentLike>(&mut self, key: Key, artist: &MusicItem, fx: &mut Effects<'_, H>) -> Handled {
-        if self.buttons_key(key) {
-            return Handled::Yes;
-        }
-        let n = self.len();
-        match key {
-            Key::Up if self.cur == 0 => return Handled::Yes,
-            Key::Up => self.cur -= 1,
-            Key::Down if self.cur + 1 < n => self.cur += 1,
-            Key::Down | Key::Right => {}
-            Key::Left if self.cur == 1 => self.cur = 0,
-            Key::Left => return Handled::No,
-            Key::Ok => {
-                if self.cur < 2 {
+        let albums = self.list().len();
+        if self.cur < 2 {
+            // Play and Shuffle, above the grid of albums
+            match key {
+                Key::Right => self.cur = 1,
+                Key::Left if self.cur == 1 => self.cur = 0,
+                Key::Left => return Handled::No,
+                Key::Up => {}
+                Key::Down if albums > 0 => {
+                    self.btn = self.cur;
+                    self.cur = 2 + self.btn.min(albums - 1);
+                    self.artist_scroll();
+                }
+                Key::Down => {}
+                Key::Ok => {
                     // play all of the artist's tracks: ask for them, and play when they arrive
                     let k = format!("tracks-of:{}", artist.rk);
                     self.want_play = Some((k.clone(), self.cur == 1));
                     if !self.model.lists.contains_key(&k) {
                         Self::out(fx, MusicOut::Load { key: k });
                     }
-                } else if let Some(album) = self.list().get(self.cur - 2).cloned() {
+                }
+                _ => return Handled::No,
+            }
+            return Handled::Yes;
+        }
+        let a = self.cur - 2;
+        let col = a % COLS;
+        match key {
+            Key::Left if col == 0 => return Handled::No,
+            Key::Left => self.cur -= 1,
+            Key::Right if a + 1 < albums && col + 1 < COLS => self.cur += 1,
+            Key::Right => {}
+            Key::Up if a < COLS => self.cur = if a == 0 { 0 } else { 1 },
+            Key::Up => self.cur -= COLS,
+            Key::Down if a + COLS < albums => self.cur += COLS,
+            Key::Down => {
+                // the last row: the last album
+                if a / COLS < (albums - 1) / COLS {
+                    self.cur = 2 + albums - 1;
+                }
+            }
+            Key::Ok => {
+                if let Some(album) = self.list().get(a).cloned() {
                     self.push(View::Album(album));
                     self.want(fx);
                 }
@@ -593,8 +617,27 @@ impl MusicScreen {
             }
             _ => return Handled::No,
         }
-        self.keep_in_view(1, Self::list_visible_rows(112.0));
+        self.artist_scroll();
         Handled::Yes
+    }
+
+    /// The artist page scrolls in rows of albums: the header (portrait, name, buttons) shows while the first
+    /// row is in reach, and then gives the whole page to the albums.
+    fn artist_scroll(&mut self) {
+        if self.cur < 2 {
+            self.first = 0;
+            return;
+        }
+        let row = (self.cur - 2) / COLS;
+        let vis = Self::grid_visible_rows();
+        if row < self.first {
+            self.first = row;
+        } else if row >= self.first + vis {
+            self.first = row + 1 - vis;
+        }
+        if row == 0 {
+            self.first = 0;
+        }
     }
 
     fn album_key<H: ContentLike>(&mut self, key: Key, album: &MusicItem, fx: &mut Effects<'_, H>) -> Handled {
@@ -923,13 +966,6 @@ impl MusicScreen {
 
     /// A square card with its caption. `focused` frames the cover only: the text stays as it is.
     fn card(&self, p: Painter, x: f32, y: f32, w: f32, item: &MusicItem, focused: bool) {
-        let circle = item.kind == MusicKind::Artist;
-        let rad = if circle { w * 0.5 } else { 10.0 };
-        if focused {
-            let pad = 7.0;
-            p.rrect(Rect::new(x - pad, y - pad, w + 2.0 * pad, w + 2.0 * pad), rad + pad, rad + pad, theme::ACCENT);
-        }
-        self.art(p, item.cover(), Rect::new(x, y, w, w), rad);
         let line2 = match item.kind {
             MusicKind::Artist => {
                 if item.leaf_count > 0 { format!("{} albums", item.leaf_count) } else { String::new() }
@@ -942,9 +978,21 @@ impl MusicScreen {
             }
             _ => item.grandparent_title.clone(),
         };
+        self.card_with(p, x, y, w, item, focused, &line2);
+    }
+
+    /// `card` with its second caption line given.
+    fn card_with(&self, p: Painter, x: f32, y: f32, w: f32, item: &MusicItem, focused: bool, line2: &str) {
+        let circle = item.kind == MusicKind::Artist;
+        let rad = if circle { w * 0.5 } else { 10.0 };
+        if focused {
+            let pad = 7.0;
+            p.rrect(Rect::new(x - pad, y - pad, w + 2.0 * pad, w + 2.0 * pad), rad + pad, rad + pad, theme::ACCENT);
+        }
+        self.art(p, item.cover(), Rect::new(x, y, w, w), rad);
         let top = y + w + 14.0;
         Self::text(p, &item.title, x + 4.0, top + 20.0, theme::size::CAPTION, theme::TEXT_PRIMARY, 1, w - 8.0);
-        Self::text(p, &line2, x + 4.0, top + 48.0, theme::size::MICRO, theme::TEXT_SECONDARY, 0, w - 8.0);
+        Self::text(p, line2, x + 4.0, top + 48.0, theme::size::MICRO, theme::TEXT_SECONDARY, 0, w - 8.0);
     }
 
     fn draw_home(&self, p: Painter, active: bool) {
@@ -1127,37 +1175,47 @@ impl MusicScreen {
     }
 
     fn draw_artist(&self, p: Painter, artist: &MusicItem, active: bool) {
-        let portrait = Rect::new(LEFT, TOP - 10.0, 300.0, 300.0);
-        self.art(p, artist.cover(), portrait, 150.0);
-        let x = LEFT + 360.0;
-        Self::text(p, &artist.title, x, TOP + 40.0, 64, theme::TEXT_PRIMARY, 1, RIGHT - x);
-        let mut meta = Vec::new();
-        if let Some(g) = artist.genres.first() {
-            meta.push(g.clone());
-        }
         let albums = self.list();
-        if !albums.is_empty() {
-            meta.push(format!("{} albums", albums.len()));
+        let w = card_w();
+        // the header scrolls away once the albums below the first row are in use
+        let header = self.first == 0;
+        if header {
+            let portrait = Rect::new(LEFT, TOP - 10.0, 200.0, 200.0);
+            self.art(p, artist.cover(), portrait, 100.0);
+            let x = LEFT + 250.0;
+            Self::text(p, &artist.title, x, TOP + 36.0, 64, theme::TEXT_PRIMARY, 1, RIGHT - x);
+            let mut meta = Vec::new();
+            if let Some(g) = artist.genres.first() {
+                meta.push(g.clone());
+            }
+            if !albums.is_empty() {
+                meta.push(format!("{} albums", albums.len()));
+            }
+            Self::text(p, &meta.join("  \u{b7}  "), x, TOP + 88.0, theme::size::CAPTION, theme::TEXT_SECONDARY, 0, RIGHT - x);
+            Self::play_shuffle(p, x, TOP + 120.0, self.cur, active);
         }
-        Self::text(p, &meta.join("  \u{b7}  "), x, TOP + 100.0, theme::size::CAPTION, theme::TEXT_SECONDARY, 0, RIGHT - x);
-        Self::play_shuffle(p, x, TOP + 140.0, self.cur, active);
         if albums.is_empty() {
-            Self::text(p, if self.model.lists.contains_key(&format!("artist:{}", artist.rk)) { "No albums." } else { "Loading\u{2026}" }, x, TOP + 260.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, 600.0);
+            let msg = if self.model.lists.contains_key(&format!("artist:{}", artist.rk)) { "No albums." } else { "Loading\u{2026}" };
+            Self::text(p, msg, LEFT, TOP + 300.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, 600.0);
             return;
         }
-        let rows = 4usize;
-        let start = if self.cur >= 2 { (self.cur - 2).saturating_sub(rows - 1).min(albums.len().saturating_sub(rows)) } else { 0 };
-        for (k, a) in albums.iter().enumerate().skip(start).take(rows) {
-            let y = TOP + 330.0 + (k - start) as f32 * 112.0;
-            let focused = active && self.cur == k + 2;
-            if focused {
-                p.rrect(Rect::new(x - 10.0, y - 6.0, RIGHT - x + 20.0, 104.0), 10.0, 10.0, theme::ACCENT);
+        let base = if header { TOP + 250.0 } else { TOP };
+        for r in self.first..self.first + Self::grid_visible_rows() + 2 {
+            for c in 0..COLS {
+                let i = r * COLS + c;
+                let Some(a) = albums.get(i) else { break };
+                let y = base + (r - self.first) as f32 * CARD_PITCH_Y;
+                if y > SCR_H {
+                    break;
+                }
+                let line = match (a.year > 0, a.leaf_count > 0) {
+                    (true, true) => format!("{}  \u{b7}  {} tracks", a.year, a.leaf_count),
+                    (true, false) => a.year.to_string(),
+                    (false, true) => format!("{} tracks", a.leaf_count),
+                    _ => String::new(),
+                };
+                self.card_with(p, LEFT + c as f32 * (w + GRID_GAP), y, w, a, active && self.cur == i + 2, &line);
             }
-            self.art(p, a.cover(), Rect::new(x, y, 92.0, 92.0), 8.0);
-            let (ink, sub) = if focused { (theme::ACCENT_INK, theme::ACCENT_INK) } else { (theme::TEXT_PRIMARY, theme::TEXT_SECONDARY) };
-            Self::text(p, &a.title, x + 112.0, y + 30.0, theme::size::BODY, ink, 1, RIGHT - x - 140.0);
-            let line = if a.leaf_count > 0 { format!("{}  \u{b7}  {} tracks", a.year, a.leaf_count) } else { a.year.to_string() };
-            Self::text(p, &line, x + 112.0, y + 66.0, theme::size::CAPTION, sub, 0, RIGHT - x - 140.0);
         }
     }
 
@@ -1932,6 +1990,59 @@ mod tests {
         assert_eq!(s.cur, 1, "and Up returns to the button it left");
         assert!(s.buttons_key(Key::Left));
         assert!(!s.buttons_key(Key::Left), "Left on Play is the page's (the sidebar)");
+    }
+
+    fn artist_page(n: usize) -> MusicScreen {
+        let mut s = MusicScreen::new(EntryId(1));
+        let artist = MusicItem { rk: "7".into(), kind: MusicKind::Artist, ..Default::default() };
+        let mut m = MusicModel { status: MusicStatus::Ready, ..Default::default() };
+        m.lists.insert("artist:7".into(), MusicList { items: (0..n).map(|i| album(&i.to_string())).collect(), total: n, loaded: true, ..Default::default() });
+        s.input(m);
+        s.push(View::Artist(artist));
+        s
+    }
+
+    fn artist_press(s: &mut MusicScreen, key: Key) -> Handled {
+        use plx_machine::machine::MachineId;
+        use plx_machine::present::Present;
+        let mut out: Vec<plx_machine::machine::Stamped<MusicHost>> = Vec::new();
+        let mut present = Present::new();
+        let mut fx = Effects::new(&mut out, MachineId::Session, &mut present);
+        let artist = MusicItem { rk: "7".into(), kind: MusicKind::Artist, ..Default::default() };
+        s.artist_key(key, &artist, &mut fx)
+    }
+
+    #[test]
+    fn an_artist_page_is_a_grid_of_albums_under_play_and_shuffle() {
+        let mut s = artist_page(14);
+        assert_eq!(s.cur, 0);
+        artist_press(&mut s, Key::Down);
+        assert_eq!(s.cur, 2, "Down from Play lands on the first album");
+        artist_press(&mut s, Key::Right);
+        assert_eq!(s.cur, 3, "Right moves along the row");
+        artist_press(&mut s, Key::Down);
+        assert_eq!(s.cur, 3 + COLS, "Down moves to the row below");
+        assert_eq!(s.first, 0, "the second row still shows under the header");
+        artist_press(&mut s, Key::Down);
+        assert_eq!(s.cur, 3 + 2 * COLS, "and the last row's album under it");
+        assert_eq!(s.first, 1, "the header scrolls away for the rows below");
+        artist_press(&mut s, Key::Up);
+        artist_press(&mut s, Key::Up);
+        assert_eq!(s.cur, 3);
+        assert_eq!(s.first, 0, "the header is back");
+        artist_press(&mut s, Key::Up);
+        assert_eq!(s.cur, 1, "Up from the first row reaches Shuffle (Play from the first album)");
+    }
+
+    #[test]
+    fn an_artist_page_leaves_by_the_left_edge_only_from_the_first_column() {
+        let mut s = artist_page(14);
+        artist_press(&mut s, Key::Down);
+        artist_press(&mut s, Key::Right);
+        artist_press(&mut s, Key::Left);
+        assert_eq!(s.cur, 2);
+        let h = artist_press(&mut s, Key::Left);
+        assert!(matches!(h, Handled::No), "Left on the first column is the sidebar's");
     }
 
     #[test]
