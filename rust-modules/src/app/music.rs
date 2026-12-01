@@ -707,7 +707,13 @@ enum File {
 /// When the decoder needs a place far past what has arrived (a resume partway in, a seek, an index kept at the end of
 /// the file) the download goes there first, as a piece of its own, and fills what lies before it afterwards, so the
 /// music starts at once instead of after everything in between.
+///
+/// `total` is what Plex's metadata says the file is; a server can serve fewer bytes than that (an MP3 whose tag Plex
+/// leaves out is shorter by the tag), and answers a range that starts at or past its real end with 416. That answer, once
+/// bytes have arrived, is the end of the file: `total` becomes where it was asked for, instead of the same request being
+/// made again and the decoder left waiting for bytes that do not exist.
 fn download(key: String, total: usize, stream: Arc<decode::Stream>) {
+    let mut total = total;
     let client = plx_plex::plex::client();
     let mut at = 0usize;
     let mut chunk = 512 * 1024usize;
@@ -720,7 +726,8 @@ fn download(key: String, total: usize, stream: Arc<decode::Stream>) {
             return;
         }
         if total > 0 {
-            if let Some(w) = stream.wanted() {
+            // (a place past the real end of the file, which the metadata overstated, is not there to fetch)
+            if let Some(w) = stream.wanted().filter(|w| *w < total) {
                 // a little before it: a decoder reads back a frame or two
                 let start = w.saturating_sub(64 * 1024);
                 plx_base::eventlog::log(&format!("music: the decoder waits at byte {w} of {total}: fetching from there"));
@@ -782,6 +789,7 @@ fn download(key: String, total: usize, stream: Arc<decode::Stream>) {
             match &got {
                 Ok(b) if !b.is_empty() => break,
                 Ok(_) => plx_base::eventlog::log(&format!("music: download of bytes {at}-{to} was empty (try {})", attempt + 1)),
+                Err(416) if at > 0 => break,
                 Err(status) => plx_base::eventlog::log(&format!("music: download of bytes {at}-{to} failed, status {status} (try {})", attempt + 1)),
             }
             if Arc::strong_count(&stream) == 1 {
@@ -808,6 +816,11 @@ fn download(key: String, total: usize, stream: Arc<decode::Stream>) {
                 if total == 0 && short {
                     break;
                 }
+            }
+            Err(416) if at > 0 => {
+                plx_base::eventlog::log(&format!("music: the server's file ends at byte {at}, not {total}"));
+                total = at;
+                continue;
             }
             _ => {
                 stream.fail();
