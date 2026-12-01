@@ -174,6 +174,10 @@ const COLS: usize = 6;
 const GRID_GAP: f32 = 26.0;
 /// A grid card and its caption.
 const CARD_PITCH_Y: f32 = 344.0;
+/// The height of a card below its cover: the gap and the two caption lines.
+const CARD_CAPTION: f32 = 78.0;
+/// The portrait, name and buttons at the head of an artist's page.
+const ARTIST_HEADER: f32 = 250.0;
 
 fn card_w() -> f32 {
     ((RIGHT - LEFT - GRID_GAP * (COLS as f32 - 1.0)) / COLS as f32).floor()
@@ -190,6 +194,10 @@ pub struct MusicScreen {
     /// Which of Play / Shuffle the cursor last stood on (Up from the list goes back to it).
     btn: usize,
     first: usize,
+    /// The grid pages (Artists, Albums, Playlists, an artist's albums) scroll in pixels, on a spring, as the library
+    /// pages do: where the page is drawn, and where the focused row wants it.
+    scroll: plx_ui::Spring,
+    scroll_to: f32,
     /// Home: shelf and card.
     hub_row: usize,
     hub_col: usize,
@@ -224,6 +232,8 @@ impl MusicScreen {
             cur: 0,
             btn: 0,
             first: 0,
+            scroll: plx_ui::Spring::at(0.0),
+            scroll_to: 0.0,
             hub_row: 0,
             hub_col: 0,
             hub_first: 0,
@@ -268,6 +278,7 @@ impl MusicScreen {
         }
         let n = self.len();
         self.cur = self.cur.min(n.saturating_sub(1));
+        self.follow();
         true
     }
 
@@ -327,6 +338,7 @@ impl MusicScreen {
         self.cur = 0;
         self.first = 0;
         self.fresh = true;
+        self.rest_scroll();
     }
 
     fn push(&mut self, v: View) {
@@ -337,6 +349,7 @@ impl MusicScreen {
         self.tabs = false;
         self.adjust = false;
         self.fresh = true;
+        self.rest_scroll();
     }
 
     fn pop(&mut self) -> bool {
@@ -346,6 +359,7 @@ impl MusicScreen {
                 self.cur = cur;
                 self.first = first;
                 self.adjust = false;
+                self.rest_scroll();
                 true
             }
             None => false,
@@ -380,6 +394,34 @@ impl MusicScreen {
     }
 
     // ---- keys -----------------------------------------------------------------------------------
+
+    /// Where the page scrolls to (in pixels) so the focused row of a grid shows whole, moving as little as it can from
+    /// `from`. The first row is the page's top (on an artist's page, the header with it).
+    fn scroll_goal(&self, from: f32) -> f32 {
+        let (head, row) = match &self.view {
+            View::Artists | View::Albums | View::Playlists => (0.0, self.cur / COLS),
+            View::Artist(_) if self.cur >= 2 => (ARTIST_HEADER, (self.cur - 2) / COLS),
+            _ => return 0.0,
+        };
+        if row == 0 {
+            return 0.0;
+        }
+        let top = head + row as f32 * CARD_PITCH_Y;
+        let bottom = SCR_H - if self.model.now.is_some() { 124.0 } else { 24.0 };
+        let lo = top + TOP + card_w() + CARD_CAPTION - bottom;
+        from.clamp(lo.min(top), top)
+    }
+
+    /// The cursor moved: the page scrolls to it.
+    fn follow(&mut self) {
+        self.scroll_to = self.scroll_goal(self.scroll_to);
+    }
+
+    /// A page opened (or came back): it rests where the cursor wants it, with no glide.
+    fn rest_scroll(&mut self) {
+        self.scroll_to = self.scroll_goal(0.0);
+        self.scroll = plx_ui::Spring::at(self.scroll_to);
+    }
 
     fn grid_visible_rows() -> usize {
         (((SCR_H - TOP) / CARD_PITCH_Y).floor() as usize).max(1)
@@ -527,7 +569,7 @@ impl MusicScreen {
             }
             _ => return Handled::No,
         }
-        self.keep_in_view(COLS, Self::grid_visible_rows());
+        self.follow();
         // near the end of what has loaded: more
         if let Some(k) = self.key() {
             if self.cur + COLS * 2 >= n && self.model.lists.get(&k).is_some_and(|l| l.items.len() < l.total && !l.loading) {
@@ -577,7 +619,7 @@ impl MusicScreen {
                 Key::Down if albums > 0 => {
                     self.btn = self.cur;
                     self.cur = 2 + self.btn.min(albums - 1);
-                    self.artist_scroll();
+                    self.follow();
                 }
                 Key::Down => {}
                 Key::Ok => {
@@ -617,27 +659,8 @@ impl MusicScreen {
             }
             _ => return Handled::No,
         }
-        self.artist_scroll();
+        self.follow();
         Handled::Yes
-    }
-
-    /// The artist page scrolls in rows of albums: the header (portrait, name, buttons) shows while the first
-    /// row is in reach, and then gives the whole page to the albums.
-    fn artist_scroll(&mut self) {
-        if self.cur < 2 {
-            self.first = 0;
-            return;
-        }
-        let row = (self.cur - 2) / COLS;
-        let vis = Self::grid_visible_rows();
-        if row < self.first {
-            self.first = row;
-        } else if row >= self.first + vis {
-            self.first = row + 1 - vis;
-        }
-        if row == 0 {
-            self.first = 0;
-        }
     }
 
     fn album_key<H: ContentLike>(&mut self, key: Key, album: &MusicItem, fx: &mut Effects<'_, H>) -> Handled {
@@ -1020,12 +1043,13 @@ impl MusicScreen {
             self.draw_empty(p);
             return;
         }
-        let rows = Self::grid_visible_rows() + 1;
-        for r in self.first..self.first + rows {
+        let s0 = self.scroll.pos;
+        let first = (s0 / CARD_PITCH_Y).floor().max(0.0) as usize;
+        for r in first..first + Self::grid_visible_rows() + 2 {
             for c in 0..COLS {
                 let i = r * COLS + c;
                 let Some(item) = items.get(i) else { break };
-                let y = TOP + (r - self.first) as f32 * CARD_PITCH_Y;
+                let y = TOP + r as f32 * CARD_PITCH_Y - s0;
                 if y > SCR_H {
                     break;
                 }
@@ -1177,13 +1201,14 @@ impl MusicScreen {
     fn draw_artist(&self, p: Painter, artist: &MusicItem, active: bool) {
         let albums = self.list();
         let w = card_w();
-        // the header scrolls away once the albums below the first row are in use
-        let header = self.first == 0;
-        if header {
-            let portrait = Rect::new(LEFT, TOP - 10.0, 200.0, 200.0);
+        let s0 = self.scroll.pos;
+        // the header scrolls away with the first rows
+        if s0 < ARTIST_HEADER {
+            let dy = -s0;
+            let portrait = Rect::new(LEFT, TOP - 10.0 + dy, 200.0, 200.0);
             self.art(p, artist.cover(), portrait, 100.0);
             let x = LEFT + 250.0;
-            Self::text(p, &artist.title, x, TOP + 36.0, 64, theme::TEXT_PRIMARY, 1, RIGHT - x);
+            Self::text(p, &artist.title, x, TOP + 36.0 + dy, 64, theme::TEXT_PRIMARY, 1, RIGHT - x);
             let mut meta = Vec::new();
             if let Some(g) = artist.genres.first() {
                 meta.push(g.clone());
@@ -1191,20 +1216,20 @@ impl MusicScreen {
             if !albums.is_empty() {
                 meta.push(format!("{} albums", albums.len()));
             }
-            Self::text(p, &meta.join("  \u{b7}  "), x, TOP + 88.0, theme::size::CAPTION, theme::TEXT_SECONDARY, 0, RIGHT - x);
-            Self::play_shuffle(p, x, TOP + 120.0, self.cur, active);
+            Self::text(p, &meta.join("  \u{b7}  "), x, TOP + 88.0 + dy, theme::size::CAPTION, theme::TEXT_SECONDARY, 0, RIGHT - x);
+            Self::play_shuffle(p, x, TOP + 120.0 + dy, self.cur, active);
         }
         if albums.is_empty() {
             let msg = if self.model.lists.contains_key(&format!("artist:{}", artist.rk)) { "No albums." } else { "Loading\u{2026}" };
             Self::text(p, msg, LEFT, TOP + 300.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, 600.0);
             return;
         }
-        let base = if header { TOP + 250.0 } else { TOP };
-        for r in self.first..self.first + Self::grid_visible_rows() + 2 {
+        let first = ((s0 - ARTIST_HEADER) / CARD_PITCH_Y).floor().max(0.0) as usize;
+        for r in first..first + Self::grid_visible_rows() + 2 {
             for c in 0..COLS {
                 let i = r * COLS + c;
                 let Some(a) = albums.get(i) else { break };
-                let y = base + (r - self.first) as f32 * CARD_PITCH_Y;
+                let y = TOP + ARTIST_HEADER + r as f32 * CARD_PITCH_Y - s0;
                 if y > SCR_H {
                     break;
                 }
@@ -1517,6 +1542,7 @@ impl MusicScreen {
 impl LogicalState for MusicScreen {
     fn write(&self, c: &mut Canon) {
         c.u32(self.entry.0).u32(self.cur as u32).u32(self.tabs as u32).u32(self.stack.len() as u32).u32(self.hub_row as u32);
+        c.f32(self.scroll.pos).f32(self.scroll.vel).f32(self.scroll_to);
     }
     fn probe(&self, out: &mut String) {
         out.push_str(&format!("music status={:?} cur={} hubs={}", self.model.status, self.cur, self.model.hubs.len()));
@@ -1538,7 +1564,8 @@ impl<H: ContentLike> Machine<H> for MusicScreen {
                 fx.invalidate(Provenance::Input);
                 Handled::Yes
             }
-            ScreenEvent::Tick(_) => {
+            ScreenEvent::Tick(tick) => {
+                self.scroll.step(self.scroll_to, plx_ui::consts::K_SCROLL, tick.dt());
                 self.want(fx);
                 // an artist's "Play": the tracks have arrived
                 if let Some((k, shuffle)) = self.want_play.clone() {
@@ -1679,9 +1706,6 @@ impl<H: ContentLike> Screen<H> for MusicScreen {
             return;
         }
         let holds = f.focus.current.is_some_and(|k| k.entry == self.entry && k.elem == ELEM);
-        if self.top_level() {
-            self.tabs_row(p, holds);
-        }
         match &self.view {
             View::Home => self.draw_home(p, holds),
             View::Artists | View::Albums | View::Playlists => self.draw_grid(p, holds),
@@ -1692,6 +1716,11 @@ impl<H: ContentLike> Screen<H> for MusicScreen {
             View::Queue => self.draw_queue(p, holds),
             View::Speakers => self.draw_speakers(p, holds),
             View::Settings => self.draw_settings(p, holds),
+        }
+        if self.top_level() {
+            // the rows of a grid glide up under the tabs: a band of the page's own ground keeps them clear
+            p.rrect(Rect::new(-200.0, 0.0, plx_ui::consts::SCR_W + 400.0, 112.0), 0.0, 0.0, theme::SURFACE_APP);
+            self.tabs_row(p, holds);
         }
         if !matches!(self.view, View::NowPlaying) {
             self.draw_strip(p);
@@ -2022,14 +2051,16 @@ mod tests {
         assert_eq!(s.cur, 3, "Right moves along the row");
         artist_press(&mut s, Key::Down);
         assert_eq!(s.cur, 3 + COLS, "Down moves to the row below");
-        assert_eq!(s.first, 0, "the second row still shows under the header");
+        assert!(s.scroll_to < ARTIST_HEADER, "the second row shows with the header only part way up");
         artist_press(&mut s, Key::Down);
         assert_eq!(s.cur, 3 + 2 * COLS, "and the last row's album under it");
-        assert_eq!(s.first, 1, "the header scrolls away for the rows below");
+        assert!(s.scroll_to >= ARTIST_HEADER, "the header scrolls away for the rows below");
         artist_press(&mut s, Key::Up);
         artist_press(&mut s, Key::Up);
         assert_eq!(s.cur, 3);
-        assert_eq!(s.first, 0, "the header is back");
+        assert!(s.scroll_to < ARTIST_HEADER, "the header is coming back");
+        artist_press(&mut s, Key::Up);
+        assert_eq!(s.scroll_to, 0.0, "the first row has the header whole");
         artist_press(&mut s, Key::Up);
         assert_eq!(s.cur, 1, "Up from the first row reaches Shuffle (Play from the first album)");
     }
@@ -2043,6 +2074,24 @@ mod tests {
         assert_eq!(s.cur, 2);
         let h = artist_press(&mut s, Key::Left);
         assert!(matches!(h, Handled::No), "Left on the first column is the sidebar's");
+    }
+
+    #[test]
+    fn a_grid_page_glides_to_the_row_the_cursor_moves_to() {
+        let mut s = screen_with_albums(40);
+        assert_eq!((s.scroll.pos, s.scroll_to), (0.0, 0.0));
+        for _ in 0..3 {
+            let mut out: Vec<plx_machine::machine::Stamped<MusicHost>> = Vec::new();
+            let mut present = plx_machine::present::Present::new();
+            let mut fx = Effects::new(&mut out, plx_machine::machine::MachineId::Session, &mut present);
+            s.grid_key(Key::Down, &mut fx);
+        }
+        assert!(s.scroll_to > 0.0, "the page wants to scroll");
+        assert_eq!(s.scroll.pos, 0.0, "but it has not jumped there");
+        s.scroll.step(s.scroll_to, plx_ui::consts::K_SCROLL, 1.0 / 60.0);
+        assert!(s.scroll.pos > 0.0 && s.scroll.pos < s.scroll_to, "it moves a step at a time");
+        s.goto_tab(2);
+        assert_eq!(s.scroll.pos, 0.0, "a page opened rests at its top");
     }
 
     #[test]
