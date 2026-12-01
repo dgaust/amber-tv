@@ -173,7 +173,7 @@ const TOP: f32 = 150.0;
 const COLS: usize = 6;
 const GRID_GAP: f32 = 26.0;
 /// A grid card and its caption.
-const CARD_PITCH_Y: f32 = 322.0;
+const CARD_PITCH_Y: f32 = 344.0;
 
 fn card_w() -> f32 {
     ((RIGHT - LEFT - GRID_GAP * (COLS as f32 - 1.0)) / COLS as f32).floor()
