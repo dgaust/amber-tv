@@ -97,6 +97,8 @@ pub struct MusicModel {
     pub scanning: bool,
     /// The playing group's volume when it holds more than one speaker (-1 otherwise).
     pub group_volume: i32,
+    /// Tracks the server has been asked about: whether it holds their words.
+    pub lyric_known: HashMap<String, bool>,
     pub note: String,
     /// The viewer pressed blue on another page: open on Now Playing.
     pub open_now_playing: bool,
@@ -775,11 +777,11 @@ impl MusicScreen {
                         self.stars = s;
                     }
                     _ => {
-                        let c = self.np_col.min(4) as i32 + dir as i32;
+                        let c = self.np_col.min(5) as i32 + dir as i32;
                         if c < 0 {
                             return Handled::No;
                         }
-                        self.np_col = (c as usize).min(4);
+                        self.np_col = (c as usize).min(5);
                     }
                 }
             }
@@ -802,11 +804,17 @@ impl MusicScreen {
                         Self::out(fx, MusicOut::Radio { rk: now.item.rk.clone() });
                     }
                     2 => {
+                        // the words in place of the cover, and the cover again (nothing when the song has none)
+                        if now.lyrics.is_some() {
+                            self.lyrics_on = !self.lyrics_on;
+                        }
+                    }
+                    3 => {
                         self.push(View::Speakers);
                         self.cur = self.model.speakers.iter().position(|s| s.current).map_or(0, |i| i + 1);
                         Self::out(fx, MusicOut::Speakers);
                     }
-                    3 => Self::out(fx, MusicOut::ScreenOff),
+                    4 => Self::out(fx, MusicOut::ScreenOff),
                     _ => {
                         Self::out(fx, MusicOut::Stop);
                         self.pop();
@@ -1003,7 +1011,12 @@ impl MusicScreen {
         let mark = if playing { ">".to_string() } else if t.index > 0 { t.index.to_string() } else { (i + 1).to_string() };
         let mark_ink = if playing && !focused { theme::RAIL_CURRENT } else { sub };
         Self::text(p, &mark, x + 16.0, y + 30.0, theme::size::CAPTION, mark_ink, 0, 50.0);
-        let title_w = w - 330.0;
+        let words = self.model.lyric_known.get(&t.rk).copied().unwrap_or(false);
+        let title_w = w - if words { 460.0 } else { 330.0 };
+        if words {
+            let ink = if focused { theme::ACCENT_INK } else { theme::RAIL_CURRENT };
+            Self::text(p, "Lyrics", x + w - 440.0, y + 30.0, theme::size::MICRO, ink, 0, 120.0);
+        }
         if with_artist {
             Self::text(p, &t.title, x + 80.0, y + 20.0, theme::size::CAPTION, ink, 1, title_w);
             let line = if t.parent_title.is_empty() { t.grandparent_title.clone() } else { format!("{} \u{b7} {}", t.grandparent_title, t.parent_title) };
@@ -1244,7 +1257,7 @@ impl MusicScreen {
         }
         // the words are there to be shown
         if now.lyrics.is_some() {
-            let hint = if self.lyrics_on { "Green: the cover" } else { "Green: lyrics" };
+            let hint = if self.lyrics_on { "Green: the cover" } else { "Lyrics: Green, or the button below" };
             let hw = CString::new(hint).map_or(0.0, |c| plx_gfx::text::text_width(c.as_ptr(), theme::size::MICRO, 0));
             Self::text(p, hint, x + w - hw, 378.0, theme::size::MICRO, theme::RAIL_CURRENT, 0, 300.0);
         }
@@ -1330,8 +1343,16 @@ impl MusicScreen {
         }
         Self::text(p, if rf { "Left / Right to rate, OK to save" } else { "Your rating" }, x + 420.0, ry + 18.0, theme::size::MICRO, theme::TEXT_TERTIARY, 0, 360.0);
         // queue and stop
-        let (bw, bgap) = (164.0, ((w - 5.0 * 164.0) / 4.0).max(10.0));
-        for (i, label) in ["Queue", "Radio", "Speakers", "Screen off", "Stop"].iter().enumerate() {
+        let bgap = 8.0;
+        let bw = ((w - 5.0 * bgap) / 6.0).min(164.0);
+        // the words: what the button does, or that there are none
+        let words = match (now.lyrics.is_some(), self.model.lyric_known.get(&it.rk)) {
+            (true, _) if self.lyrics_on => "Cover",
+            (true, _) => "Lyrics",
+            (false, Some(false)) => "No lyrics",
+            (false, _) => "Lyrics",
+        };
+        for (i, label) in ["Queue", "Radio", words, "Speakers", "Screen off", "Stop"].iter().enumerate() {
             let f = active && self.np_row == 2 && self.np_col == i;
             Self::button(p, x + i as f32 * (bw + bgap), 650.0, bw, label, f);
         }
@@ -1719,6 +1740,22 @@ mod tests {
     }
 
     #[test]
+    fn the_lyrics_button_swaps_the_cover_for_the_words_and_back_and_does_nothing_without_words() {
+        let mut s = MusicScreen::new(EntryId(1));
+        let bare = NowPlaying { item: album("1"), ..Default::default() };
+        s.input(MusicModel { status: MusicStatus::Ready, now: Some(bare), ..Default::default() });
+        np_ok(&mut s, 2);
+        assert!(!s.lyrics_on, "a song with no words has nothing to show");
+        let sung = NowPlaying { item: album("1"), lyrics: Some(std::sync::Arc::new(Lyrics::default())), ..Default::default() };
+        s.input(MusicModel { status: MusicStatus::Ready, now: Some(sung), ..Default::default() });
+        assert!(np_ok(&mut s, 2).is_empty(), "it asks nothing of the app");
+        assert!(s.lyrics_on);
+        np_ok(&mut s, 2);
+        assert!(!s.lyrics_on, "pressed again it is the cover");
+        assert!(matches!(np_ok(&mut s, 3).as_slice(), [MusicOut::Speakers]), "Speakers moved up one place");
+    }
+
+    #[test]
     fn long_words_are_broken_into_rows_and_an_empty_line_is_one_empty_row() {
         let one = MusicScreen::wrap("a short line", 10_000.0, theme::size::BODY, 0);
         assert_eq!(one, ["a short line"]);
@@ -1734,7 +1771,7 @@ mod tests {
         let now = NowPlaying { item: album("1"), ..Default::default() };
         s.input(MusicModel { status: MusicStatus::Ready, now: Some(now), ..Default::default() });
         s.push(View::NowPlaying);
-        assert!(matches!(np_ok(&mut s, 3).as_slice(), [MusicOut::ScreenOff]), "the page paints nothing itself: the sidebar and clock would stay");
+        assert!(matches!(np_ok(&mut s, 4).as_slice(), [MusicOut::ScreenOff]), "the page paints nothing itself: the sidebar and clock would stay");
     }
 
     #[test]

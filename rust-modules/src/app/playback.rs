@@ -1023,6 +1023,23 @@ pub(crate) fn hold_return_to_home(
         && pages.nav.tabs.stack.transition.hold_floor(CW_RETURN_HOLD_MS)
 }
 
+/// Amber: **Home from the sidebar is a fresh load.** Going to Home from any other page (not the player, which has its
+/// own hold above) waits dark at the floor for a new read of the hubs, for at most [`HOME_TAB_HOLD_MS`], so Home opens
+/// with what the server holds now instead of showing what it held when it was last seen and changing a moment later.
+/// Asking again is harmless (a dip waits once).
+pub(crate) fn hold_tab_to_home(
+    pages: &mut plx_ui::dispatch::Dispatcher<super::bridge::AppHost>,
+) -> bool {
+    !matches!(pages.top_arg(), Some(AppArg::Player | AppArg::Home))
+        && matches!(pages.nav.tabs.stack.pending_dest(), Some(AppArg::Home))
+        && pages.nav.tabs.stack.transition.hold_floor(HOME_TAB_HOLD_MS)
+}
+
+/// How long (ms of frame time past the dark floor) Home from the sidebar waits for its fresh read. Longer than the
+/// return from playback's hold: the viewer chose to go there and the picture is dark meanwhile, but a server that
+/// does not answer in this time shows what it has, which then changes as the answer lands.
+pub(crate) const HOME_TAB_HOLD_MS: u32 = 450;
+
 /// What the loop remembers about the return hold: the fence count the last refetch was issued
 /// against (an exit that announced no stop is not held for), the source of the item that was
 /// played (the one read waited for), when the hold was armed (for the log line), and the input a
@@ -1081,6 +1098,15 @@ pub(crate) fn return_hold_inputs(app: &mut super::App, now: u32) {
     if hold_return_to_home(app.refresh_hubs && stop_reported, &mut app.pages) {
         app.return_hold.armed_at = Some(now);
         app.return_hold.played = Some(plx_media::route::cur_sid(&app.player.session));
+    }
+    if app.return_hold.armed_at.is_none() && hold_tab_to_home(&mut app.pages) {
+        app.return_hold.armed_at = Some(now);
+        app.return_hold.played = None;
+        super::bridge::execute_endpoint_outcomes(
+            &mut app.pages,
+            app.bridge.hubs_run(plx_data::stores::hubs::HubsCmd::RefetchHubs).endpoints,
+        );
+        log("home: fresh read queued for the page being opened");
     }
     if app.pages.nav.tabs.stack.transition.floor_held() && app.inputs.iter().any(acts_on_the_new_screen) {
         app.pages.nav.tabs.stack.transition.release_floor();

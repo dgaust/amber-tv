@@ -533,6 +533,13 @@ impl Client {
         parse_items(&body).items.into_iter().next()
     }
 
+    /// Whether the server holds words for the track (its details name them; the text itself is not read). `None` when
+    /// the server could not be asked.
+    pub fn music_has_lyrics(&self, rk: &str) -> Option<bool> {
+        let body = self.body_2xx_bulk(&format!("/library/metadata/{rk}"), &[crate::http::ACCEPT_JSON])?;
+        Some(lyrics_stream(&body).is_some())
+    }
+
     /// A track's lyrics, when the server has some for it.
     pub fn music_lyrics(&self, rk: &str) -> Option<Lyrics> {
         let body = self.body_2xx_bulk(&format!("/library/metadata/{rk}"), &[crate::http::ACCEPT_JSON])?;

@@ -352,7 +352,19 @@ pub(crate) fn model() -> MusicModel {
     });
     if let Some(now) = m.now.as_mut() {
         now.lyrics = lyrics_for(&now.item.rk);
+        if now.lyrics.is_some() {
+            if let Ok(mut k) = LYRIC_KNOWN.lock() {
+                k.get_or_insert_with(Default::default).insert(now.item.rk.clone(), true);
+            }
+        }
     }
+    // the track playing, the ones coming, and the tracks of the albums and playlists that are open
+    {
+        let around = m.queue.iter().skip(m.qpos).take(12).map(|i| i.rk.as_str());
+        let lists = m.lists.iter().filter(|(k, _)| k.starts_with("album:") || k.starts_with("playlist:")).flat_map(|(_, l)| l.items.iter().take(60).map(|i| i.rk.as_str()));
+        want_lyric_marks(m.now.iter().map(|n| n.item.rk.as_str()).chain(around).chain(lists));
+    }
+    m.lyric_known = LYRIC_KNOWN.lock().ok().and_then(|k| k.clone()).unwrap_or_default();
     m.output = sonos::target_name();
     m.speakers = sonos::speakers();
     // every room the music plays in, by name
@@ -404,6 +416,56 @@ fn lyrics_for(rk: &str) -> Option<std::sync::Arc<plx_plex::plex::music::Lyrics>>
     None
 }
 
+/// Which tracks the server holds words for: a track's rating key, and whether it does (asked once, a few at a time, in
+/// the background; the page marks the ones that do).
+static LYRIC_KNOWN: Mutex<Option<std::collections::HashMap<String, bool>>> = Mutex::new(None);
+/// Tracks waiting to be asked about, nearest first.
+static LYRIC_WANT: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static LYRIC_WORKER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Most tracks waiting at once (a long list is not asked about in one go).
+const LYRIC_WANT_MAX: usize = 120;
+
+/// Ask the server about each of `rks` that has not been asked about.
+fn want_lyric_marks<'a>(rks: impl Iterator<Item = &'a str>) {
+    let mut added = false;
+    {
+        let (Ok(known), Ok(mut want)) = (LYRIC_KNOWN.lock(), LYRIC_WANT.lock()) else { return };
+        let known = known.as_ref();
+        for rk in rks {
+            if want.len() >= LYRIC_WANT_MAX {
+                break;
+            }
+            if !rk.is_empty() && !known.is_some_and(|k| k.contains_key(rk)) && !want.iter().any(|w| w == rk) {
+                want.push(rk.to_owned());
+                added = true;
+            }
+        }
+    }
+    if !added || LYRIC_WORKER.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
+    let _ = std::thread::Builder::new().name("music-lyric-marks".into()).spawn(|| {
+        loop {
+            let next = LYRIC_WANT.lock().ok().and_then(|mut w| (!w.is_empty()).then(|| w.remove(0)));
+            let Some(rk) = next else {
+                LYRIC_WORKER.store(false, std::sync::atomic::Ordering::Release);
+                // one that arrived as the worker was leaving
+                let more = LYRIC_WANT.lock().is_ok_and(|w| !w.is_empty());
+                if more && !LYRIC_WORKER.swap(true, std::sync::atomic::Ordering::AcqRel) {
+                    continue;
+                }
+                return;
+            };
+            // a server that could not be asked is taken as having none (it is asked again only after a restart)
+            let has = plx_plex::plex::client().music_has_lyrics(&rk).unwrap_or(false);
+            if let Ok(mut k) = LYRIC_KNOWN.lock() {
+                k.get_or_insert_with(Default::default).insert(rk, has);
+            }
+            with(bump);
+        }
+    });
+}
+
 fn build_model(s: &mut Shared, now: Option<NowPlaying>) -> MusicModel {
     {
         MusicModel {
@@ -421,6 +483,7 @@ fn build_model(s: &mut Shared, now: Option<NowPlaying>) -> MusicModel {
         speakers: Vec::new(),
         scanning: false,
         group_volume: -1,
+        lyric_known: Default::default(),
         note: if now_secs() < s.note_until { s.note.clone() } else { String::new() },
         open_now_playing: OPEN_NP.swap(false, Ordering::AcqRel),
         open_album: OPEN_ALBUM.lock().ok().and_then(|mut o| o.take()).and_then(|rk| {
@@ -1840,7 +1903,10 @@ pub(crate) fn handle(o: plx_screens::music::MusicOut) {
         O::Rate { rk, half_stars } => rate(rk, half_stars),
         // the bridge opens the black page itself
         O::ScreenOff => {}
-        O::Speakers => sonos::rescan(),
+        O::Speakers => {
+            sonos::rescan();
+            sonos::watch_volumes();
+        }
         O::UseSpeaker { id } => use_speaker(&id),
         O::ToggleSpeaker { id } => toggle_speaker(&id),
         O::GroupVolume { delta } => sonos::group_volume(delta),

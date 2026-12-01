@@ -60,6 +60,15 @@ static BUSY: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static VOL_PENDING: Mutex<Vec<(String, i32)>> = Mutex::new(Vec::new());
 static VOL_WORKER: AtomicBool = AtomicBool::new(false);
 const GROUP: &str = "\u{1}group";
+/// While the Speakers page has been opened lately the volumes of every room are read back (until this moment).
+static VOL_LEASE: Mutex<Option<Instant>> = Mutex::new(None);
+static VOL_WATCHER: AtomicBool = AtomicBool::new(false);
+/// When this app last asked a speaker to change a volume (what is read back just then may be from before it).
+static VOL_SENT: Mutex<Option<Instant>> = Mutex::new(None);
+/// How often the volumes are read back.
+const VOL_EVERY: Duration = Duration::from_secs(3);
+/// How long the Speakers page keeps them read back after it was opened.
+const VOL_LEASE_FOR: Duration = Duration::from_secs(600);
 
 fn bump() {
     GEN.fetch_add(1, Ordering::Relaxed);
@@ -342,9 +351,86 @@ pub(crate) fn volume(id: &str, delta: i32) {
     queue_volume(id, delta);
 }
 
+/// Read the volumes back every few seconds, so a change made on the speaker, the Sonos app or another remote shows on
+/// the page: for the rooms of the playing group while the music is on a speaker, and for every room for a while after
+/// the Speakers page was opened.
+pub(crate) fn watch_volumes() {
+    if let Ok(mut l) = VOL_LEASE.lock() {
+        *l = Some(Instant::now() + VOL_LEASE_FOR);
+    }
+    if VOL_WATCHER.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let _ = std::thread::Builder::new().name("sonos-volumes".into()).spawn(|| {
+        loop {
+            std::thread::sleep(VOL_EVERY);
+            let leased = VOL_LEASE.lock().ok().and_then(|l| *l).is_some_and(|t| t > Instant::now());
+            if !leased && !selected() {
+                VOL_WATCHER.store(false, Ordering::Release);
+                // started again as the watcher was leaving
+                let again = VOL_LEASE.lock().ok().and_then(|l| *l).is_some_and(|t| t > Instant::now()) || selected();
+                if again && !VOL_WATCHER.swap(true, Ordering::AcqRel) {
+                    continue;
+                }
+                return;
+            }
+            // a step of ours is on its way or just went: what the speaker says now may be from before it
+            let ours = VOL_WORKER.load(Ordering::Acquire)
+                || VOL_PENDING.lock().is_ok_and(|p| !p.is_empty())
+                || VOL_SENT.lock().ok().and_then(|t| *t).is_some_and(|t| t.elapsed() < Duration::from_secs(2));
+            if ours {
+                continue;
+            }
+            let _ = catch_unwind(AssertUnwindSafe(|| read_volumes(leased)));
+        }
+    });
+}
+
+/// One read of the volumes; the page is told only when one differs from what it shows.
+fn read_volumes(all_rooms: bool) {
+    let rooms = ROOMS.lock().map(|r| r.clone()).unwrap_or_default();
+    let target = TARGET.lock().ok().and_then(|t| t.clone());
+    let members: Vec<Room> = match (&target, all_rooms) {
+        (_, true) => rooms.clone(),
+        (Some(t), false) => rooms.iter().filter(|r| r.coord_uuid == t.coord_uuid).cloned().collect(),
+        (None, false) => return,
+    };
+    if members.is_empty() {
+        return;
+    }
+    let got: Vec<(String, Option<i32>)> = std::thread::scope(|sc| {
+        let hs: Vec<_> = members.iter().map(|r| sc.spawn(move || (r.uuid.clone(), get_volume(&r.ip)))).collect();
+        hs.into_iter().filter_map(|h| h.join().ok()).collect()
+    });
+    let mut changed = false;
+    if let Ok(mut v) = VOLUMES.lock() {
+        let m = v.get_or_insert_with(HashMap::new);
+        for (u, x) in got {
+            if let Some(x) = x {
+                if m.insert(u, x) != Some(x) {
+                    changed = true;
+                }
+            }
+        }
+    }
+    if let Some(t) = &target {
+        let n = rooms.iter().filter(|r| r.coord_uuid == t.coord_uuid).count();
+        let g = if n >= 2 { get_group_volume(&t.coord_ip).unwrap_or(-1) } else { -1 };
+        if GROUP_VOL.swap(g, Ordering::Relaxed) != g {
+            changed = true;
+        }
+    }
+    if changed {
+        bump();
+    }
+}
+
 /// Steps pile up while a request is out, and go as one: a held key is a few requests, not a flood, and each one is
 /// relative so no read-then-write can lose a step.
 fn queue_volume(key: &str, delta: i32) {
+    if let Ok(mut t) = VOL_SENT.lock() {
+        *t = Some(Instant::now());
+    }
     if let Ok(mut p) = VOL_PENDING.lock() {
         match p.iter_mut().find(|(k, _)| k == key) {
             Some(e) => e.1 = (e.1 + delta).clamp(-10, 10),
@@ -901,6 +987,7 @@ pub(crate) fn choose(id: &str) -> bool {
         return true;
     }
     plx_data::layout::set_music_speaker(&room.uuid);
+    watch_volumes();
     // moving to a room of the group that played: the group stays as it is
     let wind = !playing.iter().any(|r| r.uuid == room.uuid);
     let ctl = CTL_ID.fetch_add(1, Ordering::AcqRel) + 1;
