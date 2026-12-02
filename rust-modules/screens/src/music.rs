@@ -15,6 +15,8 @@ use plx_ui::screen::{
     At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, FocusSource, Focusable, GroupKind, GroupSpec, HitSource,
     Placed, RenderStrategy, Screen, ScreenEvent, Seat, Step,
 };
+use plx_ui::page_header::{HeaderItem, HeaderSwap, PageHeader, PageHeaderSpec};
+use plx_ui::widgets::{CtlPop, TabStrip};
 use plx_ui::{theme, Painter, Rect};
 use std::collections::HashMap;
 use std::ffi::CString;
@@ -170,6 +172,8 @@ const LEFT: f32 = plx_ui::consts::MARGIN_X;
 const RIGHT: f32 = plx_ui::consts::SCR_W - plx_ui::consts::MARGIN_X - plx_ui::widgets::PAGE_SHIFT_CLOSED;
 const SCR_H: f32 = plx_ui::consts::SCR_H;
 const TOP: f32 = 150.0;
+/// Where the first row of a page under the tab row stands: the library pages' grid top.
+const GRID_TOP: f32 = plx_ui::page_header::GRID_TOP;
 const COLS: usize = 6;
 const GRID_GAP: f32 = 26.0;
 /// A grid card and its caption.
@@ -198,6 +202,10 @@ pub struct MusicScreen {
     /// pages do: where the page is drawn, and where the focused row wants it.
     scroll: plx_ui::Spring,
     scroll_to: f32,
+    /// The tab row's motion, on the same widgets the library pages' header row wears: its capsules travel and the
+    /// focused tab pops.
+    hcaps: TabStrip,
+    hpop: CtlPop<1>,
     /// Home: shelf and card.
     hub_row: usize,
     hub_col: usize,
@@ -234,6 +242,8 @@ impl MusicScreen {
             first: 0,
             scroll: plx_ui::Spring::at(0.0),
             scroll_to: 0.0,
+            hcaps: TabStrip::new(),
+            hpop: CtlPop::new(),
             hub_row: 0,
             hub_col: 0,
             hub_first: 0,
@@ -407,8 +417,9 @@ impl MusicScreen {
             return 0.0;
         }
         let top = head + row as f32 * CARD_PITCH_Y;
+        let y0 = self.top();
         let bottom = SCR_H - if self.model.now.is_some() { 124.0 } else { 24.0 };
-        let lo = top + TOP + card_w() + CARD_CAPTION - bottom;
+        let lo = top + y0 + card_w() + CARD_CAPTION - bottom;
         from.clamp(lo.min(top), top)
     }
 
@@ -421,6 +432,15 @@ impl MusicScreen {
     fn rest_scroll(&mut self) {
         self.scroll_to = self.scroll_goal(0.0);
         self.scroll = plx_ui::Spring::at(self.scroll_to);
+    }
+
+    /// The line a page's first row stands at: under the tab row on the top-level pages, at the page top elsewhere.
+    fn top(&self) -> f32 {
+        if self.top_level() { GRID_TOP } else { TOP }
+    }
+
+    fn rows_from(top: f32, row_h: f32) -> usize {
+        (((SCR_H - top - 40.0) / row_h).floor() as usize).max(1)
     }
 
     fn grid_visible_rows() -> usize {
@@ -598,7 +618,7 @@ impl MusicScreen {
             }
             _ => return Handled::No,
         }
-        self.keep_in_view(1, Self::list_visible_rows(64.0));
+        self.keep_in_view(1, Self::rows_from(GRID_TOP, 64.0));
         if let Some(k) = self.key() {
             if self.cur + 20 >= n && self.model.lists.get(&k).is_some_and(|l| l.items.len() < l.total && !l.loading) {
                 Self::out(fx, MusicOut::More { key: k });
@@ -719,7 +739,7 @@ impl MusicScreen {
             ("Loudness levelling", if plx_data::layout::music_levelling() { "On".to_string() } else { "Off".to_string() }, "Quietens loud tracks to match the library, using the server's loudness analysis."),
         ];
         for (i, (name, value, help)) in rows.iter().enumerate() {
-            let y = TOP + i as f32 * 130.0;
+            let y = GRID_TOP + i as f32 * 130.0;
             let f = active && !self.tabs && self.cur == i;
             if f {
                 p.rrect(Rect::new(LEFT - 12.0, y - 10.0, RIGHT - LEFT + 24.0, 110.0), 12.0, 12.0, theme::ACCENT);
@@ -729,7 +749,7 @@ impl MusicScreen {
             Self::text(p, help, LEFT + 12.0, y + 66.0, theme::size::MICRO, sub, 0, 1100.0);
             Self::text(p, &format!("{value} \u{203a}"), RIGHT - 460.0, y + 26.0, theme::size::BODY, if f { theme::ACCENT_INK } else { theme::RAIL_CURRENT }, 1, 440.0);
         }
-        Self::text(p, "Music is decoded on the TV, so surround mixes play as stereo and hi-res files play at 48 kHz.", LEFT, TOP + 300.0, theme::size::MICRO, theme::TEXT_TERTIARY, 0, 1300.0);
+        Self::text(p, "Music is decoded on the TV, so surround mixes play as stereo and hi-res files play at 48 kHz.", LEFT, GRID_TOP + 300.0, theme::size::MICRO, theme::TEXT_TERTIARY, 0, 1300.0);
     }
 
     /// This TV, each speaker (with its box), and, when two or more play together, the group's volume.
@@ -788,7 +808,7 @@ impl MusicScreen {
             },
             _ => return Handled::No,
         }
-        self.keep_in_view(1, Self::list_visible_rows(64.0) - 1);
+        self.keep_in_view(1, Self::rows_from(GRID_TOP, 64.0) - 1);
         Handled::Yes
     }
 
@@ -805,7 +825,7 @@ impl MusicScreen {
             }
             _ => return Handled::No,
         }
-        self.keep_in_view(1, Self::list_visible_rows(64.0));
+        self.keep_in_view(1, Self::rows_from(GRID_TOP, 64.0) - 1);
         Handled::Yes
     }
 
@@ -966,25 +986,27 @@ impl MusicScreen {
         p.tex_uv(tex, uv, r, rad, [1.0, 1.0, 1.0, 1.0]);
     }
 
-    fn tabs_row(&self, p: Painter, active: bool) {
-        let mut x = LEFT;
+    /// The tab row, laid out the way the library pages' header row is: the sections as names (the current one on the
+    /// plate) and the library's name read out at the right.
+    /// The row of a page that has a name and no sections (Speakers, Up next): the name as plain text in the same row.
+    fn title_row(p: Painter, name: &str, measure: &dyn plx_machine::machine::Measure) {
+        let spec = PageHeaderSpec { left: vec![HeaderItem { label: name.to_owned(), title: true, ..Default::default() }], ..Default::default() };
+        let page = PageHeader::new(spec, &[], measure);
+        let layout = page.layout(plx_ui::consts::SCR_W, measure);
+        page.draw_with(p, &layout, &TabStrip::new(), 1.0, None, &HeaderSwap::new());
+    }
+
+    fn header(&self, measure: &dyn plx_machine::machine::Measure) -> (PageHeader, plx_ui::page_header::HeaderLayout) {
         let t = self.tab_index();
-        for (i, name) in TABS.iter().enumerate() {
-            let w = name.len() as f32 * 15.0 + 48.0;
-            let focused = active && self.tabs && i == t;
-            let r = Rect::new(x, 52.0, w, 46.0);
-            if focused {
-                p.rrect(r, 23.0, 23.0, theme::ACCENT);
-            } else if i == t {
-                p.rrect(r, 23.0, 23.0, theme::with_a(theme::TEXT_PRIMARY, 0.14));
-            }
-            let ink = if focused { theme::ACCENT_INK } else if i == t { theme::TEXT_PRIMARY } else { theme::TEXT_SECONDARY };
-            Self::text(p, name, x + 24.0, r.y + 23.0, theme::size::CAPTION, ink, 1, w - 30.0);
-            x += w + 10.0;
-        }
-        if !self.model.section_title.is_empty() {
-            Self::text(p, &self.model.section_title, RIGHT - 520.0, 75.0, theme::size::MICRO, theme::TEXT_TERTIARY, 0, 460.0);
-        }
+        let left = TABS.iter().enumerate().map(|(i, name)| HeaderItem { label: (*name).to_owned(), selected_plate: i == t, focusable: true, ..Default::default() }).collect();
+        let right = if self.model.section_title.is_empty() {
+            Vec::new()
+        } else {
+            vec![HeaderItem { label: self.model.section_title.clone(), readout: true, ..Default::default() }]
+        };
+        let page = PageHeader::new(PageHeaderSpec { left, right, ..Default::default() }, &[], measure);
+        let layout = page.layout(plx_ui::consts::SCR_W, measure);
+        (page, layout)
     }
 
     /// A square card with its caption. `focused` frames the cover only: the text stays as it is.
@@ -1021,11 +1043,11 @@ impl MusicScreen {
     fn draw_home(&self, p: Painter, active: bool) {
         let w = card_w();
         if self.model.hubs.is_empty() {
-            Self::text(p, "Nothing to show yet.", LEFT, TOP + 60.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, 800.0);
+            Self::text(p, "Nothing to show yet.", LEFT, GRID_TOP + 60.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, 800.0);
             return;
         }
         for (hi, hub) in self.model.hubs.iter().enumerate().skip(self.hub_first).take(2) {
-            let y0 = TOP + (hi - self.hub_first) as f32 * 410.0;
+            let y0 = GRID_TOP + (hi - self.hub_first) as f32 * 380.0;
             Self::text(p, &hub.title, LEFT, y0, theme::size::BODY, theme::TEXT_PRIMARY, 1, 900.0);
             // the row scrolls so the focused card is in view
             let first = if hi == self.hub_row { self.hub_col.saturating_sub(COLS - 1) } else { 0 };
@@ -1049,7 +1071,7 @@ impl MusicScreen {
             for c in 0..COLS {
                 let i = r * COLS + c;
                 let Some(item) = items.get(i) else { break };
-                let y = TOP + r as f32 * CARD_PITCH_Y - s0;
+                let y = self.top() + r as f32 * CARD_PITCH_Y - s0;
                 if y > SCR_H {
                     break;
                 }
@@ -1064,7 +1086,7 @@ impl MusicScreen {
             Some(l) if l.loaded => "Nothing here.",
             _ => "Loading\u{2026}",
         };
-        Self::text(p, text, LEFT, TOP + 60.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, 800.0);
+        Self::text(p, text, LEFT, self.top() + 60.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, 800.0);
     }
 
     fn fmt_time(ms: i64) -> String {
@@ -1109,9 +1131,9 @@ impl MusicScreen {
             self.draw_empty(p);
             return;
         }
-        let rows = Self::list_visible_rows(64.0);
+        let rows = Self::rows_from(GRID_TOP, 64.0);
         for (k, t) in items.iter().enumerate().skip(self.first).take(rows) {
-            let y = TOP + (k - self.first) as f32 * 64.0;
+            let y = GRID_TOP + (k - self.first) as f32 * 64.0;
             self.track_row(p, LEFT, y, RIGHT - LEFT, k, t, active && !self.tabs && k == self.cur, true);
         }
     }
@@ -1245,13 +1267,12 @@ impl MusicScreen {
     }
 
     fn draw_speakers(&self, p: Painter, active: bool) {
-        Self::text(p, "Speakers", LEFT, TOP - 20.0, 48, theme::TEXT_PRIMARY, 1, 800.0);
         let rows = self.speaker_rows();
-        let visible = Self::list_visible_rows(64.0) - 1;
+        let visible = Self::rows_from(GRID_TOP, 64.0) - 1;
         let mut shown = 0;
         for (k, row) in rows.iter().enumerate().skip(self.first).take(visible) {
             shown += 1;
-            let y = TOP + 50.0 + (k - self.first) as f32 * 64.0;
+            let y = GRID_TOP + (k - self.first) as f32 * 64.0;
             let f = active && k == self.cur;
             if f {
                 p.rrect(Rect::new(LEFT, y, RIGHT - LEFT, 60.0), 8.0, 8.0, theme::ACCENT);
@@ -1293,7 +1314,7 @@ impl MusicScreen {
                 }
             }
         }
-        let y = TOP + 50.0 + shown as f32 * 64.0 + 20.0;
+        let y = GRID_TOP + shown as f32 * 64.0 + 20.0;
         if self.model.scanning {
             Self::text(p, "Looking for speakers\u{2026}", LEFT, y, theme::size::CAPTION, theme::TEXT_TERTIARY, 0, 800.0);
         } else if self.model.speakers.is_empty() {
@@ -1306,15 +1327,14 @@ impl MusicScreen {
     }
 
     fn draw_queue(&self, p: Painter, active: bool) {
-        Self::text(p, "Up next", LEFT, TOP - 20.0, 48, theme::TEXT_PRIMARY, 1, 800.0);
         let q = &self.model.queue;
         if q.is_empty() {
-            Self::text(p, "The queue is empty.", LEFT, TOP + 60.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, 800.0);
+            Self::text(p, "The queue is empty.", LEFT, GRID_TOP + 60.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, 800.0);
             return;
         }
-        let rows = Self::list_visible_rows(64.0) - 1;
+        let rows = Self::rows_from(GRID_TOP, 64.0) - 1;
         for (k, t) in q.iter().enumerate().skip(self.first).take(rows) {
-            let y = TOP + 50.0 + (k - self.first) as f32 * 64.0;
+            let y = GRID_TOP + (k - self.first) as f32 * 64.0;
             self.track_row(p, LEFT, y, RIGHT - LEFT, k, t, active && k == self.cur, true);
         }
     }
@@ -1566,6 +1586,11 @@ impl<H: ContentLike> Machine<H> for MusicScreen {
             }
             ScreenEvent::Tick(tick) => {
                 self.scroll.step(self.scroll_to, plx_ui::consts::K_SCROLL, tick.dt());
+                if self.top_level() {
+                    let (page, layout) = self.header(cx.measure);
+                    let focused = if self.tabs && holds { self.tab_index() as i32 } else { -1 };
+                    PageHeader::step(&layout, page.selected(&layout), focused, &mut self.hcaps, &mut self.hpop, tick.dt());
+                }
                 self.want(fx);
                 // an artist's "Play": the tracks have arrived
                 if let Some((k, shuffle)) = self.want_play.clone() {
@@ -1718,9 +1743,15 @@ impl<H: ContentLike> Screen<H> for MusicScreen {
             View::Settings => self.draw_settings(p, holds),
         }
         if self.top_level() {
-            // the rows of a grid glide up under the tabs: a band of the page's own ground keeps them clear
-            p.rrect(Rect::new(-200.0, 0.0, plx_ui::consts::SCR_W + 400.0, 112.0), 0.0, 0.0, theme::SURFACE_APP);
-            self.tabs_row(p, holds);
+            // the rows of a grid glide up under the tab row: a band of the page's own ground keeps them clear
+            p.rrect(Rect::new(-200.0, 0.0, plx_ui::consts::SCR_W + 400.0, GRID_TOP - 12.0), 0.0, 0.0, theme::SURFACE_APP);
+            let (page, layout) = self.header(f.measure);
+            page.draw_with(p, &layout, &self.hcaps, self.hpop.scale_with(0, f.press), None, &HeaderSwap::new());
+        }
+        match &self.view {
+            View::Speakers => Self::title_row(p, "Speakers", f.measure),
+            View::Queue => Self::title_row(p, "Up next", f.measure),
+            _ => {}
         }
         if !matches!(self.view, View::NowPlaying) {
             self.draw_strip(p);
@@ -1908,7 +1939,7 @@ mod tests {
     #[test]
     fn a_long_list_of_speakers_scrolls_with_the_cursor() {
         let mut s = speakers_screen(20, &[0]);
-        let visible = MusicScreen::list_visible_rows(64.0) - 1;
+        let visible = MusicScreen::rows_from(GRID_TOP, 64.0) - 1;
         assert!(visible < 21);
         for _ in 0..20 {
             press(&mut s, Key::Down);
