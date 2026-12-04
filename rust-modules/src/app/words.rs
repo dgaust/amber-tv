@@ -54,6 +54,7 @@ pub(crate) fn route_word(route: &AppArg) -> &'static str {
         | AppArg::WatchlistMenu(_)
         | AppArg::ItemMenu(_)
         | AppArg::PlayerOverlay(_)
+        | AppArg::LiveGuide
         | AppArg::AltSources(_)
         | AppArg::VersionsPanel(_)
         | AppArg::TracksPanel(_)

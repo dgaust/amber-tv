@@ -788,8 +788,8 @@ pub(crate) fn player_requests(
     let mut performed = PlayerRequestOutcome::default();
     let cursor_target = back_cursor_target(pages);
     // Accepted user intent always wins the frame, even if its terminal effect was queued later.
-    let auto_retired = reqs.iter().any(|r| matches!(r, PlayerReq::Exit | PlayerReq::CancelAutoSkip(_)));
-    let auto_blocked = reqs.iter().any(|r| matches!(r, PlayerReq::Exit | PlayerReq::SeekTo(_)
+    let auto_retired = reqs.iter().any(|r| matches!(r, PlayerReq::Exit | PlayerReq::BackOut | PlayerReq::CancelAutoSkip(_)));
+    let auto_blocked = reqs.iter().any(|r| matches!(r, PlayerReq::Exit | PlayerReq::BackOut | PlayerReq::SeekTo(_)
         | PlayerReq::Transport(_) | PlayerReq::Command(_) | PlayerReq::StandIn | PlayerReq::CancelAutoSkip(_)));
     for req in reqs {
         match req {
@@ -903,6 +903,16 @@ pub(crate) fn player_requests(
             PlayerReq::Exit => {
                 performed.exiting = true;
                 exit_player(player, pa, repause_at, refresh_hubs, pages);
+            }
+            // Amber: BACK on a live channel opens the guide over the picture, which keeps playing; BACK from
+            // the guide (or on anything else) leaves, as STOP does.
+            PlayerReq::BackOut => {
+                if super::livetv::playing_live() && !super::bridge::live_guide_up(pages) {
+                    super::bridge::open_live_guide(pages);
+                } else {
+                    performed.exiting = true;
+                    exit_player(player, pa, repause_at, refresh_hubs, pages);
+                }
             }
         }
     }

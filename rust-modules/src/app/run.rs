@@ -3500,6 +3500,7 @@ pub(crate) unsafe fn report(app: &mut App, fr: &mut Frame) {
                 | AppArg::WatchlistMenu(_)
                 | AppArg::ItemMenu(_)
                 | AppArg::PlayerOverlay(_)
+                | AppArg::LiveGuide
                 | AppArg::AltSources(_)
                 | AppArg::VersionsPanel(_)
                 | AppArg::TracksPanel(_)

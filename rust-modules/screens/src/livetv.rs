@@ -102,6 +102,8 @@ pub struct LiveTvModel {
     pub note: String,
     /// Amber: the Recordings view's lines - the rules, then what is scheduled.
     pub recs: Vec<LiveRec>,
+    /// Amber: the channel the player is on now (its id), empty when none.
+    pub playing: String,
 }
 
 /// What the guide asks of the application.
@@ -169,6 +171,9 @@ pub struct LiveTvScreen {
     moving: bool,
     hcaps: TabStrip,
     hpop: CtlPop<1>,
+    /// Amber: presented over a channel that is playing (the video shows above the guide): no header, art or
+    /// details, BACK leaves playback, OK dismisses the guide after the tune.
+    over_video: bool,
 }
 
 impl LiveTvScreen {
@@ -176,7 +181,12 @@ impl LiveTvScreen {
     pub const SHAPE: &'static str = "LiveTvScreen{entry:u32,row:u32,slot:u32,recs:u32,sel:u32,tabs:u32}";
 
     pub fn new(entry: EntryId) -> Self {
-        Self { entry, model: LiveTvModel::default(), now: 0, row: 0, slot: 0, first_row: 0, window: 0, recs: false, rec_sel: 0, rec_first: 0, tabs: false, moving: false, hcaps: TabStrip::new(), hpop: CtlPop::new() }
+        Self { entry, model: LiveTvModel::default(), now: 0, row: 0, slot: 0, first_row: 0, window: 0, recs: false, rec_sel: 0, rec_first: 0, tabs: false, moving: false, hcaps: TabStrip::new(), hpop: CtlPop::new(), over_video: false }
+    }
+
+    /// Amber: the guide as a surface over the player.
+    pub fn over_video(entry: EntryId) -> Self {
+        Self { over_video: true, ..Self::new(entry) }
     }
 
     /// Amber: a page that has had no snapshot yet; the feed rebuilds one for it whatever its stamp.
@@ -337,7 +347,7 @@ impl LiveTvScreen {
         if self.tabs { return self.tab_key(key, fx); }
         if self.recs { return self.rec_key(key, fx); }
         // Up from the top channel goes to the tab row
-        if key == Key::Up && self.row == 0 && self.model.status == LiveStatus::Ready {
+        if key == Key::Up && self.row == 0 && !self.over_video && self.model.status == LiveStatus::Ready {
             self.tabs = true;
             fx.invalidate(Provenance::Input);
             return Handled::Yes;
@@ -369,7 +379,11 @@ impl LiveTvScreen {
             Key::Ok => {
                 if let Some((row, s)) = self.focused() {
                     if s.begins <= self.now && self.now < s.ends && self.model.tuning.is_none() {
-                        fx.push(Fx::App(AppFx::LiveTv(LiveTvOut::Tune { channel: row.id.clone() })));
+                        // the channel already on needs no tune: the guide just closes on it
+                        if !(self.over_video && self.model.playing == row.id) {
+                            fx.push(Fx::App(AppFx::LiveTv(LiveTvOut::Tune { channel: row.id.clone() })));
+                        }
+                        if self.over_video { fx.push(Fx::Nav(plx_machine::machine::NavOp::Dismiss(self.entry))); }
                     }
                 }
                 return Handled::Yes;
@@ -744,6 +758,12 @@ impl<H: ContentLike> Machine<H> for LiveTvScreen {
             ScreenEvent::PressCommit(_) if holds => self.key_press(Key::Ok, fx),
             // INFO, or a held OK: record the focused airing's show (or cancel its rule)
             ScreenEvent::PressHold(_) if holds && (self.tabs || self.moving) => Handled::Yes,
+            // over the picture, Back leaves playback (the guide page is where it lands)
+            ScreenEvent::Input(input) if self.over_video && !self.moving && matches!(input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. }) => {
+                fx.push(Fx::App(AppFx::Player(crate::registry::PlayerReq::Exit)));
+                fx.push(Fx::Nav(plx_machine::machine::NavOp::Dismiss(self.entry)));
+                Handled::Yes
+            }
             // Back puts a carried channel down rather than leaving the page
             ScreenEvent::Input(input) if holds && self.moving && matches!(input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. }) => {
                 self.moving = false;
@@ -835,6 +855,20 @@ impl<H: ContentLike> Screen<H> for LiveTvScreen {
     fn prepare(&mut self, _: &mut plx_ui::frame::Budget, _: &Cx<'_, H>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter.alpha(f.page_alpha);
+        if self.over_video {
+            // the picture keeps the top of the screen; the ruler and the grid sit on a dim ground below it
+            let top = RULER_Y - 56.0;
+            p.alpha(0.88).rrect(Rect::new(-200.0, top, plx_ui::consts::SCR_W + 400.0, plx_ui::consts::SCR_H - top), 0.0, 0.0, theme::SURFACE_APP);
+            if self.model.status == LiveStatus::Ready && !self.model.rows.is_empty() {
+                let holds = f.focus.current.is_some_and(|k| k.entry == self.entry && k.elem == ELEM);
+                Self::text(p, "OK: watch   Back: leave live TV", LEFT, RULER_Y - 36.0, theme::size::MICRO, theme::TEXT_SECONDARY, 0, 1200.0);
+                self.draw_ruler(p);
+                self.draw_grid(p, holds);
+            } else {
+                self.draw_status(p);
+            }
+            return;
+        }
         p.rrect(Rect::new(-200.0, 0.0, plx_ui::consts::SCR_W + 400.0, plx_ui::consts::SCR_H), 0.0, 0.0, theme::SURFACE_APP);
         if self.model.status != LiveStatus::Ready || self.model.rows.is_empty() {
             self.draw_status(p);

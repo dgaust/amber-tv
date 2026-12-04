@@ -186,6 +186,7 @@ pub(crate) fn model_stamp(now: i64) -> u64 {
         s.grid.len().hash(&mut h);
         s.tuning.hash(&mut h);
         s.tune_failed.hash(&mut h);
+        s.playing.hash(&mut h);
         plx_data::layout::generation().hash(&mut h);
         s.rules.iter().map(|r| r.id.as_str()).collect::<Vec<_>>().hash(&mut h);
         s.scheduled.iter().map(|r| (r.title.as_str(), r.begins)).collect::<Vec<_>>().hash(&mut h);
@@ -225,7 +226,8 @@ pub(crate) fn model(now: i64) -> LiveTvModel {
             sid: plx_plex::plex::current_server().raw(),
             rules: s.rules.iter().map(|r| r.guid.clone()).collect(),
             recs: build_recs(&s.rules, &s.scheduled),
-            note: if now < s.note_until { s.note.clone() } else { String::new() } }
+            note: if now < s.note_until { s.note.clone() } else { String::new() },
+            playing: s.playing.as_ref().map(|(c, _)| c.clone()).unwrap_or_default() }
     })
 }
 

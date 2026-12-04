@@ -238,6 +238,9 @@ pub enum PlayerReq {
     /// The failure read-out's *Try again*: resolve the failed item again, unchanged, at the
     /// position the viewer was at (`app::playback::retry_failed_playback`).
     RetryPlayback,
+    /// Amber: BACK on the transport (not the STOP key). A live channel answers it by opening the guide over the picture;
+    /// anything else leaves playback, exactly as [`Self::Exit`] does.
+    BackOut,
     /// The failure read-out's fix for Force Direct Play: set the Direct Play preference to Auto —
     /// the same persisted value Settings writes — and resolve the failed item again under it.
     PlayAutomatically,
@@ -1969,6 +1972,10 @@ pub enum AppArg {
     /// It carries only which panel: the host is the page it is presented over, which the container
     /// already knows, and the panel's own state is the instance's.
     PlayerOverlay(crate::player::overlay::PlayerOverlayArg),
+    /// Amber: the Live TV guide presented over a channel that is playing, on the player page's own `ModalStack`: BACK
+    /// from a live channel opens it with the picture still running behind. **It carries nothing**, like
+    /// [`Self::AboutPanel`]: the guide is the application's one snapshot, and the host is the player page.
+    LiveGuide,
     /// The Detail page's *Also available* picker (§6.2's page-owned panels). Its ANCHOR — the drawn
     /// rect of the pill it hangs off — is on the argument, `LibraryMenuArg`'s shape and for the
     /// same reason: the entry outlives any one frame's idea of where that pill was.
@@ -2062,7 +2069,7 @@ pub const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,LibraryC
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(page:u8)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
      VersionsPanel{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
-     TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,\
+     LiveGuide,TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,\
      ItemMenu{sid:u32,rk:str,kind:{Card{from_deck:bool,type:u32},Episode{mark:u32},Season{mark:u32},Catalog{state:u32}},\
      host:u32,focus:Option<{entry:u32,elem:u32}>,anchor:[u32;4],loaded_episode:bool,from_home:bool,catalog:Option<{guid:str}>},\
      WatchlistMenu{host:u32,options:{type:u32,sort:u32,descending:bool,show:u32},anchor:[u32;4]}}";
@@ -2078,6 +2085,8 @@ impl LogicalState for AppArg {
             // state, so a retired or reallocated one would make two surfaces indistinguishable in
             // a replay. They are allocated forward, exactly as `ScreenId` is.
             Self::AboutPanel => { c.u32(10); }
+            // 15, forward of the versions panel's 14.
+            Self::LiveGuide => { c.u32(15); }
             Self::PersonBio => { c.u32(11); }
             Self::CollectionAbout => { c.u32(12); }
             // 8 and 9 rather than the 6/7 the profile and card menus carried on their own
@@ -2147,6 +2156,7 @@ impl plx_ui::screen::ScreenArg for AppArg {
             | AppArg::ItemMenu(_)
             | AppArg::WatchlistMenu(_)
             | AppArg::PlayerOverlay(_)
+            | AppArg::LiveGuide
             | AppArg::AltSources(_)
             | AppArg::VersionsPanel(_)
             | AppArg::TracksPanel(_)
@@ -2211,6 +2221,8 @@ impl plx_ui::screen::ScreenArg for AppArg {
             AppArg::Content(ContentArg::Catalog { .. }) => 27,
             // 30, forward of the Recommended page's 29.
             AppArg::VersionsPanel(_) => 30,
+            // 44, forward of the Amber pages' 40-43.
+            AppArg::LiveGuide => 44,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -2347,6 +2359,7 @@ where
             AppArg::TracksPanel(arg) => Box::new(
                 crate::tracks_panel::TracksPanelScreen::new(entry, *arg),
             ),
+            AppArg::LiveGuide => Box::new(crate::livetv::LiveTvScreen::over_video(entry)),
             AppArg::AboutPanel => Box::new(
                 crate::about_panel::AboutPanelScreen::new(entry),
             ),
@@ -2551,6 +2564,7 @@ pub fn every_surface_arg() -> Vec<AppArg> {
         AppArg::AboutPanel,
         AppArg::PersonBio,
         AppArg::CollectionAbout,
+        AppArg::LiveGuide,
     ];
     // The player's panels are ONE screen with several kinds, and each answers a different
     // `Screen::name` — so every kind is listed, not one representative.
@@ -2569,6 +2583,7 @@ pub fn every_surface_arg() -> Vec<AppArg> {
             | AppArg::PersonBio
             | AppArg::CollectionAbout
             | AppArg::PlayerOverlay(_)
+            | AppArg::LiveGuide
             | AppArg::Settings(_)
             | AppArg::FirstRunConsent(_) => {}
             // The eight PAGE variants. Named rather than swept into a `_`, so the exhaustiveness
@@ -2853,7 +2868,8 @@ pub const SCREEN_SHAPES: &[&str] = &[
 // Previous pin: 0xf852_85cc_f116_356b. Re-record incompatible replay anchors.
 // The Library menu retains its parent scroll across a Genre drill-in and the selected library
 // through its closing morph. Previous pin: 0x7e36_4373_746a_c3dc.
-const SCREEN_SHAPES_PIN: u64 = 0x1427_1d82_bf6b_e04c;
+// The Live TV guide joins as a surface over a playing channel. Previous pin: 0x1427_1d82_bf6b_e04c.
+const SCREEN_SHAPES_PIN: u64 = 0x4593_d214_bbfb_f71c;
 
 #[cfg(test)]
 mod arg_tests {

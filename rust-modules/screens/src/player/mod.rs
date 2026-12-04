@@ -1419,7 +1419,7 @@ impl PlayerScreen {
                 Handled::Yes
             }
             Key::Back if edge == Edge::Down && self.hud.back_leaves_at_press => {
-                Self::ask(fx, PlayerReq::Exit);
+                Self::ask(fx, PlayerReq::BackOut);
                 Handled::Yes
             }
             // **BACK over an offered stand-in dismisses the OFFER, not the transport.** A Skip
@@ -1450,7 +1450,7 @@ impl PlayerScreen {
             }
             Key::Stop | Key::Back => {
                 if edge == Edge::Down {
-                    Self::ask(fx, PlayerReq::Exit);
+                    Self::ask(fx, if key == Key::Back { PlayerReq::BackOut } else { PlayerReq::Exit });
                 }
                 Handled::Yes
             }
@@ -3657,7 +3657,8 @@ mod step_ladder_tests {
             let mut page = PlayerScreen::new(ENTRY, plx_appkit::player_hud::loaded::classic_for_test());
             let (handled, reqs) = press(&mut page, 0, wcode, Edge::Down);
             assert_eq!(handled, Handled::Yes);
-            assert_eq!(reqs, vec![PlayerReq::Exit], "wcode {wcode}");
+            let want = if wcode == WCODE_BACK { PlayerReq::BackOut } else { PlayerReq::Exit };
+            assert_eq!(reqs, vec![want], "wcode {wcode}");
         }
     }
 
@@ -3681,7 +3682,7 @@ mod step_ladder_tests {
         // dismissed state BEFORE that, which is what `visible_at_press` is for.
         let (_, reqs) = press(&mut page, 0, WCODE_BACK, Edge::Down);
         assert!(!page.hud.visible_at_press, "a hand-hidden transport is not on screen at the press");
-        assert_eq!(reqs, vec![PlayerReq::Exit], "the second BACK leaves");
+        assert_eq!(reqs, vec![PlayerReq::BackOut], "the second BACK leaves");
     }
 
     /// A server-shaped Skip Intro segment.
@@ -3801,7 +3802,7 @@ mod step_ladder_tests {
             assert_eq!(handled, Handled::Yes);
             assert_eq!(first, BACK_HIDE, "the first BACK over a {busy:?} load only hides");
             assert_eq!(latched, (true, true), "{busy:?}: the hide is latched and arms the exit");
-            assert_eq!(second, vec![PlayerReq::Exit], "the second BACK over a {busy:?} load leaves");
+            assert_eq!(second, vec![PlayerReq::BackOut], "the second BACK over a {busy:?} load leaves");
         }
     }
 
@@ -3831,7 +3832,7 @@ mod step_ladder_tests {
         let (_, first) = bound_press_over(&ps, &mut page, 0, WCODE_BACK);
         let (_, second) = bound_press_over(&ps, &mut page, 0, WCODE_BACK);
         assert_eq!(first, BACK_HIDE, "the first BACK only hides");
-        assert_eq!(second, vec![PlayerReq::Exit], "the second BACK leaves");
+        assert_eq!(second, vec![PlayerReq::BackOut], "the second BACK leaves");
     }
 
     /// A BACK-hide in normal play does NOT arm the exit: a rebuffer that pops the transport back up
@@ -3852,7 +3853,7 @@ mod step_ladder_tests {
         assert_eq!(hide, BACK_HIDE, "the first BACK hides the transport");
         assert_eq!(hidden, (true, false), "…and, with nothing busy, arms nothing");
         assert_eq!(one, BACK_HIDE, "one BACK over the rebuffer hides again");
-        assert_eq!(two, vec![PlayerReq::Exit], "the next one leaves");
+        assert_eq!(two, vec![PlayerReq::BackOut], "the next one leaves");
     }
 
     /// The arming lasts only as long as the busy window it was made in. A BACK that hid the
@@ -3880,7 +3881,7 @@ mod step_ladder_tests {
         assert_eq!(armed, (true, true), "the fixture: that busy hide armed the exit");
         assert_eq!(settled, (true, false), "a Tick over a settled pipeline drops the arming, not the hide");
         assert_eq!(one, BACK_HIDE, "one BACK over the later rebuffer does not leave");
-        assert_eq!(two, vec![PlayerReq::Exit], "the next one leaves");
+        assert_eq!(two, vec![PlayerReq::BackOut], "the next one leaves");
     }
 
     /// An UP-hide is a hide that arms nothing either: UP from the control row, then a rebuffer, and
@@ -3941,7 +3942,7 @@ mod step_ladder_tests {
         assert_eq!(first, BACK_HIDE);
         assert!(!scrubbing, "the fixture: DOWN started no scrub");
         assert_eq!(third, BACK_HIDE, "a BACK after another key is a fresh first BACK");
-        assert_eq!(fourth, vec![PlayerReq::Exit], "…and it re-arms the exit for the next one");
+        assert_eq!(fourth, vec![PlayerReq::BackOut], "…and it re-arms the exit for the next one");
     }
 
     /// Anything that un-dismisses the transport between the two BACKs disarms the exit too: a
@@ -5044,7 +5045,7 @@ mod scrub_ownership_tests {
         let (at, _) = tap_and_commit(&f.session, &mut page, 1_000);
         page.hud.dismissed = true; // the transport is not on screen at the press
         let (_, reqs) = back(&f.session, &mut page, at + 500);
-        assert_eq!(reqs, vec![PlayerReq::Exit], "an ordinary BACK over a bare picture: {reqs:?}");
+        assert_eq!(reqs, vec![PlayerReq::BackOut], "an ordinary BACK over a bare picture: {reqs:?}");
     }
 
     /// **B.5 — taps move the target and commit NOTHING**, playing or paused: not on release and
