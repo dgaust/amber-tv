@@ -761,9 +761,9 @@ impl<H: ContentLike> Machine<H> for LiveTvScreen {
             ScreenEvent::PressCommit(_) if holds => self.key_press(Key::Ok, fx),
             // INFO, or a held OK: record the focused airing's show (or cancel its rule)
             ScreenEvent::PressHold(_) if holds && (self.tabs || self.moving) => Handled::Yes,
-            // over the picture, Back closes the guide and the picture is what is left
+            // over the picture, Back leaves live TV (the exit ritual closes this guide with the player's panels)
             ScreenEvent::Input(input) if self.over_video && !self.moving && matches!(input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. }) => {
-                fx.push(Fx::Nav(plx_machine::machine::NavOp::Dismiss(self.entry)));
+                fx.push(Fx::App(AppFx::Player(crate::registry::PlayerReq::Exit)));
                 Handled::Yes
             }
             // Back puts a carried channel down rather than leaving the page

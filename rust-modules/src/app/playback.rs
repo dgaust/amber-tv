@@ -946,8 +946,11 @@ pub(super) fn return_from_player(
             _ => false,
         }
     });
+    // Amber: a channel that was started from the Live TV guide does not return to it: the guide is for choosing, and
+    // leaving the picture goes Home
+    let from_guide = origin.and_then(|o| pages.nav.entry(o.entry)).is_some_and(|e| matches!(e.arg, AppArg::LiveTv));
     match origin {
-        Some(origin) if !identityless => super::bridge::nav_pop_to(pages, origin.entry),
+        Some(origin) if !identityless && !from_guide => super::bridge::nav_pop_to(pages, origin.entry),
         // No usable origin (never recorded one, or it typed empty): fall back to the existing
         // Home root rather than minting a fresh one. `NavOp::Root` now truly replaces the whole
         // stack — retiring even a Home entry that is already sitting there — so a bare

@@ -2279,6 +2279,7 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         // floor at step 4), so the whole batch goes to Home on the next frame.
         super::playback::return_hold_inputs(app, fr.now);
         live_channel_keys(app);
+        live_guide_key(app);
         music_keys(app);
         home_move_keys(app);
         // post-playback home refresh (armed by every exit_player): refetch the hubs so
@@ -10106,6 +10107,23 @@ fn music_keys(app: &mut super::App) {
             _ => super::music::previous_track(),
         }
     }
+}
+
+/// Amber: OK on a live channel's picture opens the guide over it (BACK does the same from the player page itself).
+/// Taken only when nothing else is up, and every edge of the key, so the release cannot leak through.
+fn live_guide_key(app: &mut super::App) {
+    use plx_machine::machine::InputKind;
+    if !matches!(app.route(), AppArg::Player) || !super::livetv::playing_live() { return; }
+    if app.pages.surface_up() || super::bridge::player_section_up(&app.pages) { return; }
+    let mut open = false;
+    app.inputs.retain(|ev| match ev.kind {
+        InputKind::Key { sym, wcode, edge, .. } if plx_ui::consts::classify(sym, wcode) == plx_ui::consts::Key::Ok => {
+            if matches!(edge, plx_machine::machine::Edge::Down) { open = true; }
+            false
+        }
+        _ => true,
+    });
+    if open { super::bridge::open_live_guide(&mut app.pages); }
 }
 
 /// Amber: while a live channel plays, the remote's CH+ / CH- change channel (`livetv::change_channel`)
