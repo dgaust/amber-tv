@@ -5250,6 +5250,8 @@ pub(crate) fn nav_tab(
     use crate::app::chrome::Pill;
     let arg = match tab {
         HomeTab::Home => {
+            // Already on Home: nothing to select, and queuing a focus move would pull the page to the strip.
+            if home_is_top(d) { return; }
             // Keep the pill the user was standing on under focus. An IDENTITY, not an index: a
             // pill can appear or disappear while the dip runs, and `HomeCmd::FocusStrip` is
             // delivered when Home MOUNTS, not now.
@@ -5331,8 +5333,17 @@ pub(crate) fn nav_tab(
 pub(crate) fn nav_home_pill(
     d: &mut Dispatcher<AppHost>, rig: &mut Bridge, ret: Option<ReturnState<u32, PageMemory>>,
 ) {
+    // Already on Home: nothing to do. Seating the hero here would scroll the page back to its top and move focus off
+    // the card the viewer was on, for a press that asks to go where they already are.
+    if home_is_top(d) { return; }
     rig.home_command(HomeCmd::Hero);
     nav_peer(d, AppArg::Home, ret);
+}
+
+/// Home is the page on top.
+fn home_is_top(d: &Dispatcher<AppHost>) -> bool {
+    use plx_ui::screen::ScreenArg;
+    d.nav.top_page().is_some_and(|e| e.arg.same_instance(&AppArg::Home))
 }
 
 /// A peer of Home: select that pill unless it is already the page on top.

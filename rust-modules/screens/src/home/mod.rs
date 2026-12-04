@@ -3698,9 +3698,14 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                     },
                 ..
             }) => {
-                if self.snap_target >= 0.5
-                    || self.snap.pos >= 0.5
-                    || self.focused_loc(cx.focus.current).is_some_and(Located::on_grid)
+                // The fold is for a press made inside the page. Focus on the sidebar (or anywhere that is not this
+                // page's own content) is not on a shelf: folding there scrolled the page to its top under a viewer who
+                // only meant to leave the sidebar.
+                let in_page = cx.focus.current.is_some_and(|key| key.entry == self.entry && key.elem < plx_ui::dispatch::STRIP_BASE);
+                if in_page
+                    && (self.snap_target >= 0.5
+                        || self.snap.pos >= 0.5
+                        || self.focused_loc(cx.focus.current).is_some_and(Located::on_grid))
                 {
                     self.snap_target = 0.0;
                     self.visible_activation = cx
