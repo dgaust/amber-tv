@@ -3388,6 +3388,10 @@ impl Bridge {
             }
             Ok(AppFx::LiveTv(plx_screens::livetv::LiveTvOut::Tune { channel })) => {
                 super::livetv::tune(channel);
+                // over a playing channel the guide closes on the tune
+                let ids: Vec<EntryId> = d.nav.modals.surfaces.iter()
+                    .filter(|s| matches!(s.entry.arg, AppArg::LiveGuide)).map(|s| s.entry.id).collect();
+                for id in ids { d.request(MachineId::Nav, NavOp::Dismiss(id)); }
                 AppCommandOutcome::Completed
             }
             Ok(AppFx::LiveTv(plx_screens::livetv::LiveTvOut::MoveChannel { id, dir })) => {

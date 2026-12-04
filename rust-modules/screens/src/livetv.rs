@@ -380,10 +380,13 @@ impl LiveTvScreen {
                 if let Some((row, s)) = self.focused() {
                     if s.begins <= self.now && self.now < s.ends && self.model.tuning.is_none() {
                         // the channel already on needs no tune: the guide just closes on it
-                        if !(self.over_video && self.model.playing == row.id) {
+                        if self.over_video && self.model.playing == row.id {
+                            fx.push(Fx::Nav(plx_machine::machine::NavOp::Dismiss(self.entry)));
+                        } else {
+                            // (the host closes the guide when it starts the tune: a command from an entry that
+                            // is dismissed in the same step may not be performed)
                             fx.push(Fx::App(AppFx::LiveTv(LiveTvOut::Tune { channel: row.id.clone() })));
                         }
-                        if self.over_video { fx.push(Fx::Nav(plx_machine::machine::NavOp::Dismiss(self.entry))); }
                     }
                 }
                 return Handled::Yes;
@@ -758,9 +761,8 @@ impl<H: ContentLike> Machine<H> for LiveTvScreen {
             ScreenEvent::PressCommit(_) if holds => self.key_press(Key::Ok, fx),
             // INFO, or a held OK: record the focused airing's show (or cancel its rule)
             ScreenEvent::PressHold(_) if holds && (self.tabs || self.moving) => Handled::Yes,
-            // over the picture, Back leaves playback (the guide page is where it lands)
+            // over the picture, Back closes the guide and the picture is what is left
             ScreenEvent::Input(input) if self.over_video && !self.moving && matches!(input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. }) => {
-                fx.push(Fx::App(AppFx::Player(crate::registry::PlayerReq::Exit)));
                 fx.push(Fx::Nav(plx_machine::machine::NavOp::Dismiss(self.entry)));
                 Handled::Yes
             }
