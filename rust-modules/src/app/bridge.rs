@@ -3531,6 +3531,27 @@ impl Rig<AppHost> for CommandRig<'_, '_> {
     fn back_at_root(&mut self) { self.bridge.back_at_root(); }
 }
 
+/// Amber: the tuning screen, over whatever page asked for the tune (and over the player, on a channel change).
+pub(crate) fn draw_tuning_screen() {
+    // Amber: a tune answers at once - the server takes a few seconds to find the channel, and
+        // the screen says so over whatever page asked, until the player takes over.
+        if let Some((channel, programme)) = crate::app::livetv::tuning_label() {
+            let q = plx_ui::Painter::root();
+            let (w, h) = (plx_ui::consts::SCR_W, plx_ui::consts::SCR_H);
+            q.rect(plx_ui::Rect::new(0.0, 0.0, w, h), 0.0, plx_ui::theme::scrim(0.88), plx_ui::theme::scrim(0.88), 0.0);
+            let line = |s: String, y: f32, size, ink, bold| {
+                if let Ok(c) = std::ffi::CString::new(s) {
+                    q.text(c.as_ptr(), w * 0.5, y, size, ink, 1, bold);
+                }
+            };
+            line(format!("Tuning {channel}\u{2026}"), h * 0.5 - 40.0, plx_ui::theme::size::TITLE, plx_ui::theme::TEXT_PRIMARY, 1);
+            if !programme.is_empty() {
+                line(programme, h * 0.5 + 20.0, plx_ui::theme::size::BODY, plx_ui::theme::TEXT_SECONDARY, 0);
+            }
+            line("Live TV".to_owned(), h * 0.5 - 100.0, plx_ui::theme::size::CAPTION, plx_ui::theme::RAIL_CURRENT, 1);
+        }
+}
+
 impl Rig<AppHost> for Bridge {
     fn draw_chrome(&mut self, arg: &AppArg, _parts: &CxParts<u32>,
         nav: plx_ui::screen::NavPresentation,
@@ -3618,23 +3639,7 @@ impl Rig<AppHost> for Bridge {
                 q.text(c.as_ptr(), r.x + w * 0.5, y, sz, plx_ui::theme::TEXT_PRIMARY, 1, 1);
             }
         }
-        // Amber: a tune answers at once - the server takes a few seconds to find the channel, and
-        // the screen says so over whatever page asked, until the player takes over.
-        if let Some((channel, programme)) = crate::app::livetv::tuning_label() {
-            let q = plx_ui::Painter::root();
-            let (w, h) = (plx_ui::consts::SCR_W, plx_ui::consts::SCR_H);
-            q.rect(plx_ui::Rect::new(0.0, 0.0, w, h), 0.0, plx_ui::theme::scrim(0.88), plx_ui::theme::scrim(0.88), 0.0);
-            let line = |s: String, y: f32, size, ink, bold| {
-                if let Ok(c) = std::ffi::CString::new(s) {
-                    q.text(c.as_ptr(), w * 0.5, y, size, ink, 1, bold);
-                }
-            };
-            line(format!("Tuning {channel}\u{2026}"), h * 0.5 - 40.0, plx_ui::theme::size::TITLE, plx_ui::theme::TEXT_PRIMARY, 1);
-            if !programme.is_empty() {
-                line(programme, h * 0.5 + 20.0, plx_ui::theme::size::BODY, plx_ui::theme::TEXT_SECONDARY, 0);
-            }
-            line("Live TV".to_owned(), h * 0.5 - 100.0, plx_ui::theme::size::CAPTION, plx_ui::theme::RAIL_CURRENT, 1);
-        }
+        draw_tuning_screen();
     }
     /// The chip's DRAWN rect: `chip_cap` at the strip's live unfurl and the captured name's width,
     /// through the host page's tuck (`presented`), exactly what [`Bridge::draw_chrome`] draws.

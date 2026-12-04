@@ -2993,6 +2993,14 @@ pub(crate) unsafe fn update(app: &mut App, fr: &mut Frame) {
             super::livetv::retitle(&mut app.player.session, now);
         }
         if let Some(mm) = super::livetv::take_ready() {
+            // a channel change while one plays: the old channel is ended first (a live engine another load does
+            // not own makes the new load fail), the new one starts on the player that is already up
+            if super::livetv::playing_live() && plx_media::player::state(&app.player.session) != plx_media::player::PlaybackState::Idle {
+                plx_base::eventlog::log("livetv: ending the channel being replaced");
+                app.player.session.finish_metric_request(plx_media::player::attempt_metrics::RequestOutcome::Ended);
+                app.adapters.player.sync_request_metrics(&mut app.player.session);
+                plx_media::player::stop_playback(&mut app.player.session, &mut app.adapters.player);
+            }
             plx_base::eventlog::log("livetv: starting playback of the tuned session");
             // only a source that needs it holds its start (a broadcast tuner; not a generated channel)
             if let Some(ms) = super::livetv::start_hold_ms() {
@@ -3216,6 +3224,8 @@ pub(crate) unsafe fn draw(app: &mut App, fr: &mut Frame) -> (i32, i32, i32, i32)
                         let source_hdr = app.bridge.metadata_view().playing().is_some_and(|p| p.hdr);
                         let gain = plx_media::route::overlay_gain(&app.player.session, source_hdr);
                         plx_ui::output_gain(gain, || app.pages.draw(&mut app.bridge, true));
+                        // Amber: a channel change from the guide over the picture shows the tuning screen here
+                        super::bridge::draw_tuning_screen();
                         // Skipped rather than drawn while one of the player's own panels is
                         // up — `More` carries this very panel's own toggle, and the panel's
                         // content routinely spans wide enough to reach any of their bottom-right
