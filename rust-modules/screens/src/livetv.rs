@@ -192,10 +192,11 @@ impl LiveTvScreen {
         Self { over_video: true, boxed: plx_data::layout::live_guide() == 1, ..Self::new(entry) }
     }
 
-    /// Amber: where the playing video is placed while the boxed guide is up (1920x1080 screen space): the details
-    /// panel's artwork slot, which the boxed guide leaves clear.
+    /// Amber: where the playing video is placed while the boxed guide is up (1920x1080 screen space), left clear.
     pub fn video_box() -> Rect {
-        Self::art_rect()
+        // pinned to the top right, under the clock
+        let (w, h) = (416.0, 234.0);
+        Rect::new(RIGHT - w, 112.0, w, h)
     }
 
     /// Amber: is the Settings choice the boxed guide?
@@ -873,7 +874,7 @@ impl<H: ContentLike> Screen<H> for LiveTvScreen {
         let p = f.painter.alpha(f.page_alpha);
         if self.over_video && self.boxed {
             // the whole guide page, but the artwork slot is left clear: the video is placed there
-            let hole = Self::art_rect();
+            let hole = Self::video_box();
             let (sw, sh) = (plx_ui::consts::SCR_W, plx_ui::consts::SCR_H);
             let g = theme::SURFACE_APP;
             p.rrect(Rect::new(-200.0, 0.0, sw + 400.0, hole.y), 0.0, 0.0, g);

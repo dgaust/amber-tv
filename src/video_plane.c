@@ -406,7 +406,7 @@ int vp_box(int on, int x, int y, int w, int h) {
     int rv = 0;
     if (vp_mode() == VP_ACB) {
         if (!g_acb) return 0;
-        if (on) rv = acb.setDisplayWindow(g_acb, x * 2 / 3, y * 2 / 3, w * 2 / 3, h * 2 / 3, 0, &g_taskId);
+        if (on) rv = acb.setDisplayWindow(g_acb, x, y, w, h, 0, &g_taskId);   /* 1920x1080 screen space (device: the 1280x720 reading showed no video) */
         else    rv = acb.setDisplayWindow(g_acb, 0, 0, 1280, 720, 1, &g_taskId);
     } else if (vp_mode() == VP_EXPORTED) {
         if (!g_window_id[0] || !sdlvp.setExportedWindow || g_place_src_w <= 0) return 0;
