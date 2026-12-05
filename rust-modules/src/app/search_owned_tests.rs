@@ -633,6 +633,10 @@ fn owned_search_result_keys_are_server_scoped_and_survive_same_query_reordering(
     assert_eq!(d.nav.top_page().unwrap().id, entry, "BACK restores the original Search owner");
     super::frame(&mut d, &mut rig, tick(65), script_key(Key::Back, tick(65)));
     for i in 66..96 { super::frame(&mut d, &mut rig, tick(i), vec![]); }
+    // Amber: the first BACK opens the sidebar on Search; the second leaves for Home
+    assert!(!rig.completed_screen_commands.iter().any(|label| label == "search:Back"), "the first BACK only opens the sidebar");
+    super::frame(&mut d, &mut rig, tick(96), script_key(Key::Back, tick(96)));
+    for i in 97..127 { super::frame(&mut d, &mut rig, tick(i), vec![]); }
     assert!(rig.completed_screen_commands.iter().any(|label| label == "search:Back"),
         "BACK differs from selecting the Home pill");
     assert!(d.top_arg() == Some(&AppArg::Home));

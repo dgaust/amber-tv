@@ -422,7 +422,9 @@ impl<H: SearchLike> Machine<H> for SearchScreen {
                         return Handled::Yes;
                     }
                     if *key == Key::Back {
-                        fx.push(Fx::App(AppFx::Search(SearchReq::Back)));
+                        let on_strip = cx.focus.current.is_some_and(|k| k.elem >= plx_ui::dispatch::STRIP_BASE);
+                        if on_strip { fx.push(Fx::App(AppFx::Search(SearchReq::Back))); }
+                        else { self.reseat(FocusTarget::ContainerGroup(plx_ui::containers::tabs::STRIP), fx); }
                         return Handled::Yes;
                     }
                     return Handled::No;

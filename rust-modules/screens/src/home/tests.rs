@@ -2488,7 +2488,14 @@ fn back_from_grid_folds_to_hero_before_root_back() {
         entry: s.entry,
         elem: HERO_PLAY_ELEM,
     };
-    let (_, root, _) = step(&mut s, snapshot.view(), Some(hero), &back);
+    // Amber: at the top of the page BACK opens the sidebar (the billboard is not a stop to fold to)...
+    let (_, open, _) = step(&mut s, snapshot.view(), Some(hero), &back);
+    assert!(open.iter().any(|stamped| matches!(&stamped.fx, Fx::Deliver(_, Delivery::Screen(ScreenEvent::Enter(
+        Enter::Fresh { focus: FocusTarget::ContainerGroup(plx_ui::containers::tabs::STRIP) }))))));
+    assert!(!open.iter().any(|stamped| matches!(&stamped.fx, Fx::App(AppFx::Loop(LoopReq::BackAtRoot)))));
+    // ...and on the sidebar, it asks to quit
+    let pill = FocusKey { entry: s.entry, elem: plx_ui::widgets::TAB_KEY_HOME };
+    let (_, root, _) = step(&mut s, snapshot.view(), Some(pill), &back);
     assert!(root
         .iter()
         .any(|stamped| matches!(&stamped.fx, Fx::App(AppFx::Loop(LoopReq::BackAtRoot)))));

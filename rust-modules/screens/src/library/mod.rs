@@ -1588,6 +1588,13 @@ impl LibraryScreen {
             ScreenEvent::PressCommit(_) => {
                 return cx.focus.current.map_or(Handled::No, |key| self.activate(key.elem, false, cx, fx));
             }
+            // Amber: LEFT from the header's first stop goes on to the sidebar, as LEFT from the grid's first column does
+            ScreenEvent::Input(input) if matches!(input.kind, InputKind::Key { key: Key::Left, edge: Edge::Down, at_edge: true, .. })
+                && cx.focus.current.is_some_and(|k| k.entry == self.entry
+                    && self.header_focus().and_then(|f| f.elems().first().copied()) == Some(k.elem)) => {
+                self.reseat(FocusTarget::ContainerGroup(STRIP), fx);
+                return Handled::Yes;
+            }
             ScreenEvent::Input(input) => {
                 // Any key, pointer motion, click, drag or wheel is the reader acting at the seat.
                 // It must claim it HERE: OK-down arms a delayed press the dispatcher only commits

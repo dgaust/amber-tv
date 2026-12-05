@@ -827,7 +827,7 @@ pub(crate) fn execute_search_command(
     if pages.top_arg() != Some(&AppArg::Search)
         || pages.nav.input_owner() != Some(InputOwner::Entry(entry)) { return AppCommandOutcome::Refused; }
     match &request {
-        SearchReq::Back => bridge::nav_tab(pages, rig, HomeTab::Home, None, Some(ret)),
+        SearchReq::Back => bridge::nav_tab(pages, rig, HomeTab::Home, Some(crate::app::chrome::Pill::Home), Some(ret)),
         SearchReq::Tab(tab) => {
             if !rig.search_tab_available(*tab) { return AppCommandOutcome::Refused; }
             if matches!(tab, HomeTab::Search) { return AppCommandOutcome::Completed; }
@@ -1144,7 +1144,7 @@ pub(crate) fn watchlist_navigation(
 ) -> Option<ReturnState<u32, PageMemory>> {
     use plx_screens::watchlist::page::WatchlistOut;
     match request {
-        WatchlistOut::Back => bridge::nav_tab(pages, rig, HomeTab::Home, None, Some(ret)),
+        WatchlistOut::Back => bridge::nav_tab(pages, rig, HomeTab::Home, Some(crate::app::chrome::Pill::Home), Some(ret)),
         WatchlistOut::Tab(tab) => {
             if !rig.search_tab_available(*tab) || matches!(tab, HomeTab::Watchlist) { return None; }
             match tab {

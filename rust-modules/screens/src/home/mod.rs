@@ -3715,6 +3715,11 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                         .map(|_| HERO_PLAY_ELEM);
                     fx.push(Fx::App(AppFx::Home(HomeReq::FoldToHero)));
                     fx.invalidate(Provenance::Input);
+                } else if in_page {
+                    // Amber: at the top of the page (the billboard is not a stop, so there is nothing to fold to):
+                    // the sidebar opens, on Home; BACK again from there asks to quit
+                    fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(ScreenEvent::Enter(
+                        Enter::Fresh { focus: FocusTarget::ContainerGroup(plx_ui::containers::tabs::STRIP) }))));
                 } else {
                     fx.push(Fx::App(AppFx::Loop(LoopReq::BackAtRoot)));
                 }
