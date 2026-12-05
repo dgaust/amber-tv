@@ -928,8 +928,15 @@ pub(crate) fn player_requests(
 // `AppMsg::DetailRestore`.)
 
 /// Shared return decision after playback ends; resource teardown belongs to `exit_player`.
-pub(super) fn return_from_player(
+#[cfg(test)]
+pub(super) fn return_from_player(pages: &mut plx_ui::dispatch::Dispatcher<super::bridge::AppHost>) {
+    return_from_playback(pages, false);
+}
+/// The return from playback, told whether the session that ended was a live channel.
+/// [], told whether the session that ended was a live channel.
+pub(super) fn return_from_playback(
     pages: &mut plx_ui::dispatch::Dispatcher<super::bridge::AppHost>,
+    live: bool,
 ) {
     let origin = super::bridge::player(pages).and_then(|p| p.origin);
     // A typed ContentArg can still be manufactured with empty strings by a malformed replay or
@@ -946,11 +953,17 @@ pub(super) fn return_from_player(
             _ => false,
         }
     });
-    // Amber: a channel that was started from the Live TV guide does not return to it: the guide is for choosing, and
-    // leaving the picture goes Home
-    let from_guide = origin.and_then(|o| pages.nav.entry(o.entry)).is_some_and(|e| matches!(e.arg, AppArg::LiveTv));
+    // Amber: leaving a live channel lands on the Live TV guide (as Plex on Samsung does), wherever it was started
+    // from; BACK from there walks out through the guide's own tab row and the sidebar to Home.
+    if live {
+        if origin.and_then(|o| pages.nav.entry(o.entry)).is_some_and(|e| matches!(e.arg, AppArg::LiveTv)) {
+            if let Some(o) = origin { super::bridge::nav_pop_to(pages, o.entry); return; }
+        }
+        super::bridge::nav_select_tab(pages, AppArg::LiveTv);
+        return;
+    }
     match origin {
-        Some(origin) if !identityless && !from_guide => super::bridge::nav_pop_to(pages, origin.entry),
+        Some(origin) if !identityless => super::bridge::nav_pop_to(pages, origin.entry),
         // No usable origin (never recorded one, or it typed empty): fall back to the existing
         // Home root rather than minting a fresh one. `NavOp::Root` now truly replaces the whole
         // stack — retiring even a Home entry that is already sitting there — so a bare
@@ -986,6 +999,7 @@ pub(crate) fn exit_player(
 ) {
     // The foreground machine hears the exit FIRST: a restore parked or refused behind this exit
     // is retired here (`Superseded(Exit)`), not left standing for the next play to release.
+    let live = super::livetv::playing_live();
     let _ = drive_foreground(
         &mut player.lifecycle,
         &mut player.session,
@@ -1013,7 +1027,7 @@ pub(crate) fn exit_player(
     // entry needs no re-deriving and there is no second history to reconcile. A stale entry falls
     // through `nav_pop_to`'s Home floor; a live Content entry with no identity takes the explicit
     // Home floor in `return_from_player`, preserving `return_page`'s old anti-strand contract.
-    return_from_player(pages);
+    return_from_playback(pages, live);
     *refresh_hubs = true;
 }
 
