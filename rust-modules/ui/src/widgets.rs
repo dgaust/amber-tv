@@ -8235,6 +8235,9 @@ impl StripRender {
             if open > 0.01 {
                 let sheet = Rect::new(RAIL_COL_W, 0.0, RAIL_OPEN_W - RAIL_COL_W, crate::consts::SCR_H);
                 p.alpha(open).rrect(sheet, 0.0, 0.0, tint(RAIL_OPEN_ALPHA));
+                // a soft shadow feathers the panel's right edge into the page, so it reads as floating
+                let (s0, s1) = ([0.0, 0.0, 0.0, 0.42], [0.0, 0.0, 0.0, 0.0]);
+                p.alpha(open).grad4(Rect::new(RAIL_OPEN_W, 0.0, 56.0, crate::consts::SCR_H), [s0, s1, s1, s0]);
             }
             let count = faces.len();
             for (i, face) in faces.iter().enumerate() {
