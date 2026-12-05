@@ -240,7 +240,17 @@ pub(crate) fn move_channel(id: &str, dir: i32) {
 }
 
 /// Tune `channel` and, when the server answers with a live session, hand it to the frame loop.
+/// Amber: set when OK on the picture (or on the playing channel) asks for it full screen; `run` takes it.
+static PROMOTE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(crate) fn take_promote() -> bool { PROMOTE.swap(false, std::sync::atomic::Ordering::Relaxed) }
+
 pub(crate) fn tune(channel: String) {
+    // the box's own OK (no channel), or the channel already playing: go full screen rather than tune again
+    if playing_live() && (channel.is_empty() || with(|s| s.playing.as_ref().is_some_and(|(c, _)| *c == channel))) {
+        PROMOTE.store(true, std::sync::atomic::Ordering::Relaxed);
+        return;
+    }
+    if channel.is_empty() { return; }
     let Some(dvr) = with(|s| {
         if s.tuning.is_some() { return None; }
         s.tuning = Some(channel.clone());

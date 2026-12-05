@@ -2280,6 +2280,9 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         super::playback::return_hold_inputs(app, fr.now);
         live_channel_keys(app);
         live_guide_key(app);
+        if super::livetv::take_promote() && matches!(app.route(), AppArg::LiveTv) {
+            super::playback::enter_player(&mut app.pages, &mut app.bridge, super::playback::Origin::Here, None);
+        }
         live_video_box(app);
         live_orphan_stop(app);
         music_keys(app);

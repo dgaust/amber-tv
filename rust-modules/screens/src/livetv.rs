@@ -156,6 +156,8 @@ fn rows_visible() -> usize {
 pub struct LiveTvScreen {
     entry: EntryId,
     instance: InstanceId,
+    /// Amber: focus is on the video box (OK takes the channel full screen).
+    on_video: bool,
     model: LiveTvModel,
     /// Unix seconds, from the application's clock.
     now: i64,
@@ -180,7 +182,7 @@ impl LiveTvScreen {
     pub const SHAPE: &'static str = "LiveTvScreen{entry:u32,row:u32,slot:u32,recs:u32,sel:u32,tabs:u32}";
 
     pub fn new(entry: EntryId, instance: InstanceId) -> Self {
-        Self { entry, instance, model: LiveTvModel::default(), now: 0, row: 0, slot: 0, first_row: 0, window: 0, recs: false, rec_sel: 0, rec_first: 0, tabs: false, moving: false, hcaps: TabStrip::new(), hpop: CtlPop::new() }
+        Self { entry, instance, on_video: false, model: LiveTvModel::default(), now: 0, row: 0, slot: 0, first_row: 0, window: 0, recs: false, rec_sel: 0, rec_first: 0, tabs: false, moving: false, hcaps: TabStrip::new(), hpop: CtlPop::new() }
     }
 
     /// Amber: where a playing live channel's video is placed while the guide is up (1920x1080 screen space): top right,
@@ -188,7 +190,7 @@ impl LiveTvScreen {
     pub fn video_box() -> Rect {
         // pinned to the top right, under the clock
         let (w, h) = (416.0, 234.0);
-        Rect::new(RIGHT - w, 136.0, w, h)
+        Rect::new(RIGHT - w + plx_ui::widgets::PAGE_SHIFT_CLOSED, 136.0, w, h)
     }
 
     /// Amber: a page that has had no snapshot yet; the feed rebuilds one for it whatever its stamp.
@@ -289,6 +291,7 @@ impl LiveTvScreen {
                 self.rec_sel = 0;
                 self.rec_first = 0;
             }
+            Key::Right if self.recs && self.model.video => { self.tabs = false; self.on_video = true; }
             Key::Right | Key::Up | Key::Ok => return Handled::Yes,
             Key::Down => self.tabs = false,
             _ => return Handled::No,
@@ -346,6 +349,17 @@ impl LiveTvScreen {
 
     fn key_press<H: ContentLike>(&mut self, key: Key, fx: &mut Effects<'_, H>) -> Handled {
         if self.moving { return self.move_key(key, fx); }
+        if self.on_video {
+            match key {
+                Key::Ok => fx.push(Fx::App(AppFx::LiveTv(LiveTvOut::Tune { channel: String::new() }))),
+                Key::Left => { self.on_video = false; self.tabs = true; }
+                Key::Down => self.on_video = false,
+                Key::Up | Key::Right => return Handled::Yes,
+                _ => return Handled::No,
+            }
+            fx.invalidate(Provenance::Input);
+            return Handled::Yes;
+        }
         if self.tabs { return self.tab_key(key, fx); }
         if self.recs { return self.rec_key(key, fx); }
         // Up from the top channel goes to the tab row
@@ -869,13 +883,23 @@ impl<H: ContentLike> Screen<H> for LiveTvScreen {
             plx_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
         }
         if video {
-            let hole = Self::video_box();
+            // the page is drawn that far right of screen space; the box stands in screen space
+            let mut hole = Self::video_box();
+            hole.x -= plx_ui::widgets::PAGE_SHIFT_CLOSED;
             let (sw, sh) = (plx_ui::consts::SCR_W, plx_ui::consts::SCR_H);
             let g = theme::SURFACE_APP;
             p.rrect(Rect::new(-200.0, 0.0, sw + 400.0, hole.y), 0.0, 0.0, g);
             p.rrect(Rect::new(-200.0, hole.y + hole.h, sw + 400.0, sh - hole.y - hole.h), 0.0, 0.0, g);
             p.rrect(Rect::new(-200.0, hole.y, 200.0 + hole.x, hole.h), 0.0, 0.0, g);
             p.rrect(Rect::new(hole.x + hole.w, hole.y, sw - hole.x - hole.w + 200.0, hole.h), 0.0, 0.0, g);
+            if self.on_video {
+                // focused: a frame around the picture; OK takes it full screen
+                let (t, a) = (4.0, theme::RAIL_CURRENT);
+                p.rrect(Rect::new(hole.x - t, hole.y - t, hole.w + 2.0 * t, t), 0.0, 0.0, a);
+                p.rrect(Rect::new(hole.x - t, hole.y + hole.h, hole.w + 2.0 * t, t), 0.0, 0.0, a);
+                p.rrect(Rect::new(hole.x - t, hole.y, t, hole.h), 0.0, 0.0, a);
+                p.rrect(Rect::new(hole.x + hole.w, hole.y, t, hole.h), 0.0, 0.0, a);
+            }
         } else {
             p.rrect(Rect::new(-200.0, 0.0, plx_ui::consts::SCR_W + 400.0, plx_ui::consts::SCR_H), 0.0, 0.0, theme::SURFACE_APP);
         }
