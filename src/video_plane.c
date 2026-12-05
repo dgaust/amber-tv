@@ -81,6 +81,7 @@ static struct {
 
 static int g_vp_mode = -1;                  /* -1 = not yet resolved; else a VP_* value */
 static char g_window_id[64];                /* our copy of SDL's string — see vp_create_window */
+static int g_place_src_w = 0, g_place_src_h = 0;   /* the source size of the last vp_place, for vp_box */
 
 /* The webOS 5 exported-window type. The real header spells the constant EXPORED, not EXPORTED
  * (LG's typo, present verbatim in the NDK's SDL_webOS.h); the literal avoids inheriting it. */
@@ -164,12 +165,34 @@ int vp_place(int src_w, int src_h, int dst_x, int dst_y, int dst_w, int dst_h) {
     if (vp_mode() != VP_EXPORTED || !g_window_id[0] || !sdlvp.setExportedWindow) return 0;
     VpRect src = { 0, 0, src_w, src_h };
     VpRect dst = { dst_x, dst_y, dst_w, dst_h };
+    g_place_src_w = src_w; g_place_src_h = src_h;
     int rv = sdlvp.setExportedWindow(g_window_id, &src, &dst);
     if (elogf) {
         fprintf(elogf, "vplane: place %dx%d -> %d,%d %dx%d rv=%d\n",
                 src_w, src_h, dst_x, dst_y, dst_w, dst_h, rv);
         fflush(elogf);
     }
+    return rv;
+}
+
+/* Amber: put the playing video in a box (`on`, x/y/w/h in the 1920x1080 screen) or back to the full screen (!on).
+ * VP_ACB: setDisplayWindow with fullscreen 0 in the 1280x720 space (back: the full-screen call acb_finish makes).
+ * VP_EXPORTED: the same placement vp_place made, with the new destination. Returns the library's answer (1 = done). */
+int vp_box(int on, int x, int y, int w, int h) {
+    int rv = 0;
+    if (vp_mode() == VP_ACB) {
+        if (!g_acb) return 0;
+        if (on) rv = acb.setDisplayWindow(g_acb, x * 2 / 3, y * 2 / 3, w * 2 / 3, h * 2 / 3, 0, &g_taskId);
+        else    rv = acb.setDisplayWindow(g_acb, 0, 0, 1280, 720, 1, &g_taskId);
+    } else if (vp_mode() == VP_EXPORTED) {
+        if (!g_window_id[0] || !sdlvp.setExportedWindow || g_place_src_w <= 0) return 0;
+        VpRect src = { 0, 0, g_place_src_w, g_place_src_h };
+        VpRect dst = on ? (VpRect){ x, y, w, h } : (VpRect){ 0, 0, 1920, 1080 };
+        rv = sdlvp.setExportedWindow(g_window_id, &src, &dst);
+    } else {
+        return 0;
+    }
+    if (elogf) { fprintf(elogf, "vplane: box on=%d %d,%d %dx%d rv=%d\n", on, x, y, w, h, rv); fflush(elogf); }
     return rv;
 }
 
