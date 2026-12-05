@@ -2839,7 +2839,7 @@ pub const RAIL_TOP: f32 = TOP_BAR_Y + CHIP_D + 44.0;
 /// The open panel's width.
 pub const RAIL_OPEN_W: f32 = 400.0;
 /// How opaque the open panel is: the page shows through the rest.
-pub const RAIL_OPEN_ALPHA: f32 = 0.82;
+pub const RAIL_OPEN_ALPHA: f32 = 0.90;
 /// How fast the panel opens and closes.
 const K_RAIL: f32 = 260.0;
 
