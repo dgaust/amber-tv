@@ -3176,7 +3176,7 @@ pub(crate) unsafe fn draw(app: &mut App, fr: &mut Frame) -> (i32, i32, i32, i32)
             plx_ui::profile::phase("profile.empty", || {});
             plx_ui::profile::phase("frame.ui", || {
                 plx_ui::guard(|| {
-                    if fr.player || (matches!(app.route(), AppArg::LiveTv) && super::livetv::playing_live()) {
+                    if fr.player {
                         // `plx_platform::tv::window::clear_opaque_region()` used to be called here. It is
                         // §3.3 step 10's privileged call and belongs at the container library's
                         // OWN draw entry, which `app.pages.draw` below reaches in this same frame:
@@ -3248,7 +3248,7 @@ pub(crate) unsafe fn draw(app: &mut App, fr: &mut Frame) -> (i32, i32, i32, i32)
                         // is no framebuffer to snapshot. Skip the door instead of tripping the
                         // debug assertion. A popover from this page halts the preview first, so
                         // this frame only skips while the picture is the intended ground.
-                        if !(app.player.video_plane_bound && plx_media::route::is_preview(&app.player.session)) {
+                        if !(app.player.video_plane_bound && (plx_media::route::is_preview(&app.player.session) || (matches!(app.route(), AppArg::LiveTv) && super::livetv::playing_live()))) {
                             plx_base::diag::spans::span("host", || plx_ui::popover::host::begin_frame(
                                 fr.underlay_moving, app.pages.present.page_damaged()));
                         }
@@ -3258,6 +3258,7 @@ pub(crate) unsafe fn draw(app: &mut App, fr: &mut Frame) -> (i32, i32, i32, i32)
                         let sources = app.glass.sources.clone();
                         let _visible_walk = app.glass.walk(Z::ALL);
                         let page_owned = super::bridge::page_owned(&app.pages);
+                        let live_box_up = app.player.video_plane_bound && matches!(app.route(), AppArg::LiveTv) && super::livetv::playing_live();
                         let host_replaced = super::bridge::host_replaced(&app.pages);
                         let plan = super::bridge::page_plan(host_replaced, page_owned);
                         // One dispatcher walk supplies declarations, strict source prefixes and
@@ -3269,7 +3270,13 @@ pub(crate) unsafe fn draw(app: &mut App, fr: &mut Frame) -> (i32, i32, i32, i32)
                             if page_owned {
                                 app.pages.draw_with_glass_below(&mut app.bridge, &mut app.glass, true, ceiling);
                             } else {
-                                plx_gfx::gfx::frame_clear(plx_ui::theme::CLEAR_RGB.0, plx_ui::theme::CLEAR_RGB.1, plx_ui::theme::CLEAR_RGB.2);
+                                // Amber: the Live TV guide with a channel playing in its box keeps its own chrome and punches a
+                                // hole for the picture, as the detail page does for a trailer
+                                if live_box_up {
+                                    plx_gfx::gfx::frame_clear_through();
+                                } else {
+                                    plx_gfx::gfx::frame_clear(plx_ui::theme::CLEAR_RGB.0, plx_ui::theme::CLEAR_RGB.1, plx_ui::theme::CLEAR_RGB.2);
+                                }
                             }
                         };
                         plx_base::diag::spans::span("disc", || {
