@@ -344,9 +344,10 @@ pub(crate) fn retitle(ps: &mut plx_media::route::PlaybackSession, now: i64) {
     let Some((rk, _)) = plx_media::route::timeline_identity() else { return };
     if !rk.starts_with("/livetv/sessions/") { return; }
     let change = with(|s| {
-        let (channel, shown) = s.playing.clone()?;
+        let (channel, _shown) = s.playing.clone()?;
         let p = s.grid.iter().find(|p| p.channel == channel && p.begins <= now && now < p.ends)?;
-        if p.begins == shown { return None; }
+        // (not gated on the airing alone: a new channel's playback sets its own title after the tune, so what the
+        // HUD shows is compared with what the guide says every frame, and rewritten when they differ)
         s.playing = Some((channel.clone(), p.begins));
         let name = s.channels.iter().find(|c| c.id == channel).map(|c| c.title.clone()).unwrap_or_default();
         let title = if name.is_empty() { p.title.clone() } else { format!("{name} \u{b7} {}", p.title) };
@@ -356,8 +357,17 @@ pub(crate) fn retitle(ps: &mut plx_media::route::PlaybackSession, now: i64) {
         Some((title, ctx))
     });
     if let Some((title, ctx)) = change {
-        plx_base::eventlog::log(&format!("livetv: now airing - {title}"));
-        plx_media::route::retitle(ps, &title, &ctx);
+        let (cur_t, cur_c) = unsafe {
+            (std::ffi::CStr::from_ptr(plx_media::route::title_cptr(ps)).to_string_lossy().into_owned(),
+             std::ffi::CStr::from_ptr(plx_media::route::ctxline_cptr(ps)).to_string_lossy().into_owned())
+        };
+        if cur_t != title || cur_c != ctx {
+            static LOGGED: Mutex<String> = Mutex::new(String::new());
+            if let Ok(mut l) = LOGGED.lock() {
+                if *l != title { plx_base::eventlog::log(&format!("livetv: now airing - {title}")); *l = title.clone(); }
+            }
+            plx_media::route::retitle(ps, &title, &ctx);
+        }
     }
 }
 
