@@ -36,8 +36,6 @@ pub struct Layout {
     pub up_next_secs: Option<u8>,
     /// Amber Home: how the billboard comes in when the page is arrived at from elsewhere (0 glide, 1 fade, 2 rise, 3 off); absent is rise.
     pub home_arrival: Option<u8>,
-    /// Amber: how the Live TV guide shows over a playing channel: 0 over the picture (the default), 1 with the picture in a box.
-    pub live_guide: Option<u8>,
 }
 
 static CACHE: Mutex<Option<Layout>> = Mutex::new(None);
@@ -144,23 +142,6 @@ pub fn toggle_music_levelling() -> bool {
     let on = !music_levelling();
     update(|l| l.music_levelling = u8::from(on));
     on
-}
-
-/// Amber: the Live TV guide over a playing channel: 0 over the picture, 1 with the picture in a box.
-pub const LIVE_GUIDE_LABELS: [&str; 2] = ["Over the picture", "Video in a box"];
-
-pub fn live_guide() -> u8 {
-    get().live_guide.unwrap_or(0).min(LIVE_GUIDE_LABELS.len() as u8 - 1)
-}
-
-pub fn step_live_guide() -> u8 {
-    let next = (live_guide() + 1) % LIVE_GUIDE_LABELS.len() as u8;
-    update(|l| l.live_guide = Some(next));
-    next
-}
-
-pub fn live_guide_label(i: u8) -> &'static str {
-    LIVE_GUIDE_LABELS[(i as usize).min(LIVE_GUIDE_LABELS.len() - 1)]
 }
 
 /// How long Up Next holds before it starts the next episode, unless the viewer chose another.

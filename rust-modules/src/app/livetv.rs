@@ -186,7 +186,7 @@ pub(crate) fn model_stamp(now: i64) -> u64 {
         s.grid.len().hash(&mut h);
         s.tuning.hash(&mut h);
         s.tune_failed.hash(&mut h);
-        s.playing.hash(&mut h);
+        playing_live().hash(&mut h);
         plx_data::layout::generation().hash(&mut h);
         s.rules.iter().map(|r| r.id.as_str()).collect::<Vec<_>>().hash(&mut h);
         s.scheduled.iter().map(|r| (r.title.as_str(), r.begins)).collect::<Vec<_>>().hash(&mut h);
@@ -227,7 +227,7 @@ pub(crate) fn model(now: i64) -> LiveTvModel {
             rules: s.rules.iter().map(|r| r.guid.clone()).collect(),
             recs: build_recs(&s.rules, &s.scheduled),
             note: if now < s.note_until { s.note.clone() } else { String::new() },
-            playing: s.playing.as_ref().map(|(c, _)| c.clone()).unwrap_or_default() }
+            video: playing_live() }
     })
 }
 
@@ -494,6 +494,20 @@ pub(crate) fn step_channel(ids: &[String], cur: &str, dir: i32) -> Option<usize>
     let i = ids.iter().position(|c| c == cur)?;
     let n = ids.len() as i32;
     Some((i as i32 + dir.signum()).rem_euclid(n) as usize)
+}
+
+/// Amber: is the playing video in the guide's box right now? (Kept here so a new playback can start from the full
+/// screen: the bind sets its own window, and a late "put it back" would meet it half-made.)
+static BOXED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Record that the video is in the box (`on`) or not; true when that is a change.
+pub(crate) fn note_boxed(on: bool) -> bool {
+    BOXED.swap(on, std::sync::atomic::Ordering::Relaxed) != on
+}
+
+/// A new playback starts from the full screen; forget the box without touching the window.
+pub(crate) fn forget_box() {
+    BOXED.store(false, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Is a live session what the player has now?

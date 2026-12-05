@@ -1972,10 +1972,6 @@ pub enum AppArg {
     /// It carries only which panel: the host is the page it is presented over, which the container
     /// already knows, and the panel's own state is the instance's.
     PlayerOverlay(crate::player::overlay::PlayerOverlayArg),
-    /// Amber: the Live TV guide presented over a channel that is playing, on the player page's own `ModalStack`: BACK
-    /// from a live channel opens it with the picture still running behind. **It carries nothing**, like
-    /// [`Self::AboutPanel`]: the guide is the application's one snapshot, and the host is the player page.
-    LiveGuide,
     /// The Detail page's *Also available* picker (§6.2's page-owned panels). Its ANCHOR — the drawn
     /// rect of the pill it hangs off — is on the argument, `LibraryMenuArg`'s shape and for the
     /// same reason: the entry outlives any one frame's idea of where that pill was.
@@ -2085,8 +2081,6 @@ impl LogicalState for AppArg {
             // state, so a retired or reallocated one would make two surfaces indistinguishable in
             // a replay. They are allocated forward, exactly as `ScreenId` is.
             Self::AboutPanel => { c.u32(10); }
-            // 15, forward of the versions panel's 14.
-            Self::LiveGuide => { c.u32(15); }
             Self::PersonBio => { c.u32(11); }
             Self::CollectionAbout => { c.u32(12); }
             // 8 and 9 rather than the 6/7 the profile and card menus carried on their own
@@ -2156,7 +2150,6 @@ impl plx_ui::screen::ScreenArg for AppArg {
             | AppArg::ItemMenu(_)
             | AppArg::WatchlistMenu(_)
             | AppArg::PlayerOverlay(_)
-            | AppArg::LiveGuide
             | AppArg::AltSources(_)
             | AppArg::VersionsPanel(_)
             | AppArg::TracksPanel(_)
@@ -2221,8 +2214,6 @@ impl plx_ui::screen::ScreenArg for AppArg {
             AppArg::Content(ContentArg::Catalog { .. }) => 27,
             // 30, forward of the Recommended page's 29.
             AppArg::VersionsPanel(_) => 30,
-            // 44, forward of the Amber pages' 40-43.
-            AppArg::LiveGuide => 44,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -2359,7 +2350,6 @@ where
             AppArg::TracksPanel(arg) => Box::new(
                 crate::tracks_panel::TracksPanelScreen::new(entry, *arg),
             ),
-            AppArg::LiveGuide => Box::new(crate::livetv::LiveTvScreen::over_video(entry)),
             AppArg::AboutPanel => Box::new(
                 crate::about_panel::AboutPanelScreen::new(entry),
             ),
@@ -2564,7 +2554,6 @@ pub fn every_surface_arg() -> Vec<AppArg> {
         AppArg::AboutPanel,
         AppArg::PersonBio,
         AppArg::CollectionAbout,
-        AppArg::LiveGuide,
     ];
     // The player's panels are ONE screen with several kinds, and each answers a different
     // `Screen::name` — so every kind is listed, not one representative.
@@ -2583,7 +2572,6 @@ pub fn every_surface_arg() -> Vec<AppArg> {
             | AppArg::PersonBio
             | AppArg::CollectionAbout
             | AppArg::PlayerOverlay(_)
-            | AppArg::LiveGuide
             | AppArg::Settings(_)
             | AppArg::FirstRunConsent(_) => {}
             // The eight PAGE variants. Named rather than swept into a `_`, so the exhaustiveness

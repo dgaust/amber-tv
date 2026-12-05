@@ -102,8 +102,8 @@ pub struct LiveTvModel {
     pub note: String,
     /// Amber: the Recordings view's lines - the rules, then what is scheduled.
     pub recs: Vec<LiveRec>,
-    /// Amber: the channel the player is on now (its id), empty when none.
-    pub playing: String,
+    /// Amber: a live channel is playing now: the guide shows it in a box, top right.
+    pub video: bool,
 }
 
 /// What the guide asks of the application.
@@ -171,12 +171,6 @@ pub struct LiveTvScreen {
     moving: bool,
     hcaps: TabStrip,
     hpop: CtlPop<1>,
-    /// Amber: presented over a channel that is playing (the video shows above the guide): no header, art or
-    /// details, BACK leaves playback, OK dismisses the guide after the tune.
-    over_video: bool,
-    /// Amber: with `over_video`, the whole guide page is drawn and the playing video sits in [`Self::video_box`]
-    /// (the Settings choice "Video in a box").
-    boxed: bool,
 }
 
 impl LiveTvScreen {
@@ -184,24 +178,15 @@ impl LiveTvScreen {
     pub const SHAPE: &'static str = "LiveTvScreen{entry:u32,row:u32,slot:u32,recs:u32,sel:u32,tabs:u32}";
 
     pub fn new(entry: EntryId) -> Self {
-        Self { entry, model: LiveTvModel::default(), now: 0, row: 0, slot: 0, first_row: 0, window: 0, recs: false, rec_sel: 0, rec_first: 0, tabs: false, moving: false, hcaps: TabStrip::new(), hpop: CtlPop::new(), over_video: false, boxed: false }
+        Self { entry, model: LiveTvModel::default(), now: 0, row: 0, slot: 0, first_row: 0, window: 0, recs: false, rec_sel: 0, rec_first: 0, tabs: false, moving: false, hcaps: TabStrip::new(), hpop: CtlPop::new() }
     }
 
-    /// Amber: the guide as a surface over the player.
-    pub fn over_video(entry: EntryId) -> Self {
-        Self { over_video: true, boxed: plx_data::layout::live_guide() == 1, ..Self::new(entry) }
-    }
-
-    /// Amber: where the playing video is placed while the boxed guide is up (1920x1080 screen space), left clear.
+    /// Amber: where a playing live channel's video is placed while the guide is up (1920x1080 screen space): top right,
+    /// under the clock. The page leaves it clear.
     pub fn video_box() -> Rect {
         // pinned to the top right, under the clock
         let (w, h) = (416.0, 234.0);
         Rect::new(RIGHT - w, 112.0, w, h)
-    }
-
-    /// Amber: is the Settings choice the boxed guide?
-    pub fn boxed_choice() -> bool {
-        plx_data::layout::live_guide() == 1
     }
 
     /// Amber: a page that has had no snapshot yet; the feed rebuilds one for it whatever its stamp.
@@ -362,7 +347,7 @@ impl LiveTvScreen {
         if self.tabs { return self.tab_key(key, fx); }
         if self.recs { return self.rec_key(key, fx); }
         // Up from the top channel goes to the tab row
-        if key == Key::Up && self.row == 0 && !self.over_video && self.model.status == LiveStatus::Ready {
+        if key == Key::Up && self.row == 0 && self.model.status == LiveStatus::Ready {
             self.tabs = true;
             fx.invalidate(Provenance::Input);
             return Handled::Yes;
@@ -394,14 +379,7 @@ impl LiveTvScreen {
             Key::Ok => {
                 if let Some((row, s)) = self.focused() {
                     if s.begins <= self.now && self.now < s.ends && self.model.tuning.is_none() {
-                        // the channel already on needs no tune: the guide just closes on it
-                        if self.over_video && self.model.playing == row.id {
-                            fx.push(Fx::Nav(plx_machine::machine::NavOp::Dismiss(self.entry)));
-                        } else {
-                            // (the host closes the guide when it starts the tune: a command from an entry that
-                            // is dismissed in the same step may not be performed)
-                            fx.push(Fx::App(AppFx::LiveTv(LiveTvOut::Tune { channel: row.id.clone() })));
-                        }
+                        fx.push(Fx::App(AppFx::LiveTv(LiveTvOut::Tune { channel: row.id.clone() })));
                     }
                 }
                 return Handled::Yes;
@@ -776,11 +754,6 @@ impl<H: ContentLike> Machine<H> for LiveTvScreen {
             ScreenEvent::PressCommit(_) if holds => self.key_press(Key::Ok, fx),
             // INFO, or a held OK: record the focused airing's show (or cancel its rule)
             ScreenEvent::PressHold(_) if holds && (self.tabs || self.moving) => Handled::Yes,
-            // over the picture, Back leaves live TV (the exit ritual closes this guide with the player's panels)
-            ScreenEvent::Input(input) if self.over_video && !self.moving && matches!(input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. }) => {
-                fx.push(Fx::App(AppFx::Player(crate::registry::PlayerReq::Exit)));
-                Handled::Yes
-            }
             // Back puts a carried channel down rather than leaving the page
             ScreenEvent::Input(input) if holds && self.moving && matches!(input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. }) => {
                 self.moving = false;
@@ -872,8 +845,9 @@ impl<H: ContentLike> Screen<H> for LiveTvScreen {
     fn prepare(&mut self, _: &mut plx_ui::frame::Budget, _: &Cx<'_, H>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter.alpha(f.page_alpha);
-        if self.over_video && self.boxed {
-            // the whole guide page, but the artwork slot is left clear: the video is placed there
+        // a live channel playing: its video shows through a hole in the ground, top right
+        let video = self.model.video && self.model.status == LiveStatus::Ready;
+        if video {
             let hole = Self::video_box();
             let (sw, sh) = (plx_ui::consts::SCR_W, plx_ui::consts::SCR_H);
             let g = theme::SURFACE_APP;
@@ -881,35 +855,9 @@ impl<H: ContentLike> Screen<H> for LiveTvScreen {
             p.rrect(Rect::new(-200.0, hole.y + hole.h, sw + 400.0, sh - hole.y - hole.h), 0.0, 0.0, g);
             p.rrect(Rect::new(-200.0, hole.y, 200.0 + hole.x, hole.h), 0.0, 0.0, g);
             p.rrect(Rect::new(hole.x + hole.w, hole.y, sw - hole.x - hole.w + 200.0, hole.h), 0.0, 0.0, g);
-            if self.model.status != LiveStatus::Ready || self.model.rows.is_empty() {
-                self.draw_status(p);
-                return;
-            }
-            let holds = f.focus.current.is_some_and(|k| k.entry == self.entry && k.elem == ELEM);
-            {
-                let (page, layout) = self.header(f.measure);
-                page.draw_with(p, &layout, &self.hcaps, self.hpop.scale_with(0, f.press), None, &HeaderSwap::new());
-            }
-            self.draw_details(p, f.measure);
-            self.draw_ruler(p);
-            self.draw_grid(p, holds);
-            return;
+        } else {
+            p.rrect(Rect::new(-200.0, 0.0, plx_ui::consts::SCR_W + 400.0, plx_ui::consts::SCR_H), 0.0, 0.0, theme::SURFACE_APP);
         }
-        if self.over_video {
-            // the picture keeps the top of the screen; the ruler and the grid sit on a dim ground below it
-            let top = RULER_Y - 56.0;
-            p.alpha(0.88).rrect(Rect::new(-200.0, top, plx_ui::consts::SCR_W + 400.0, plx_ui::consts::SCR_H - top), 0.0, 0.0, theme::SURFACE_APP);
-            if self.model.status == LiveStatus::Ready && !self.model.rows.is_empty() {
-                let holds = f.focus.current.is_some_and(|k| k.entry == self.entry && k.elem == ELEM);
-                Self::text(p, "OK: watch   Back: leave live TV", LEFT, RULER_Y - 36.0, theme::size::MICRO, theme::TEXT_SECONDARY, 0, 1200.0);
-                self.draw_ruler(p);
-                self.draw_grid(p, holds);
-            } else {
-                self.draw_status(p);
-            }
-            return;
-        }
-        p.rrect(Rect::new(-200.0, 0.0, plx_ui::consts::SCR_W + 400.0, plx_ui::consts::SCR_H), 0.0, 0.0, theme::SURFACE_APP);
         if self.model.status != LiveStatus::Ready || self.model.rows.is_empty() {
             self.draw_status(p);
             return;
@@ -923,7 +871,7 @@ impl<H: ContentLike> Screen<H> for LiveTvScreen {
             self.draw_recs(p, holds && !self.tabs);
             return;
         }
-        self.draw_art(p);
+        if !video { self.draw_art(p); }
         self.draw_details(p, f.measure);
         self.draw_ruler(p);
         self.draw_grid(p, holds && !self.tabs);

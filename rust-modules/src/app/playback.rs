@@ -904,11 +904,11 @@ pub(crate) fn player_requests(
                 performed.exiting = true;
                 exit_player(player, pa, repause_at, refresh_hubs, pages);
             }
-            // Amber: BACK on a live channel opens the guide over the picture, which keeps playing; BACK from
-            // the guide (or on anything else) leaves, as STOP does.
+            // Amber: BACK on a live channel goes to the guide with the channel still playing in its box; on anything
+            // else it leaves, as STOP does.
             PlayerReq::BackOut => {
-                if super::livetv::playing_live() && !super::bridge::live_guide_up(pages) {
-                    super::bridge::open_live_guide(pages);
+                if super::livetv::playing_live() {
+                    demote_live_player(pages);
                 } else {
                     performed.exiting = true;
                     exit_player(player, pa, repause_at, refresh_hubs, pages);
@@ -997,6 +997,27 @@ pub(crate) fn exit_player(
     refresh_hubs: &mut bool,
     pages: &mut plx_ui::dispatch::Dispatcher<super::bridge::AppHost>,
 ) {
+    exit_player_with(player, pa, repause_at, refresh_hubs, pages, true);
+}
+
+/// Amber: BACK on a live channel leaves the picture for the Live TV guide and the channel keeps playing there, in the
+/// guide's box (`run::live_video_box`). The player page goes; the engine stays until the viewer leaves the guide
+/// (`run::live_orphan_stop`).
+pub(crate) fn demote_live_player(pages: &mut plx_ui::dispatch::Dispatcher<super::bridge::AppHost>) {
+    close_player_overlays(pages);
+    return_from_playback(pages, true);
+}
+
+/// [`exit_player`], with `navigate` false for the stop of an engine whose page is already gone (a live channel left
+/// playing in the guide's box, then the viewer moved to another page): everything but the return.
+pub(crate) fn exit_player_with(
+    player: &mut plx_media::player::machine::Player,
+    pa: &mut plx_media::player::adapter::PlayerAdapter,
+    repause_at: &mut i64,
+    refresh_hubs: &mut bool,
+    pages: &mut plx_ui::dispatch::Dispatcher<super::bridge::AppHost>,
+    navigate: bool,
+) {
     // The foreground machine hears the exit FIRST: a restore parked or refused behind this exit
     // is retired here (`Superseded(Exit)`), not left standing for the next play to release.
     let live = super::livetv::playing_live();
@@ -1027,8 +1048,10 @@ pub(crate) fn exit_player(
     // entry needs no re-deriving and there is no second history to reconcile. A stale entry falls
     // through `nav_pop_to`'s Home floor; a live Content entry with no identity takes the explicit
     // Home floor in `return_from_player`, preserving `return_page`'s old anti-strand contract.
-    return_from_playback(pages, live);
-    *refresh_hubs = true;
+    if navigate {
+        return_from_playback(pages, live);
+        *refresh_hubs = true;
+    }
 }
 
 /// **Home appears already correct** (layer-1 view state, owner decision 2): when the page being

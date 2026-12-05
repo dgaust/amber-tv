@@ -1656,8 +1656,7 @@ impl Bridge {
     pub(crate) fn livetv_feed(&mut self, d: &mut Dispatcher<AppHost>) {
         let now = crate::app::clock::unix_ms().map_or(0, |ms| ms / 1000);
         if now <= 0 { return; }
-        let top = d.nav.top_page().map(|e| e.id).filter(|_| d.top_arg() == Some(&AppArg::LiveTv))
-            .or_else(|| d.nav.modals.surfaces.iter().find(|s| matches!(s.entry.arg, AppArg::LiveGuide)).map(|s| s.entry.id));
+        let top = d.nav.top_page().map(|e| e.id).filter(|_| d.top_arg() == Some(&AppArg::LiveTv));
         crate::app::livetv::tick(now, top.is_some());
         // the tuning screen comes and goes with the tune: repaint on either edge
         {
@@ -3388,10 +3387,6 @@ impl Bridge {
             }
             Ok(AppFx::LiveTv(plx_screens::livetv::LiveTvOut::Tune { channel })) => {
                 super::livetv::tune(channel);
-                // over a playing channel the guide closes on the tune
-                let ids: Vec<EntryId> = d.nav.modals.surfaces.iter()
-                    .filter(|s| matches!(s.entry.arg, AppArg::LiveGuide)).map(|s| s.entry.id).collect();
-                for id in ids { d.request(MachineId::Nav, NavOp::Dismiss(id)); }
                 AppCommandOutcome::Completed
             }
             Ok(AppFx::LiveTv(plx_screens::livetv::LiveTvOut::MoveChannel { id, dir })) => {
@@ -4639,18 +4634,6 @@ pub(crate) fn open_player_overlay(
     );
 }
 
-/// Amber: is the Live TV guide up over the player (including while it fades)?
-pub(crate) fn live_guide_up(d: &Dispatcher<AppHost>) -> bool {
-    d.nav.modals.surfaces.iter().any(|s| matches!(s.entry.arg, AppArg::LiveGuide))
-}
-
-/// Amber: present the Live TV guide over the playing channel (idempotent).
-pub(crate) fn open_live_guide(d: &mut Dispatcher<AppHost>) {
-    if live_guide_up(d) { return; }
-    d.nav.next_style = Style::PlayerPanel { survives_failure: false };
-    d.request(MachineId::Nav, NavOp::Present(AppArg::LiveGuide));
-}
-
 /// Which player panel owns input right now, if one does.
 pub(crate) fn player_overlay_kind(
     d: &Dispatcher<AppHost>,
@@ -4696,8 +4679,7 @@ pub(crate) fn player_overlay_up(d: &Dispatcher<AppHost>) -> bool {
 /// Tracks(Closing) + Timing(Opening) pair reads `Hidden`, never lifting the captions AND hiding
 /// the transport in one frame.
 pub(crate) fn player_hud_policy(d: &Dispatcher<AppHost>) -> HudPolicy {
-    let hides = |arg: &AppArg| matches!(arg, AppArg::LiveGuide)
-        || matches!(arg, AppArg::PlayerOverlay(p) if p.kind.hud_policy() == HudPolicy::Hidden);
+    let hides = |arg: &AppArg| matches!(arg, AppArg::PlayerOverlay(p) if p.kind.hud_policy() == HudPolicy::Hidden);
     if surface_up(d, hides) {
         HudPolicy::Hidden
     } else if d.surface_up() {
@@ -4740,7 +4722,7 @@ pub(crate) fn dismiss_player_overlays(d: &mut Dispatcher<AppHost>) {
         .modals
         .surfaces
         .iter()
-        .filter(|s| matches!(s.entry.arg, AppArg::PlayerOverlay(_) | AppArg::LiveGuide))
+        .filter(|s| matches!(s.entry.arg, AppArg::PlayerOverlay(_)))
         .map(|s| s.entry.id)
         .collect();
     for id in ids {

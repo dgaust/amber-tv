@@ -2281,6 +2281,7 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         live_channel_keys(app);
         live_guide_key(app);
         live_video_box(app);
+        live_orphan_stop(app);
         music_keys(app);
         home_move_keys(app);
         // post-playback home refresh (armed by every exit_player): refetch the hubs so
@@ -3003,6 +3004,7 @@ pub(crate) unsafe fn update(app: &mut App, fr: &mut Frame) {
                 app.adapters.player.sync_request_metrics(&mut app.player.session);
                 plx_media::player::stop_playback(&mut app.player.session, &mut app.adapters.player);
             }
+            super::livetv::forget_box();
             plx_base::eventlog::log("livetv: starting playback of the tuned session");
             // only a source that needs it holds its start (a broadcast tuner; not a generated channel)
             if let Some(ms) = super::livetv::start_hold_ms() {
@@ -3174,7 +3176,7 @@ pub(crate) unsafe fn draw(app: &mut App, fr: &mut Frame) -> (i32, i32, i32, i32)
             plx_ui::profile::phase("profile.empty", || {});
             plx_ui::profile::phase("frame.ui", || {
                 plx_ui::guard(|| {
-                    if fr.player {
+                    if fr.player || (matches!(app.route(), AppArg::LiveTv) && super::livetv::playing_live()) {
                         // `plx_platform::tv::window::clear_opaque_region()` used to be called here. It is
                         // §3.3 step 10's privileged call and belongs at the container library's
                         // OWN draw entry, which `app.pages.draw` below reaches in this same frame:
@@ -3512,7 +3514,6 @@ pub(crate) unsafe fn report(app: &mut App, fr: &mut Frame) {
                 | AppArg::WatchlistMenu(_)
                 | AppArg::ItemMenu(_)
                 | AppArg::PlayerOverlay(_)
-                | AppArg::LiveGuide
                 | AppArg::AltSources(_)
                 | AppArg::VersionsPanel(_)
                 | AppArg::TracksPanel(_)
@@ -10110,15 +10111,11 @@ fn music_keys(app: &mut super::App) {
     }
 }
 
-/// Amber: with the Settings choice "Video in a box", the playing channel's video is placed in the guide's box while the
-/// guide is up over it, and put back to the full screen when it is not. Acts on a change only.
+/// Amber: a live channel playing while the Live TV guide is the page: its video sits in the guide's box, top right, and
+/// goes back to the full screen when that stops being so. Acts on a change only.
 fn live_video_box(app: &mut super::App) {
-    static BOXED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let want = plx_screens::livetv::LiveTvScreen::boxed_choice()
-        && matches!(app.route(), AppArg::Player)
-        && super::bridge::live_guide_up(&app.pages)
-        && super::livetv::playing_live();
-    if BOXED.swap(want, std::sync::atomic::Ordering::Relaxed) == want { return; }
+    let want = matches!(app.route(), AppArg::LiveTv) && super::livetv::playing_live();
+    if !super::livetv::note_boxed(want) { return; }
     let r = plx_screens::livetv::LiveTvScreen::video_box();
     let rv = unsafe {
         plx_platform::tv::sink::display_installed()
@@ -10127,8 +10124,21 @@ fn live_video_box(app: &mut super::App) {
     plx_base::eventlog::log(&format!("livetv: video {} rv={rv}", if want { "boxed" } else { "full screen" }));
 }
 
-/// Amber: OK on a live channel's picture opens the guide over it (BACK does the same from the player page itself).
-/// Taken only when nothing else is up, and every edge of the key, so the release cannot leak through.
+/// Amber: a live channel left playing in the guide's box ends when the viewer moves to any page but the guide (or the
+/// player): the picture and the sound stop with the page that showed them. A tune in flight is not leaving.
+fn live_orphan_stop(app: &mut super::App) {
+    if matches!(app.route(), AppArg::Player | AppArg::LiveTv) || !super::livetv::playing_live() { return; }
+    if super::livetv::tuning_label().is_some() || super::bridge::player(&app.pages).is_some() { return; }
+    if plx_media::player::state(&app.player.session) == plx_media::player::PlaybackState::Idle { return; }
+    log("livetv: leaving the guide - ending the channel playing in its box");
+    super::livetv::forget_box();
+    super::playback::exit_player_with(&mut app.player, &mut app.adapters.player, &mut app.repause_at,
+        &mut app.refresh_hubs, &mut app.pages, false);
+}
+
+/// Amber: OK on a live channel's picture goes to the guide, the channel still playing in its box (BACK does the same
+/// from the player page itself). Taken only when nothing else is up, and every edge of the key, so the release cannot
+/// leak through.
 fn live_guide_key(app: &mut super::App) {
     use plx_machine::machine::InputKind;
     if !matches!(app.route(), AppArg::Player) || !super::livetv::playing_live() { return; }
@@ -10141,7 +10151,7 @@ fn live_guide_key(app: &mut super::App) {
         }
         _ => true,
     });
-    if open { super::bridge::open_live_guide(&mut app.pages); }
+    if open { super::playback::demote_live_player(&mut app.pages); }
 }
 
 /// Amber: while a live channel plays, the remote's CH+ / CH- change channel (`livetv::change_channel`)
