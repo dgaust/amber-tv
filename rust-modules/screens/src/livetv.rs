@@ -12,7 +12,8 @@
 
 use crate::registry::{AppFx, ContentLike};
 use plx_machine::machine::{
-    Canon, Cx, Edge, Effects, EntryId, FocusKey, Fx, GroupId, Handled, InputKind, Key, LogicalState, Machine,
+    Canon, Cx, Delivery, Edge, Effects, Enter, EntryId, FocusKey, FocusTarget, Fx, GroupId, Handled, InputKind, InstanceId, Key,
+    LogicalState, Machine, MachineId,
 };
 use plx_machine::present::Provenance;
 use plx_ui::screen::{
@@ -154,6 +155,7 @@ fn rows_visible() -> usize {
 
 pub struct LiveTvScreen {
     entry: EntryId,
+    instance: InstanceId,
     model: LiveTvModel,
     /// Unix seconds, from the application's clock.
     now: i64,
@@ -177,8 +179,8 @@ impl LiveTvScreen {
     pub const WORD: &'static str = "livetv";
     pub const SHAPE: &'static str = "LiveTvScreen{entry:u32,row:u32,slot:u32,recs:u32,sel:u32,tabs:u32}";
 
-    pub fn new(entry: EntryId) -> Self {
-        Self { entry, model: LiveTvModel::default(), now: 0, row: 0, slot: 0, first_row: 0, window: 0, recs: false, rec_sel: 0, rec_first: 0, tabs: false, moving: false, hcaps: TabStrip::new(), hpop: CtlPop::new() }
+    pub fn new(entry: EntryId, instance: InstanceId) -> Self {
+        Self { entry, instance, model: LiveTvModel::default(), now: 0, row: 0, slot: 0, first_row: 0, window: 0, recs: false, rec_sel: 0, rec_first: 0, tabs: false, moving: false, hcaps: TabStrip::new(), hpop: CtlPop::new() }
     }
 
     /// Amber: where a playing live channel's video is placed while the guide is up (1920x1080 screen space): top right,
@@ -186,7 +188,7 @@ impl LiveTvScreen {
     pub fn video_box() -> Rect {
         // pinned to the top right, under the clock
         let (w, h) = (416.0, 234.0);
-        Rect::new(RIGHT - w, 112.0, w, h)
+        Rect::new(RIGHT - w, 136.0, w, h)
     }
 
     /// Amber: a page that has had no snapshot yet; the feed rebuilds one for it whatever its stamp.
@@ -758,6 +760,13 @@ impl<H: ContentLike> Machine<H> for LiveTvScreen {
             ScreenEvent::Input(input) if holds && self.moving && matches!(input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. }) => {
                 self.moving = false;
                 fx.invalidate(Provenance::Input);
+                Handled::Yes
+            }
+            // BACK on the guide opens the sidebar, the page staying as it is; BACK again (the sidebar holds focus) is the
+            // container's, which goes Home
+            ScreenEvent::Input(input) if holds && matches!(input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. }) => {
+                fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(ScreenEvent::Enter(Enter::Fresh {
+                    focus: FocusTarget::ContainerGroup(plx_ui::containers::tabs::STRIP) }))));
                 Handled::Yes
             }
             ScreenEvent::PressHold(_) if holds && self.recs => {

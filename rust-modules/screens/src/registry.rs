@@ -2447,7 +2447,7 @@ where
             // The list is the store's: the page mounts on "loading" and the application feeds it
             // the rows, the options and the matched facts (`WatchlistIn`) on its first frames.
             AppArg::Watchlist => Box::new(crate::watchlist::page::WatchlistScreen::loading(entry)),
-            AppArg::LiveTv => Box::new(crate::livetv::LiveTvScreen::new(entry)),
+            AppArg::LiveTv => Box::new(crate::livetv::LiveTvScreen::new(entry, id)),
             AppArg::Music => Box::new(crate::music::MusicScreen::new(entry)),
             AppArg::Screensaver => Box::new(crate::screensaver::ScreensaverScreen::new(entry)),
             AppArg::QuitPrompt => Box::new(crate::quit_prompt::QuitPromptScreen::new(entry)),
