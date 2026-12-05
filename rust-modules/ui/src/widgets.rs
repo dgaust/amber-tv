@@ -2848,7 +2848,8 @@ pub const RAIL_COL_W: f32 = 96.0;
 /// that air (and full-bleed artwork).
 pub const PAGE_SHIFT_CLOSED: f32 = 72.0;
 /// ...and beside the open panel.
-pub const PAGE_SHIFT_OPEN: f32 = RAIL_OPEN_W - 24.0;
+/// Amber: the open sidebar floats over the page, which stays where the closed column leaves it.
+pub const PAGE_SHIFT_OPEN: f32 = PAGE_SHIFT_CLOSED;
 
 static RAIL_OPEN_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 /// Amber: how far the PAGE is pushed by the sidebar (0 closed .. 1 open): the sidebar's own amount,

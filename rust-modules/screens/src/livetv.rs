@@ -769,6 +769,12 @@ impl<H: ContentLike> Machine<H> for LiveTvScreen {
                     focus: FocusTarget::ContainerGroup(plx_ui::containers::tabs::STRIP) }))));
                 Handled::Yes
             }
+            // BACK with the sidebar holding focus leaves for Home, which is then the selected page
+            ScreenEvent::Input(input) if matches!(input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. })
+                && cx.focus.current.is_some_and(|k| k.entry == self.entry && k.elem >= plx_ui::dispatch::STRIP_BASE) => {
+                fx.push(Fx::App(AppFx::Library(crate::registry::LibraryReq::BackToHome { kind: plx_data::stores::browse::SecKind::Movie })));
+                Handled::Yes
+            }
             ScreenEvent::PressHold(_) if holds && self.recs => {
                 // in the Recordings view the same keys end the selected rule
                 plx_ui::dispatch::take_rec_hold();
