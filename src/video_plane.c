@@ -175,27 +175,6 @@ int vp_place(int src_w, int src_h, int dst_x, int dst_y, int dst_w, int dst_h) {
     return rv;
 }
 
-/* Amber: put the playing video in a box (`on`, x/y/w/h in the 1920x1080 screen) or back to the full screen (!on).
- * VP_ACB: setDisplayWindow with fullscreen 0 in the 1280x720 space (back: the full-screen call acb_finish makes).
- * VP_EXPORTED: the same placement vp_place made, with the new destination. Returns the library's answer (1 = done). */
-int vp_box(int on, int x, int y, int w, int h) {
-    int rv = 0;
-    if (vp_mode() == VP_ACB) {
-        if (!g_acb) return 0;
-        if (on) rv = acb.setDisplayWindow(g_acb, x * 2 / 3, y * 2 / 3, w * 2 / 3, h * 2 / 3, 0, &g_taskId);
-        else    rv = acb.setDisplayWindow(g_acb, 0, 0, 1280, 720, 1, &g_taskId);
-    } else if (vp_mode() == VP_EXPORTED) {
-        if (!g_window_id[0] || !sdlvp.setExportedWindow || g_place_src_w <= 0) return 0;
-        VpRect src = { 0, 0, g_place_src_w, g_place_src_h };
-        VpRect dst = on ? (VpRect){ x, y, w, h } : (VpRect){ 0, 0, 1920, 1080 };
-        rv = sdlvp.setExportedWindow(g_window_id, &src, &dst);
-    } else {
-        return 0;
-    }
-    if (elogf) { fprintf(elogf, "vplane: box on=%d %d,%d %dx%d rv=%d\n", on, x, y, w, h, rv); fflush(elogf); }
-    return rv;
-}
-
 void vp_destroy_window(void) {
     if (g_window_id[0] && sdlvp.destroyExportedWindow) sdlvp.destroyExportedWindow(g_window_id);
     g_window_id[0] = 0;
@@ -420,6 +399,27 @@ void acb_start(long x, long y, long w, long h) { (void)acb_start_impl(x, y, w, h
 int acb_finish(long *displayTask, long *playingTask) {
     return acb_start_impl(0, 0, 1280, 720, 1, displayTask, playingTask);
 }
+/* Amber: put the playing video in a box (`on`, x/y/w/h in the 1920x1080 screen) or back to the full screen (!on).
+ * VP_ACB: setDisplayWindow with fullscreen 0 in the 1280x720 space (back: the full-screen call acb_finish makes).
+ * VP_EXPORTED: the same placement vp_place made, with the new destination. Returns the library's answer (1 = done). */
+int vp_box(int on, int x, int y, int w, int h) {
+    int rv = 0;
+    if (vp_mode() == VP_ACB) {
+        if (!g_acb) return 0;
+        if (on) rv = acb.setDisplayWindow(g_acb, x * 2 / 3, y * 2 / 3, w * 2 / 3, h * 2 / 3, 0, &g_taskId);
+        else    rv = acb.setDisplayWindow(g_acb, 0, 0, 1280, 720, 1, &g_taskId);
+    } else if (vp_mode() == VP_EXPORTED) {
+        if (!g_window_id[0] || !sdlvp.setExportedWindow || g_place_src_w <= 0) return 0;
+        VpRect src = { 0, 0, g_place_src_w, g_place_src_h };
+        VpRect dst = on ? (VpRect){ x, y, w, h } : (VpRect){ 0, 0, 1920, 1080 };
+        rv = sdlvp.setExportedWindow(g_window_id, &src, &dst);
+    } else {
+        return 0;
+    }
+    if (elogf) { fprintf(elogf, "vplane: box on=%d %d,%d %dx%d rv=%d\n", on, x, y, w, h, rv); fflush(elogf); }
+    return rv;
+}
+
 int acb_unload(long *taskOut) {
     if (taskOut) *taskOut = 0;
     if (!g_acb) return 0;
