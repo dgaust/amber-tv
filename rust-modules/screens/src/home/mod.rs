@@ -3702,11 +3702,8 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                 // page's own content) is not on a shelf: folding there scrolled the page to its top under a viewer who
                 // only meant to leave the sidebar.
                 let in_page = cx.focus.current.is_some_and(|key| key.entry == self.entry && key.elem < plx_ui::dispatch::STRIP_BASE);
-                if in_page
-                    && (self.snap_target >= 0.5
-                        || self.snap.pos >= 0.5
-                        || self.focused_loc(cx.focus.current).is_some_and(Located::on_grid))
-                {
+                // Amber: only a page scrolled down folds; the first row under the billboard is already the top
+                if in_page && (self.snap_target >= 0.5 || self.snap.pos >= 0.5) {
                     self.snap_target = 0.0;
                     self.visible_activation = cx
                         .focus

@@ -129,7 +129,10 @@ fn up_then_down_is_a_round_trip_on_every_page() {
         let entry = w.elem();
         for _ in 0..8 { w.press(Key::Right); }
         w.press(Key::Left);
-        if w.elem() == entry && region(&w) == "header" { w.press(Key::Left); }
+        // Amber: LEFT off a one-stop row is the sidebar; from there RIGHT returns to the content and UP to the row
+        if region(&w) == "nav" { w.press(Key::Right); w.press(Key::Up); }
+        // (back to the entry: on a two-stop row the other stop is the far one; LEFT off the first stop is the sidebar)
+        if w.elem() == entry && region(&w) == "header" { w.press(Key::Right); }
         if region(&w) != "header" { fails.push(format!("{}: premise: the walk left the header", row.name)); continue; }
         w.press(Key::Down);
         if w.elem() != last {

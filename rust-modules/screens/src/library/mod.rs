@@ -1654,7 +1654,9 @@ impl<H: LibraryLike> Focusable<H> for LibraryScreen {
         if self.plaintext_alert.groups(out) { return; }
         // The header row: the favorite names, Library options and the controls, or the
         // crumb and Sort. One group, declared by the shared `HeaderFocus`.
-        out.extend(self.header_focus().and_then(|focus| focus.group_spec()));
+        // Amber: LEFT off the row's first stop is the page's own (it goes on to the sidebar: `step_event`)
+        out.extend(self.header_focus().and_then(|focus| focus.group_spec())
+            .map(|mut spec| { spec.edge[2] = EdgeRule::Screen; spec }));
         if self.readout == Readout::Failed {
             if let Some(rect) = self.status_rect(cx) {
                 out.push(GroupSpec { edge: [EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop, EdgeRule::Stop],
