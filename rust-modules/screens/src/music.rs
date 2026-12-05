@@ -271,6 +271,10 @@ impl MusicScreen {
         }
         let open = model.open_now_playing && model.now.is_some() && self.view != View::NowPlaying;
         let album = model.open_album.clone();
+        // Amber: another server or library (or one that has just come back): its lists are asked for afresh
+        if model.sid != self.model.sid || model.section_title != self.model.section_title || model.status != self.model.status {
+            self.asked.clear();
+        }
         self.model = model;
         if open {
             self.stack.clear();

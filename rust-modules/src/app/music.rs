@@ -56,6 +56,8 @@ struct Shared {
     loaded_at: i64,
     hubs: Vec<MusicHub>,
     hubs_loading: bool,
+    /// When the shelves last failed to load (0: they did not); they are asked for again a minute on.
+    hubs_failed_at: i64,
     lists: HashMap<String, MusicList>,
     note: String,
     note_until: i64,
@@ -98,6 +100,9 @@ fn bump(s: &mut Shared) {
     s.stamp = s.stamp.wrapping_add(1);
 }
 
+/// The shelves are due to be asked for again (`tick_data`, outside the state's lock).
+static RETRY_HUBS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub(crate) fn generation() -> u32 {
     GEN.load(Ordering::Relaxed)
 }
@@ -132,6 +137,12 @@ pub(crate) fn tick_data(active: bool) {
             s.hubs.clear();
             bump(s);
         }
+        // shelves that failed to load are asked for again while the page is open
+        let hubs_again = active && s.hubs_failed_at != 0 && now - s.hubs_failed_at >= 60 && !s.hubs_loading && s.hubs.is_empty();
+        if hubs_again { s.hubs_failed_at = 0; }
+        if hubs_again && s.section.is_some() {
+            RETRY_HUBS.store(true, Ordering::Relaxed);
+        }
         // a failed load is tried again soon (the server may simply not have been reachable yet)
         let every = if s.status == MusicStatus::Failed { 60 } else if active { 600 } else { 3600 };
         if s.loaded_at == 0 || now - s.loaded_at >= every {
@@ -141,6 +152,9 @@ pub(crate) fn tick_data(active: bool) {
             false
         }
     });
+    if RETRY_HUBS.swap(false, Ordering::Relaxed) {
+        request_hubs();
+    }
     if !due {
         return;
     }
@@ -225,12 +239,15 @@ pub(crate) fn request(key: &str) {
     });
     let Some(section) = go else { return };
     let key = key.to_owned();
+    let sid = plx_plex::plex::current_server().raw();
     let spawned = std::thread::Builder::new().name("music-list".into()).spawn({
         let key = key.clone();
         move || {
             let client = plx_plex::plex::client();
             let got = fetch_list(client, section, &key, 0);
             with(|s| {
+                // another server or library meanwhile: this list is not the one shown now
+                if !same_source(s, sid, section) { return; }
                 let l = s.lists.entry(key.clone()).or_default();
                 l.loading = false;
                 match got {
@@ -269,10 +286,13 @@ pub(crate) fn more(key: &str) {
     });
     let Some((section, start)) = go else { return };
     let key = key.to_owned();
-    let _ = std::thread::Builder::new().name("music-more".into()).spawn(move || {
+    let sid = plx_plex::plex::current_server().raw();
+    let unstick = key.clone();
+    let spawned = std::thread::Builder::new().name("music-more".into()).spawn(move || {
         let client = plx_plex::plex::client();
         let got = fetch_list(client, section, &key, start);
         with(|s| {
+            if !same_source(s, sid, section) { return; }
             if let Some(l) = s.lists.get_mut(&key) {
                 l.loading = false;
                 if let Some((items, total)) = got {
@@ -283,6 +303,14 @@ pub(crate) fn more(key: &str) {
             bump(s);
         });
     });
+    if spawned.is_err() {
+        with(|s| if let Some(l) = s.lists.get_mut(&unstick) { l.loading = false; });
+    }
+}
+
+/// Is the library a worker fetched from (server `sid`, section `section`) still the one shown?
+fn same_source(s: &Shared, sid: u16, section: i64) -> bool {
+    s.section == Some(section) && plx_plex::plex::current_server().raw() == sid
 }
 
 /// The library's shelves (Recently Played, Recently Added, ...).
@@ -295,17 +323,24 @@ pub(crate) fn request_hubs() {
         s.section
     });
     let Some(section) = go else { return };
-    let _ = std::thread::Builder::new().name("music-hubs".into()).spawn(move || {
+    let sid = plx_plex::plex::current_server().raw();
+    let spawned = std::thread::Builder::new().name("music-hubs".into()).spawn(move || {
         let client = plx_plex::plex::client();
         let hubs = client.music_hubs(section);
         with(|s| {
             s.hubs_loading = false;
-            if let Some(h) = hubs {
-                s.hubs = h;
+            if !same_source(s, sid, section) { return; }
+            match hubs {
+                Some(h) => { s.hubs = h; s.hubs_failed_at = 0; }
+                // tried again a minute on, while the page is open (`tick_data`)
+                None => s.hubs_failed_at = now_secs(),
             }
             bump(s);
         });
     });
+    if spawned.is_err() {
+        with(|s| { s.hubs_loading = false; s.hubs_failed_at = now_secs(); });
+    }
 }
 
 // ---- the page's snapshot ----------------------------------------------------------------------------

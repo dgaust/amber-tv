@@ -107,7 +107,9 @@ pub(crate) fn tick(d: &mut Dispatcher<super::bridge::AppHost>, last_input: u32) 
     // Watching is not idling: while a film plays (the player page) or a trailer shows, the clock
     // restarts, so the picture that follows is not counted from the last key press before it.
     let now = super::clock::now();
-    if !coverable(top) || plx_media::player::preview::view().picture {
+    // (Amber: a channel playing in the Live TV guide's box is watched, like a preview)
+    let live_box = matches!(top, AppArg::LiveTv) && super::livetv::playing_live();
+    if !coverable(top) || plx_media::player::preview::view().picture || live_box {
         LAST_WATCHING.store(now, Ordering::Relaxed);
         return;
     }

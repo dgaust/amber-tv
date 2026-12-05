@@ -361,12 +361,22 @@ pub(crate) fn retitle(ps: &mut plx_media::route::PlaybackSession, now: i64) {
             (std::ffi::CStr::from_ptr(plx_media::route::title_cptr(ps)).to_string_lossy().into_owned(),
              std::ffi::CStr::from_ptr(plx_media::route::ctxline_cptr(ps)).to_string_lossy().into_owned())
         };
-        if cur_t != title || cur_c != ctx {
+        // what was last written, as wanted and as the buffers keep it (cut to their size): a long title is not
+        // rewritten every frame for not reading back whole
+        static WROTE: Mutex<Option<(String, String, String, String)>> = Mutex::new(None);
+        let kept = WROTE.lock().ok().and_then(|w| w.clone())
+            .is_some_and(|(t, c, bt, bc)| t == title && c == ctx && bt == cur_t && bc == cur_c);
+        if !kept && (cur_t != title || cur_c != ctx) {
             static LOGGED: Mutex<String> = Mutex::new(String::new());
             if let Ok(mut l) = LOGGED.lock() {
                 if *l != title { plx_base::eventlog::log(&format!("livetv: now airing - {title}")); *l = title.clone(); }
             }
             plx_media::route::retitle(ps, &title, &ctx);
+            let (bt, bc) = unsafe {
+                (std::ffi::CStr::from_ptr(plx_media::route::title_cptr(ps)).to_string_lossy().into_owned(),
+                 std::ffi::CStr::from_ptr(plx_media::route::ctxline_cptr(ps)).to_string_lossy().into_owned())
+            };
+            if let Ok(mut w) = WROTE.lock() { *w = Some((title, ctx, bt, bc)); }
         }
     }
 }

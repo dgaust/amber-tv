@@ -82,6 +82,7 @@ static struct {
 static int g_vp_mode = -1;                  /* -1 = not yet resolved; else a VP_* value */
 static char g_window_id[64];                /* our copy of SDL's string — see vp_create_window */
 static int g_place_src_w = 0, g_place_src_h = 0;   /* the source size of the last vp_place, for vp_box */
+static int g_place_dst[4] = { 0, 0, 1920, 1080 };   /* and its destination: where the full-screen picture goes back to */
 
 /* The webOS 5 exported-window type. The real header spells the constant EXPORED, not EXPORTED
  * (LG's typo, present verbatim in the NDK's SDL_webOS.h); the literal avoids inheriting it. */
@@ -166,6 +167,7 @@ int vp_place(int src_w, int src_h, int dst_x, int dst_y, int dst_w, int dst_h) {
     VpRect src = { 0, 0, src_w, src_h };
     VpRect dst = { dst_x, dst_y, dst_w, dst_h };
     g_place_src_w = src_w; g_place_src_h = src_h;
+    g_place_dst[0] = dst_x; g_place_dst[1] = dst_y; g_place_dst[2] = dst_w; g_place_dst[3] = dst_h;
     int rv = sdlvp.setExportedWindow(g_window_id, &src, &dst);
     if (elogf) {
         fprintf(elogf, "vplane: place %dx%d -> %d,%d %dx%d rv=%d\n",
@@ -411,7 +413,7 @@ int vp_box(int on, int x, int y, int w, int h) {
     } else if (vp_mode() == VP_EXPORTED) {
         if (!g_window_id[0] || !sdlvp.setExportedWindow || g_place_src_w <= 0) return 0;
         VpRect src = { 0, 0, g_place_src_w, g_place_src_h };
-        VpRect dst = on ? (VpRect){ x, y, w, h } : (VpRect){ 0, 0, 1920, 1080 };
+        VpRect dst = on ? (VpRect){ x, y, w, h } : (VpRect){ g_place_dst[0], g_place_dst[1], g_place_dst[2], g_place_dst[3] };
         rv = sdlvp.setExportedWindow(g_window_id, &src, &dst);
     } else {
         return 0;

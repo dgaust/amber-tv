@@ -2279,7 +2279,7 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         // floor at step 4), so the whole batch goes to Home on the next frame.
         super::playback::return_hold_inputs(app, fr.now);
         live_channel_keys(app);
-        live_guide_key(app);
+        live_guide_key(app, fr.now);
         if super::livetv::take_promote() && matches!(app.route(), AppArg::LiveTv) {
             // the picture goes full screen in this frame, not a frame after the page has left
             live_video_release(app);
@@ -10076,8 +10076,8 @@ fn music_keys(app: &mut super::App) {
     use plx_machine::machine::{Edge, InputKind};
     use plx_ui::consts::*;
     if matches!(app.route(), AppArg::Player) || !super::music::has_session() { return; }
-    // blue, anywhere but the music page itself, goes to Now Playing
-    if !matches!(app.route(), AppArg::Music) {
+    // blue, anywhere but the music page itself (and the Live TV guide, whose colour keys move a channel), goes to Now Playing
+    if !matches!(app.route(), AppArg::Music | AppArg::LiveTv) {
         let mut blue = false;
         app.inputs.retain(|ev| match ev.kind {
             InputKind::Key { wcode: 489, edge, .. } => {
@@ -10161,10 +10161,13 @@ fn live_orphan_stop(app: &mut super::App) {
 /// Amber: OK on a live channel's picture goes to the guide, the channel still playing in its box (BACK does the same
 /// from the player page itself). Taken only when nothing else is up, and every edge of the key, so the release cannot
 /// leak through.
-fn live_guide_key(app: &mut super::App) {
+fn live_guide_key(app: &mut super::App, now: u32) {
     use plx_machine::machine::InputKind;
     if !matches!(app.route(), AppArg::Player) || !super::livetv::playing_live() { return; }
     if app.pages.surface_up() || super::bridge::player_section_up(&app.pages) { return; }
+    // with the transport on screen, OK is the focused control's (pause, the track menu, ...)
+    let hud = super::bridge::player(&app.pages).is_some_and(|p| p.hud_up(&app.player.session, now));
+    if hud { return; }
     let mut open = false;
     app.inputs.retain(|ev| match ev.kind {
         InputKind::Key { sym, wcode, edge, .. } if plx_ui::consts::classify(sym, wcode) == plx_ui::consts::Key::Ok => {
