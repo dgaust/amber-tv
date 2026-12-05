@@ -993,6 +993,8 @@ pub(super) unsafe fn apply_item_action<R: super::playback::PlaybackResources>(
                 super::bridge::open_catalog(pages, hex, None);
             }
         }
+        // Amber: a shuffled play of a show or season (`app::shuffle`)
+        Action::Shuffle(rk) => super::shuffle::start(sid, rk),
         Action::GoToShow(show_rk, season) => {
             super::bridge::open_detail(pages, bridge, sid, &show_rk, (season > 0).then_some(season), None);
         }

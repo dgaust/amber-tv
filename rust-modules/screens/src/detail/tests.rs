@@ -641,7 +641,8 @@ fn a_spot_round_trips_through_the_page_it_describes() {
     let measure = plx_ui::fixture::FixtureMeasure;
     for (elem, section, col, text) in [
         (hero::ELEM_PLAY, 0, 0, false),
-        (hero::ELEM_MARK_WATCHED, 0, 2, false),
+        // Amber: a show page has Play, Shuffle, the bookmark, then the watched disc
+        (hero::ELEM_MARK_WATCHED, 0, 3, false),
         (season::elem(1).unwrap(), 1, 1, false),
         (
             episodes::elem(1, episodes::Row::Still).unwrap(),
@@ -1371,7 +1372,7 @@ fn hero_focus_follows_its_control_when_the_set_grows_under_it() {
 
 #[test]
 fn hero_focus_stays_in_place_when_also_available_lands() {
-    let before = hero::HeroSet { about: false, more: false,
+    let before = hero::HeroSet { about: false, shuffle: false, more: false,
         watchlist: true,
         go_show: false,
         version: false,
@@ -1380,7 +1381,7 @@ fn hero_focus_stays_in_place_when_also_available_lands() {
         alt: false,
         mark: PosterMark::None,
     };
-    let after = hero::HeroSet { about: false,
+    let after = hero::HeroSet { about: false, shuffle: false,
         watchlist: true,
         go_show: false,
         version: false,
@@ -1540,7 +1541,7 @@ fn a_landed_view_state_refresh_puts_the_browsed_season_back_and_never_steers_ano
 #[test]
 fn a_pointer_lands_on_the_capsule_the_unfurl_drew() {
     let y = 812.0;
-    let set = hero::HeroSet { about: false, more: false,
+    let set = hero::HeroSet { about: false, shuffle: false, more: false,
         watchlist: true,
         go_show: false,
         version: false,

@@ -571,6 +571,13 @@ mod held_feature_tests {
 /// ordered commands may have retired a marker. Never copy the preceding frame's screen slot.
 pub(crate) fn content_requests(app: &mut App, fr: &mut Frame) {
     halt_preview_off_its_page(app);
+    // Amber: a shuffle's first episode, once the server has shuffled the queue
+    if let Some(row) = super::shuffle::take_start() {
+        hold_feature(plx_screens::registry::PlayIntent::Item {
+            sid: row.sid, rk: row.rk, part: row.part, vcodec: row.vcodec, acodec: row.acodec,
+            title: row.title, context: String::new(), version: None, show_rk: row.show_rk,
+        }, 0, None);
+    }
     drain_held_feature(app);
     fr.ctrl = plx_appkit::player_hud::slot_with_preferences(&app.player.session,
         app.bridge.metadata_view(), app.bridge.marker_preferences());

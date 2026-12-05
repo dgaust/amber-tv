@@ -875,6 +875,19 @@ impl DetailScreen {
         Some((ep.rk.clone(), episodes::watch_state(ep)))
     }
 
+    /// Amber: focus is on the Shuffle disc: the show, and the selected season's key and name, for its menu.
+    pub fn shuffle_choice(
+        &self,
+        focus: Option<FocusKey<u32>>,
+        meta: plx_data::metadata::MetadataView<'_>,
+    ) -> Option<(String, String, String)> {
+        let key = focus.filter(|k| k.entry == self.entry)?;
+        (key.elem == hero::ELEM_SHUFFLE).then_some(())?;
+        let d = self.detail(meta)?;
+        let s = d.seasons.get(d.cur_season);
+        Some((d.rk.clone(), s.map(|s| s.rk.clone()).unwrap_or_default(), s.map(|s| s.title.clone()).unwrap_or_default()))
+    }
+
     pub fn focused_season(
         &self,
         focus: Option<FocusKey<u32>>,
@@ -3146,6 +3159,7 @@ impl DetailScreen {
                         hero::HeroCtl::Trailer => plx_ui::icons::Icon::Trailer,
                         hero::HeroCtl::More => plx_ui::icons::Icon::More,
                         hero::HeroCtl::About => plx_ui::icons::Icon::Info,
+                        hero::HeroCtl::Shuffle => plx_ui::icons::Icon::Shuffle,
                         hero::HeroCtl::MarkWatched => plx_ui::icons::Icon::Check,
                         hero::HeroCtl::MarkUnwatched => plx_ui::icons::Icon::Minus,
                         // At either rest the plain face; only a flip in flight layers the fill.
@@ -4385,6 +4399,7 @@ impl DetailScreen {
             watchlist: self.detail(meta).is_some_and(|d| plx_plex::plex::catalog_hex_of_guid(&d.guid).is_some()),
             // Amber: the About card is gone; a synopsis past the hero's three lines opens whole here
             about: self.detail(meta).is_some_and(|d| d.summary.chars().count() > 210),
+            shuffle: self.detail(meta).is_some_and(|d| d.kind == "show" && !d.seasons.is_empty()),
         }
     }
 
@@ -4603,6 +4618,18 @@ impl DetailScreen {
                 }
             }
             hero::HeroCtl::More => self.content(fx, ContentReq::ItemMenu),
+            // Amber: one season - shuffle the show at once; several - the menu asks: the show, or this season
+            hero::HeroCtl::Shuffle => {
+                let Some(d) = self.detail(meta) else { return };
+                if d.seasons.len() <= 1 {
+                    fx.push(Fx::App(AppFx::ItemMenu(crate::registry::ItemMenuReq {
+                        act: crate::item_menu::Action::Shuffle(d.rk.clone()),
+                        sid: d.sid, item: None, season: None, loaded_episode: false, from_home: false,
+                    })));
+                } else {
+                    self.content(fx, ContentReq::ItemMenu);
+                }
+            }
             hero::HeroCtl::About => self.content(fx, ContentReq::Panel(ContentPanel::About)),
             hero::HeroCtl::MarkWatched | hero::HeroCtl::MarkUnwatched => {
                 if let Some(d) = self.detail(meta) {

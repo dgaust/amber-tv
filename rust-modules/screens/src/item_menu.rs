@@ -124,6 +124,8 @@ pub enum Action {
     /// Play this leaf's version `media`, resuming as Play does. The id, never a position: the app
     /// resolves it against the item it fetches (`plx_plex::plex::Metadata::media_version`).
     PlayVersion { rk: String, media: plx_plex::plex::MediaId },
+    /// Amber: play the episodes of this show or season in a shuffled order.
+    Shuffle(String),
 }
 
 impl Action {
@@ -162,7 +164,8 @@ impl Action {
             | Action::RemoveFromDeck(rk)
             | Action::GoToCatalog(rk)
             | Action::WatchlistRemove(rk)
-            | Action::ChooseVersion(rk) => rk,
+            | Action::ChooseVersion(rk)
+            | Action::Shuffle(rk) => rk,
             Action::PlayVersion { rk, .. } => rk,
             Action::PlayTrailer { rk, .. } => rk,
             Action::HomeRow { id, .. } => id,
@@ -188,6 +191,7 @@ impl Action {
             Action::ChooseVersion(_) => 12,
             Action::PlayVersion { .. } => 13,
             Action::HomeRow { .. } => 14,
+            Action::Shuffle(_) => 15,
         };
         c.u32(tag).str(self.rk());
         if let Action::WatchlistAdd { hex } = self {
@@ -267,6 +271,9 @@ pub enum ItemRow {
     MoveRowDown,
     HideRow,
     ShowHiddenRows,
+    /// Amber: the Shuffle disc's two rows.
+    ShuffleShow,
+    ShuffleSeason,
 }
 
 impl ItemRow {
@@ -296,6 +303,8 @@ impl FormId for ItemRow {
             ItemRow::MoveRowDown => 21,
             ItemRow::HideRow => 22,
             ItemRow::ShowHiddenRows => 23,
+            ItemRow::ShuffleShow => 24,
+            ItemRow::ShuffleSeason => 25,
             ItemRow::Version(n) => VERSION_KEY_BASE + u32::from(*n),
         })
     }
@@ -620,6 +629,16 @@ fn build_season(rk: &str, mark: PosterMark, face: Option<&watchlist::Face>) -> I
     Form::new().section(watchlist::push_face(sec, face))
 }
 
+/// Amber: the Shuffle disc's menu - the whole show, or the season the page has selected.
+fn build_shuffle(show_rk: &str, season_rk: &str, season_title: &str) -> ItemForm {
+    let season = if season_title.is_empty() { "Shuffle Season".to_string() } else { format!("Shuffle {season_title}") };
+    Form::new().section(FormSection::new("")
+        .item(ItemRow::ShuffleShow, RowKind::Button, Action::Shuffle(show_rk.to_string()),
+            Row::new("Shuffle Show").licon(Icon::Shuffle))
+        .item_if(!season_rk.is_empty(), ItemRow::ShuffleSeason, RowKind::Button, Action::Shuffle(season_rk.to_string()),
+            Row::new(season).licon(Icon::Shuffle)))
+}
+
 /// **The Play Version page**: the shared version list (`plx_appkit::version_list`), every row a
 /// play of that version of the captured item.
 fn build_versions(rk: &str, versions: &[MediaVersion]) -> ItemForm {
@@ -736,6 +755,7 @@ impl ItemMenuScreen {
             }
             ItemMenuKind::Episode { mark, versions } => build_episode(&self.arg.rk, *mark, versions, self.face.as_ref()),
             ItemMenuKind::Season { mark, .. } => build_season(&self.arg.rk, *mark, self.face.as_ref()),
+            ItemMenuKind::Shuffle { season_rk, season_title } => build_shuffle(&self.arg.rk, season_rk, season_title),
             ItemMenuKind::Catalog { state } => {
                 let guid = self.arg.catalog.as_ref().map_or("", |c| c.guid.as_str());
                 let kind = self.arg.catalog.as_ref().map_or(plx_data::watchlist::model::Kind::Movie, |c| c.kind);
@@ -1155,6 +1175,18 @@ mod tests {
             self.0.index_of(&id).is_some_and(|i| self.0.table.sections[0].rows[i].destructive)
         }
     }
+    /// Amber: the Shuffle disc's menu offers the show and the selected season, each a shuffle of its own key.
+    #[test]
+    fn the_shuffle_menu_offers_the_show_and_the_selected_season() {
+        let menu = built(build_shuffle("show-1", "season-2", "Season 2"));
+        assert_eq!(labels(&menu), ["Shuffle Show", "Shuffle Season 2"]);
+        assert_eq!(menu.action(ItemRow::ShuffleShow), Action::Shuffle("show-1".into()));
+        assert_eq!(menu.action(ItemRow::ShuffleSeason), Action::Shuffle("season-2".into()));
+        // no season known: only the show
+        let lone = built(build_shuffle("show-1", "", ""));
+        assert_eq!(labels(&lone), ["Shuffle Show"]);
+    }
+
     fn labels(menu: &Built) -> Vec<String> {
         menu.0.table.sections[0]
             .rows

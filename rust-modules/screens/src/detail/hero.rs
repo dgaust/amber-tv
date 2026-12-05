@@ -54,6 +54,8 @@ pub const ELEM_GO_TO_SHOW: u32 = 8;
 pub const ELEM_MORE: u32 = 9;
 /// Amber: the About disc - the whole synopsis, when the hero's three lines cut it.
 pub const ELEM_ABOUT: u32 = 10;
+/// Amber: the Shuffle disc - a show's episodes in a random order (the show, or the selected season).
+pub const ELEM_SHUFFLE: u32 = 11;
 
 /// The hero's one focus group. Local to this screen — nothing outside `screens::detail` ever names
 /// it — so, like `screens::profiles`'s `ROSTER_GROUP`/`FOOTER_GROUP`, any small integer would do;
@@ -131,6 +133,8 @@ pub enum HeroCtl {
     More,
     /// Amber: the whole synopsis (`about_panel`), present only while the hero's three lines cut it.
     About,
+    /// Amber: the Shuffle disc, on a show's page only, right after Play; icon only, like the bookmark.
+    Shuffle,
 }
 
 impl HeroCtl {
@@ -148,6 +152,7 @@ impl HeroCtl {
             HeroCtl::Version => ELEM_VERSION,
             HeroCtl::More => ELEM_MORE,
             HeroCtl::About => ELEM_ABOUT,
+            HeroCtl::Shuffle => ELEM_SHUFFLE,
         }
     }
     /// The inverse of [`elem`](Self::elem) — `None` for any `u32` outside the ten identities
@@ -166,6 +171,7 @@ impl HeroCtl {
             ELEM_VERSION => Some(HeroCtl::Version),
             ELEM_MORE => Some(HeroCtl::More),
             ELEM_ABOUT => Some(HeroCtl::About),
+            ELEM_SHUFFLE => Some(HeroCtl::Shuffle),
             _ => None,
         }
     }
@@ -193,6 +199,8 @@ pub struct HeroSet {
     pub more: bool,
     /// Amber: the synopsis is longer than the hero shows
     pub about: bool,
+    /// Amber: a show's page - the Shuffle disc follows Play
+    pub shuffle: bool,
 }
 
 /// The row's controls, in drawn order, for a given set. A fixed [`MAX_CTLS`]-slot array plus a
@@ -205,6 +213,10 @@ pub struct HeroSet {
 pub fn hero_ctls(set: HeroSet) -> ([HeroCtl; MAX_CTLS], usize) {
     let mut v = [HeroCtl::Play; MAX_CTLS];
     let mut n = 1;
+    if set.shuffle {
+        v[n] = HeroCtl::Shuffle;
+        n += 1;
+    }
     if set.watchlist {
         v[n] = HeroCtl::Watchlist;
         n += 1;
@@ -450,7 +462,7 @@ fn control_widths(set: HeroSet, cw: HeroWidths) -> ([f32; MAX_CTLS], usize) {
             HeroCtl::Alt => cw.alt,
             HeroCtl::Restart => cw.disc[0],
             // no verb to unfurl: a circle at every instant
-            HeroCtl::Watchlist | HeroCtl::More | HeroCtl::About => CD,
+            HeroCtl::Watchlist | HeroCtl::More | HeroCtl::About | HeroCtl::Shuffle => CD,
             HeroCtl::Trailer => cw.disc[1],
             HeroCtl::MarkWatched | HeroCtl::MarkUnwatched => cw.disc[2],
             HeroCtl::Version => cw.disc[3],
@@ -939,7 +951,7 @@ mod tests {
     }
 
     fn set_full(restart: bool, alt: bool, mark: PosterMark, trailer: bool) -> HeroSet {
-        HeroSet { about: false,
+        HeroSet { about: false, shuffle: false,
             more: false,
             watchlist: true,
             go_show: false,
@@ -1165,7 +1177,7 @@ mod tests {
                             HeroCtl::Alt => cw.alt,
                             HeroCtl::Restart => cw.disc[0],
                             HeroCtl::Trailer => cw.disc[1],
-                            HeroCtl::Watchlist | HeroCtl::More | HeroCtl::About => CD,
+                            HeroCtl::Watchlist | HeroCtl::More | HeroCtl::About | HeroCtl::Shuffle => CD,
                             HeroCtl::MarkWatched | HeroCtl::MarkUnwatched => cw.disc[2],
                             HeroCtl::Version => cw.disc[3],
                             HeroCtl::GoToShow => cw.disc[4],
@@ -1428,7 +1440,7 @@ mod tests {
 
     #[test]
     fn restart_and_the_watch_tail_are_independent() {
-        let set = HeroSet { about: false, more: false,
+        let set = HeroSet { about: false, shuffle: false, more: false,
             watchlist: true,
             go_show: false,
             version: false,
@@ -1446,7 +1458,7 @@ mod tests {
 
     #[test]
     fn the_actions_row_grows_an_also_available_control_only_for_a_second_source() {
-        let without = HeroSet { about: false, more: false,
+        let without = HeroSet { about: false, shuffle: false, more: false,
             watchlist: true,
             go_show: false,
             version: false,
@@ -1455,7 +1467,7 @@ mod tests {
             alt: false,
             mark: PosterMark::None,
         };
-        let with = HeroSet { about: false,
+        let with = HeroSet { about: false, shuffle: false,
             watchlist: true,
             go_show: false,
             version: false,
@@ -1470,7 +1482,7 @@ mod tests {
     fn the_hero_row_carries_no_track_information_disc() {
         for alt in [false, true] {
             for trailer in [false, true] {
-                let set = HeroSet { about: false, more: false,
+                let set = HeroSet { about: false, shuffle: false, more: false,
                     watchlist: true,
                     go_show: false,
                     version: false,
@@ -1605,7 +1617,7 @@ mod tests {
 
     #[test]
     fn hero_indices_mean_different_actions_in_the_two_control_sets() {
-        let compact = HeroSet { about: false, more: false,
+        let compact = HeroSet { about: false, shuffle: false, more: false,
             watchlist: true,
             go_show: false,
             version: false,
@@ -1614,7 +1626,7 @@ mod tests {
             alt: false,
             mark: PosterMark::None,
         };
-        let wide = HeroSet { about: false, more: false,
+        let wide = HeroSet { about: false, shuffle: false, more: false,
             watchlist: true,
             go_show: false,
             version: false,
@@ -1633,7 +1645,7 @@ mod tests {
 
     #[test]
     fn the_actions_row_accumulates_around_a_variable_width_control() {
-        let set = HeroSet { about: false, more: false,
+        let set = HeroSet { about: false, shuffle: false, more: false,
             watchlist: true,
             go_show: false,
             version: false,
@@ -1668,7 +1680,7 @@ mod tests {
                 for alt in [false, true] {
                     for trailer in [false, true] {
                         for mark in [PosterMark::None, PosterMark::InProgress, PosterMark::Watched] {
-                            let set = HeroSet { about: false, version, go_show, ..set_full(restart, alt, mark, trailer) };
+                            let set = HeroSet { about: false, shuffle: false, version, go_show, ..set_full(restart, alt, mark, trailer) };
                             let (_, n) = hero_ctls(set);
                             for labels in [
                                 [10.0, 12.0, 12.0, 11.0, 10.0],
@@ -1718,7 +1730,7 @@ mod tests {
         use plx_platform::i18n::{language_on_this_thread_for_test, SHIPPED};
         let measure = plx_base::fontcov::advances::ShippedMeasure;
         // Go to Show belongs to an episode page; the on-deck More disc is absent there.
-        let wide = HeroSet { about: false, more: false,
+        let wide = HeroSet { about: false, shuffle: false, more: false,
             watchlist: true,
             go_show: true,
             version: true,
@@ -1750,7 +1762,7 @@ mod tests {
     #[test]
     fn the_real_verbs_all_fit_the_widest_row() {
         let measure = plx_ui::fixture::FixtureMeasure;
-        let wide = HeroSet { about: false, more: false,
+        let wide = HeroSet { about: false, shuffle: false, more: false,
             watchlist: true,
             go_show: false,
             version: false,
@@ -1776,7 +1788,7 @@ mod tests {
             "the 5-control row collapses rather than crossing People"
         );
 
-        let roomy = HeroSet { about: false, more: false,
+        let roomy = HeroSet { about: false, shuffle: false, more: false,
             watchlist: true,
             go_show: false,
             version: false,
@@ -1805,7 +1817,7 @@ mod tests {
 
     #[test]
     fn a_verb_that_does_not_fit_is_dropped_whole() {
-        let set = HeroSet { about: false, more: false,
+        let set = HeroSet { about: false, shuffle: false, more: false,
             watchlist: true,
             go_show: false,
             version: false,
@@ -1847,7 +1859,7 @@ mod tests {
 
     #[test]
     fn the_widest_action_row_clears_the_people_column() {
-        let set = HeroSet { about: false, more: false,
+        let set = HeroSet { about: false, shuffle: false, more: false,
             watchlist: true,
             go_show: false,
             version: false,
@@ -2072,10 +2084,10 @@ mod tests {
         assert!(go_to_show_target(&Detail { kind: "show".into(), show_rk: "show".into(), ..Default::default() }).is_none());
         assert!(go_to_show_target(&Detail { kind: "episode".into(), show_rk: String::new(), ..Default::default() }).is_none());
 
-        let bare = HeroSet { about: false, go_show: true, ..Default::default() };
+        let bare = HeroSet { about: false, shuffle: false, go_show: true, ..Default::default() };
         let (ctls, n) = hero_ctls(bare);
         assert_eq!(&ctls[..n], &[HeroCtl::Play, HeroCtl::GoToShow, HeroCtl::MarkWatched]);
-        let with_bookmark = HeroSet { about: false, watchlist: true, go_show: true, ..Default::default() };
+        let with_bookmark = HeroSet { about: false, shuffle: false, watchlist: true, go_show: true, ..Default::default() };
         let (ctls, n) = hero_ctls(with_bookmark);
         assert_eq!(&ctls[..n], &[HeroCtl::Play, HeroCtl::Watchlist, HeroCtl::GoToShow, HeroCtl::MarkWatched]);
         assert_eq!(HeroCtl::GoToShow.elem(), ELEM_GO_TO_SHOW);
@@ -2091,7 +2103,7 @@ mod tests {
     #[test]
     fn the_go_to_show_disc_can_open_in_the_real_episode_row() {
         let measure = plx_ui::fixture::FixtureMeasure;
-        let set = HeroSet { about: false,
+        let set = HeroSet { about: false, shuffle: false,
             go_show: true,
             restart: true,
             mark: PosterMark::InProgress,
@@ -2122,7 +2134,7 @@ mod tests {
         for restart in [false, true] {
             for version in [false, true] {
                 for alt in [false, true] {
-                    let set = HeroSet { about: false,
+                    let set = HeroSet { about: false, shuffle: false,
                         go_show: true,
                         restart,
                         version,
@@ -2153,7 +2165,7 @@ mod tests {
         for restart in [false, true] {
             for version in [false, true] {
                 for mark in [PosterMark::None, PosterMark::InProgress, PosterMark::Watched] {
-                    let set = HeroSet { about: false, more: false, watchlist: false, version, restart, trailer: false, alt: false, mark, go_show: true };
+                    let set = HeroSet { about: false, shuffle: false, more: false, watchlist: false, version, restart, trailer: false, alt: false, mark, go_show: true };
                     for language in SHIPPED {
                         let _guard = language_on_this_thread_for_test(language);
                         let mut unfurl = [0.0; DISCS];
@@ -2164,5 +2176,30 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+/// Amber: the Shuffle disc stands right after Play, icon only (a circle, never unfurled).
+#[cfg(test)]
+mod shuffle_tests {
+    use super::*;
+
+    #[test]
+    fn the_shuffle_disc_follows_play_and_is_an_icon_only_circle() {
+        let set = HeroSet { shuffle: true, watchlist: true, ..Default::default() };
+        let (v, n) = hero_ctls(set);
+        assert_eq!(&v[..3.min(n)], &[HeroCtl::Play, HeroCtl::Shuffle, HeroCtl::Watchlist]);
+        assert_eq!(disc_verb(HeroCtl::Shuffle, false), None, "no verb to unfurl");
+        assert_eq!(HeroCtl::of_elem(ELEM_SHUFFLE), Some(HeroCtl::Shuffle));
+        let without = hero_ctls(HeroSet { watchlist: true, ..Default::default() });
+        assert!(!without.0[..without.1].contains(&HeroCtl::Shuffle));
+    }
+
+    #[test]
+    fn every_control_at_once_still_fits_the_row() {
+        let set = HeroSet { shuffle: true, watchlist: true, go_show: true, version: true, restart: true, trailer: true,
+            alt: true, more: true, about: true, mark: PosterMark::None };
+        let (_, n) = hero_ctls(set);
+        assert!(n <= MAX_CTLS);
     }
 }

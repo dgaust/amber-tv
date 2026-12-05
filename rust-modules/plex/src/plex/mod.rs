@@ -245,7 +245,7 @@ pub use servers::{
 // wire DTOs, so they are re-exported by name (route.rs names the row in `Plan`/`QueueInfo` — the
 // rest of `timeline` is reached through `Client`'s methods and needs none).
 #[allow(unused_imports)]
-pub use timeline::{queue_index_of, QueueRow};
+pub use timeline::{clear_shuffle, queue_index_of, shuffling, QueueRow};
 // DP_AUDIO_CODECS is defined in `devcaps`, which intersects it with the device's own codec
 // table, and re-exported here — normal routing and its profile read the same codec and channel
 // limits.

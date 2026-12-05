@@ -1018,6 +1018,8 @@ pub(crate) fn exit_player_with(
     pages: &mut plx_ui::dispatch::Dispatcher<super::bridge::AppHost>,
     navigate: bool,
 ) {
+    // Amber: leaving the player ends a shuffle; the next play builds its queue as before
+    plx_plex::plex::clear_shuffle();
     // The foreground machine hears the exit FIRST: a restore parked or refused behind this exit
     // is retired here (`Superseded(Exit)`), not left standing for the next play to release.
     let live = super::livetv::playing_live();

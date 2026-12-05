@@ -535,6 +535,9 @@ pub enum ItemMenuKind {
     /// `sid` is `UNSET` and `rk` empty; the subject is [`ItemMenuArg::catalog`] and `state` picks the
     /// rows (`item_menu::hold::rows_for`).
     Catalog { state: plx_data::watchlist::model::TileState },
+    /// Amber: the show page's Shuffle disc: shuffle the show (`ItemMenuArg::rk`) or the selected season
+    /// (`season_rk`, named `season_title`).
+    Shuffle { season_rk: String, season_title: String },
 }
 
 /// **Identity, not contents.** `PmsMovie` is a wire DTO with no `PartialEq` of its own, and one
@@ -551,6 +554,7 @@ impl PartialEq for ItemMenuKind {
             (Self::Season { mark: a, show_rk: sa, index: ia }, Self::Season { mark: b, show_rk: sb, index: ib }) =>
                 a == b && sa == sb && ia == ib,
             (Self::Catalog { state: a }, Self::Catalog { state: b }) => a == b,
+            (Self::Shuffle { season_rk: a, .. }, Self::Shuffle { season_rk: b, .. }) => a == b,
             _ => false,
         }
     }
@@ -575,6 +579,7 @@ impl plx_machine::machine::LogicalState for ItemMenuArg {
             ItemMenuKind::Episode { mark, .. } => { c.u32(1).u32(*mark as u32); }
             ItemMenuKind::Season { mark, show_rk, index } => { c.u32(2).u32(*mark as u32).str(show_rk).u64(*index as u64); }
             ItemMenuKind::Catalog { state } => { c.u32(3).u32(*state as u32); }
+            ItemMenuKind::Shuffle { season_rk, .. } => { c.u32(4).str(season_rk); }
         }
         c.u32(self.host.0);
         c.option(self.focus, |c, key| { c.u32(key.entry.0).u32(key.elem); });

@@ -100,6 +100,10 @@ impl Client {
         session: &str,
         continuous: bool,
     ) -> Option<PlayQueueResult> {
+        // Amber: an episode of the shuffled queue plays on in that queue's order
+        if let Some(queue) = self.shuffled_for(rating_key) {
+            return Some(queue);
+        }
         if continuous && !show_rk.is_empty() {
             let q = self.playback_identity(show_queue_query(machine_id, show_rk, rating_key, session));
             let asked = self
@@ -705,6 +709,98 @@ pub struct PlayQueueResult {
     /// (0 when the server omitted it). A window that opens on the selected row while this is above
     /// zero has lost the predecessors the server says exist ([`Self::opens_on_selected_with_rows_before`]).
     before: i64,
+}
+
+// ---- Amber: shuffle ---------------------------------------------------------------------------------
+
+/// The shuffled queue of a show or season (`Client::shuffle_queue`): its id, server, the rows read so far (from
+/// the start, in the queue's order) and how many it holds in all. While an episode of it plays, the player's queue
+/// IS this one ([`Client::create_play_queue`]), so Up Next and Previous follow the shuffle. Cleared when the player
+/// closes ([`clear_shuffle`]).
+struct Shuffled {
+    id: i64,
+    rows: Vec<QueueRow>,
+    total: i64,
+    /// Its first episode has started: from then on every episode of it plays in its order. Until then only that
+    /// first one is matched, so an ordinary Play of the show is never taken into a shuffle that did not start.
+    entered: bool,
+}
+
+static SHUFFLED: std::sync::Mutex<Option<Shuffled>> = std::sync::Mutex::new(None);
+
+/// Forget the shuffled queue: the next play builds its queue as it always did.
+pub fn clear_shuffle() {
+    if let Ok(mut s) = SHUFFLED.lock() {
+        *s = None;
+    }
+}
+
+/// Is a shuffled queue being played?
+pub fn shuffling() -> bool {
+    SHUFFLED.lock().is_ok_and(|s| s.is_some())
+}
+
+impl Client {
+    /// POST /playQueues with `shuffle=1` over a show or a season (`container_rk`): the server shuffles every episode
+    /// in it. The queue is kept (see [`Shuffled`]) and its first row, the episode to start with, is returned.
+    pub fn shuffle_queue(&self, container_rk: &str) -> Option<QueueRow> {
+        let mid = if self.machine_id().is_empty() { self.machine_identity()? } else { self.machine_id().to_owned() };
+        let q = QueryBuilder::new("/playQueues")
+            .str("type", "video")
+            .str("uri", &item_uri(&mid, container_rk))
+            .int("shuffle", 1)
+            .int("repeat", 0);
+        let q = self.playback_identity(q);
+        let mc = self.post_json(&q.build())?;
+        let total = mc.play_queue_total_count;
+        let result = PlayQueueResult::of(mc, self.id(), "");
+        let first = result
+            .items
+            .iter()
+            .find(|row| row.item_id == result.selected_item_id)
+            .or_else(|| result.items.first())?
+            .clone();
+        // the rows from the start of the queue: the selected one is the first
+        let at = result.items.iter().position(|row| row.item_id == first.item_id).unwrap_or(0);
+        let rows = result.items[at..].to_vec();
+        if let Ok(mut s) = SHUFFLED.lock() {
+            *s = Some(Shuffled { id: result.id, rows, total: total.max(0), entered: false });
+        }
+        Some(first)
+    }
+
+    /// The shuffled queue, selected on `rating_key`, when that episode is in it (anything else, a preview say, keeps
+    /// its own queue). The rows past the ones read are fetched when the next would fall outside them.
+    fn shuffled_for(&self, rating_key: &str) -> Option<PlayQueueResult> {
+        let mut guard = SHUFFLED.lock().ok()?;
+        let s = guard.as_mut()?;
+        let pos = s.rows.iter().position(|row| super::same_item((row.sid, &row.rk), (self.id(), rating_key)))?;
+        if !s.entered && pos != 0 {
+            return None;
+        }
+        s.entered = true;
+        let more = (s.total as usize) > s.rows.len() && pos + 1 >= s.rows.len();
+        if more {
+            let selected = s.rows[pos].item_id;
+            if let Some(window) = self.play_queue_window(&s.id.to_string(), selected) {
+                for row in window {
+                    if !s.rows.iter().any(|r| r.item_id == row.item_id) {
+                        s.rows.push(row);
+                    }
+                }
+            }
+        }
+        let row = &s.rows[pos];
+        let total = (s.total as usize).max(s.rows.len());
+        Some(PlayQueueResult {
+            id: s.id,
+            selected_item_id: row.item_id,
+            remaining: (total - pos - 1) as i64,
+            items: s.rows.clone(),
+            next: s.rows.get(pos + 1).cloned(),
+            before: pos as i64,
+        })
+    }
 }
 
 impl PlayQueueResult {

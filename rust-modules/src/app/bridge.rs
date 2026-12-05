@@ -2009,6 +2009,9 @@ impl Bridge {
             let sid = match &e.arg { AppArg::Content(ContentArg::Detail { sid, .. }) => *sid, _ => return None };
             let rect = page.focused_rect::<AppHost>(ret.focus, &cx, At::Drawn);
             let meta = <AppHost as plx_screens::registry::MetadataLike>::metadata(&cx);
+            if let Some((show_rk, season_rk, season_title)) = page.shuffle_choice(ret.focus, meta) {
+                return Some(strip_menu_arg(sid, &show_rk, ItemMenuKind::Shuffle { season_rk, season_title }, entry, ret.focus, rect));
+            }
             if let Some((ep, mark)) = page.hero_menu_episode(ret.focus, meta) {
                 let mut arg = strip_menu_arg(sid, &ep.rk,
                     ItemMenuKind::Episode { mark, versions: ep.versions.clone() }, entry, ret.focus, rect);

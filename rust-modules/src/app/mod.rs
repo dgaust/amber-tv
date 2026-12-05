@@ -137,6 +137,7 @@ pub(crate) mod input;
 pub(crate) mod bridge;
 pub(crate) mod chrome;
 pub(crate) mod livetv;
+pub(crate) mod shuffle;
 pub(crate) mod music;
 pub(crate) mod sonos;
 pub(crate) mod screensaver;
