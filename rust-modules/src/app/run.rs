@@ -2281,6 +2281,8 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         live_channel_keys(app);
         live_guide_key(app);
         if super::livetv::take_promote() && matches!(app.route(), AppArg::LiveTv) {
+            // the picture goes full screen in this frame, not a frame after the page has left
+            live_video_release(app);
             super::playback::enter_player(&mut app.pages, &mut app.bridge, super::playback::Origin::Here, None);
         }
         live_video_box(app);
@@ -10132,6 +10134,16 @@ fn live_video_box(app: &mut super::App) {
             .box_window(app.adapters.player.mt(), want, r.x as i32, r.y as i32, r.w as i32, r.h as i32)
     };
     plx_base::eventlog::log(&format!("livetv: video {} rv={rv}", if want { "boxed" } else { "full screen" }));
+}
+
+/// Amber: put the playing video back full screen at once (the guide is about to give way to the player).
+fn live_video_release(app: &mut super::App) {
+    if !super::livetv::note_boxed(false) { return; }
+    let r = plx_screens::livetv::LiveTvScreen::video_box();
+    unsafe {
+        plx_platform::tv::sink::display_installed()
+            .box_window(app.adapters.player.mt(), false, r.x as i32, r.y as i32, r.w as i32, r.h as i32);
+    }
 }
 
 /// Amber: a live channel left playing in the guide's box ends when the viewer moves to any page but the guide (or the

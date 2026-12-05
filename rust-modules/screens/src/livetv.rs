@@ -364,7 +364,8 @@ impl LiveTvScreen {
         if self.recs { return self.rec_key(key, fx); }
         // Up from the top channel goes to the tab row
         if key == Key::Up && self.row == 0 && self.model.status == LiveStatus::Ready {
-            self.tabs = true;
+            // the playing channel's box is the first stop at the top; the tab row is Left of it
+            if self.model.video { self.on_video = true; } else { self.tabs = true; }
             fx.invalidate(Provenance::Input);
             return Handled::Yes;
         }
