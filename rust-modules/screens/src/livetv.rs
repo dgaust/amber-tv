@@ -847,6 +847,12 @@ impl<H: ContentLike> Screen<H> for LiveTvScreen {
         let p = f.painter.alpha(f.page_alpha);
         // a live channel playing: its video shows through a hole in the ground, top right
         let video = self.model.video && self.model.status == LiveStatus::Ready;
+        // an owned page clears its own frame: through, over a playing channel's picture, else to the app ground
+        if video {
+            plx_gfx::gfx::frame_clear_through();
+        } else {
+            plx_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
+        }
         if video {
             let hole = Self::video_box();
             let (sw, sh) = (plx_ui::consts::SCR_W, plx_ui::consts::SCR_H);
