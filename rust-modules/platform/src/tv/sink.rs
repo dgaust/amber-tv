@@ -97,6 +97,9 @@ pub trait DisplaySink: Sync {
     unsafe fn place_window(&self, mt: &MainThread, src_w: c_int, src_h: c_int, dst_x: c_int,
         dst_y: c_int, dst_w: c_int, dst_h: c_int) -> c_int;
     unsafe fn destroy_window(&self, mt: &MainThread);
+    /// Amber: put the playing video in a box of the 1920x1080 screen (`on`), or back to the full screen. 1 = done; a sink
+    /// that cannot says 0.
+    unsafe fn box_window(&self, _mt: &MainThread, _on: bool, _x: c_int, _y: c_int, _w: c_int, _h: c_int) -> c_int { 0 }
     unsafe fn plane_create(&self, mt: &MainThread, app_id: *const c_char, player_type: c_int) -> c_long;
     /// Make `handle` (a value [`plane_create`](Self::plane_create) returned) the one every other
     /// `plane_*` verb addresses; true when the sink knows it. A process creates up to two handles

@@ -174,6 +174,9 @@ pub struct LiveTvScreen {
     /// Amber: presented over a channel that is playing (the video shows above the guide): no header, art or
     /// details, BACK leaves playback, OK dismisses the guide after the tune.
     over_video: bool,
+    /// Amber: with `over_video`, the whole guide page is drawn and the playing video sits in [`Self::video_box`]
+    /// (the Settings choice "Video in a box").
+    boxed: bool,
 }
 
 impl LiveTvScreen {
@@ -181,12 +184,23 @@ impl LiveTvScreen {
     pub const SHAPE: &'static str = "LiveTvScreen{entry:u32,row:u32,slot:u32,recs:u32,sel:u32,tabs:u32}";
 
     pub fn new(entry: EntryId) -> Self {
-        Self { entry, model: LiveTvModel::default(), now: 0, row: 0, slot: 0, first_row: 0, window: 0, recs: false, rec_sel: 0, rec_first: 0, tabs: false, moving: false, hcaps: TabStrip::new(), hpop: CtlPop::new(), over_video: false }
+        Self { entry, model: LiveTvModel::default(), now: 0, row: 0, slot: 0, first_row: 0, window: 0, recs: false, rec_sel: 0, rec_first: 0, tabs: false, moving: false, hcaps: TabStrip::new(), hpop: CtlPop::new(), over_video: false, boxed: false }
     }
 
     /// Amber: the guide as a surface over the player.
     pub fn over_video(entry: EntryId) -> Self {
-        Self { over_video: true, ..Self::new(entry) }
+        Self { over_video: true, boxed: plx_data::layout::live_guide() == 1, ..Self::new(entry) }
+    }
+
+    /// Amber: where the playing video is placed while the boxed guide is up (1920x1080 screen space): the details
+    /// panel's artwork slot, which the boxed guide leaves clear.
+    pub fn video_box() -> Rect {
+        Self::art_rect()
+    }
+
+    /// Amber: is the Settings choice the boxed guide?
+    pub fn boxed_choice() -> bool {
+        plx_data::layout::live_guide() == 1
     }
 
     /// Amber: a page that has had no snapshot yet; the feed rebuilds one for it whatever its stamp.
@@ -857,6 +871,29 @@ impl<H: ContentLike> Screen<H> for LiveTvScreen {
     fn prepare(&mut self, _: &mut plx_ui::frame::Budget, _: &Cx<'_, H>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter.alpha(f.page_alpha);
+        if self.over_video && self.boxed {
+            // the whole guide page, but the artwork slot is left clear: the video is placed there
+            let hole = Self::art_rect();
+            let (sw, sh) = (plx_ui::consts::SCR_W, plx_ui::consts::SCR_H);
+            let g = theme::SURFACE_APP;
+            p.rrect(Rect::new(-200.0, 0.0, sw + 400.0, hole.y), 0.0, 0.0, g);
+            p.rrect(Rect::new(-200.0, hole.y + hole.h, sw + 400.0, sh - hole.y - hole.h), 0.0, 0.0, g);
+            p.rrect(Rect::new(-200.0, hole.y, 200.0 + hole.x, hole.h), 0.0, 0.0, g);
+            p.rrect(Rect::new(hole.x + hole.w, hole.y, sw - hole.x - hole.w + 200.0, hole.h), 0.0, 0.0, g);
+            if self.model.status != LiveStatus::Ready || self.model.rows.is_empty() {
+                self.draw_status(p);
+                return;
+            }
+            let holds = f.focus.current.is_some_and(|k| k.entry == self.entry && k.elem == ELEM);
+            {
+                let (page, layout) = self.header(f.measure);
+                page.draw_with(p, &layout, &self.hcaps, self.hpop.scale_with(0, f.press), None, &HeaderSwap::new());
+            }
+            self.draw_details(p, f.measure);
+            self.draw_ruler(p);
+            self.draw_grid(p, holds);
+            return;
+        }
         if self.over_video {
             // the picture keeps the top of the screen; the ruler and the grid sit on a dim ground below it
             let top = RULER_Y - 56.0;

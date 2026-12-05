@@ -2280,6 +2280,7 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         super::playback::return_hold_inputs(app, fr.now);
         live_channel_keys(app);
         live_guide_key(app);
+        live_video_box(app);
         music_keys(app);
         home_move_keys(app);
         // post-playback home refresh (armed by every exit_player): refetch the hubs so
@@ -10107,6 +10108,23 @@ fn music_keys(app: &mut super::App) {
             _ => super::music::previous_track(),
         }
     }
+}
+
+/// Amber: with the Settings choice "Video in a box", the playing channel's video is placed in the guide's box while the
+/// guide is up over it, and put back to the full screen when it is not. Acts on a change only.
+fn live_video_box(app: &mut super::App) {
+    static BOXED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let want = plx_screens::livetv::LiveTvScreen::boxed_choice()
+        && matches!(app.route(), AppArg::Player)
+        && super::bridge::live_guide_up(&app.pages)
+        && super::livetv::playing_live();
+    if BOXED.swap(want, std::sync::atomic::Ordering::Relaxed) == want { return; }
+    let r = plx_screens::livetv::LiveTvScreen::video_box();
+    let rv = unsafe {
+        plx_platform::tv::sink::display_installed()
+            .box_window(app.adapters.player.mt(), want, r.x as i32, r.y as i32, r.w as i32, r.h as i32)
+    };
+    plx_base::eventlog::log(&format!("livetv: video {} rv={rv}", if want { "boxed" } else { "full screen" }));
 }
 
 /// Amber: OK on a live channel's picture opens the guide over it (BACK does the same from the player page itself).

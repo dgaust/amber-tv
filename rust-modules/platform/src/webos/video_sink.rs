@@ -77,6 +77,7 @@ mod sys {
             dst_w: c_int,
             dst_h: c_int,
         ) -> c_int;
+        pub(super) fn vp_box(on: c_int, x: c_int, y: c_int, w: c_int, h: c_int) -> c_int;
         pub(super) fn vp_destroy_window();
 
         pub(super) fn acb_create(app_id: *const c_char, player_type: c_int) -> c_long;
@@ -264,6 +265,10 @@ impl crate::tv::sink::DisplaySink for StarfishSink {
         dst_h: c_int,
     ) -> c_int {
         sys::vp_place(src_w, src_h, dst_x, dst_y, dst_w, dst_h)
+    }
+    #[inline]
+    unsafe fn box_window(&self, _: &MainThread, on: bool, x: c_int, y: c_int, w: c_int, h: c_int) -> c_int {
+        sys::vp_box(on as c_int, x, y, w, h)
     }
     #[inline]
     unsafe fn destroy_window(&self, _: &MainThread) {
