@@ -998,7 +998,8 @@ fn library_command(app: &mut ScreenCommandApp<'_>, source: MachineId,
         library_publish_shelves(app.pages, app.bridge, entry, target, hidden_page, at_head);
         return AppCommandOutcome::Completed;
     }
-    if app.pages.nav.input_owner() != Some(InputOwner::Entry(entry)) || !app.route().is_library_family() {
+    if app.pages.nav.input_owner() != Some(InputOwner::Entry(entry)) || !(app.route().is_library_family()
+        || (matches!(request, LibraryReq::BackToHome { .. }) && matches!(app.route(), AppArg::LiveTv))) {
         return AppCommandOutcome::Refused;
     }
     if let Some(ret) = library_navigation(app.pages, app.bridge, &request, ret) {

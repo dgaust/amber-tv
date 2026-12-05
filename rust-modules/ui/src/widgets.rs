@@ -2838,6 +2838,8 @@ pub const RAIL_GAP: f32 = 14.0;
 pub const RAIL_TOP: f32 = TOP_BAR_Y + CHIP_D + 44.0;
 /// The open panel's width.
 pub const RAIL_OPEN_W: f32 = 400.0;
+/// How opaque the open panel is: the page shows through the rest.
+pub const RAIL_OPEN_ALPHA: f32 = 0.82;
 /// How fast the panel opens and closes.
 const K_RAIL: f32 = 260.0;
 
@@ -8225,10 +8227,14 @@ impl StripRender {
             // The gutter the marks stand in at rest, then the panel: a dark sheet from the
             // screen's edge, behind the chip and the column.
             let column = Rect::new(0.0, 0.0, RAIL_COL_W, crate::consts::SCR_H);
-            p.rrect(column, 0.0, 0.0, theme::RAIL_PANEL);
+            // Amber: the open panel floats over the page and lets it show through, a little: the whole panel
+            // (column included) settles at RAIL_OPEN_ALPHA as it opens.
+            let tint = |a: f32| { let mut c = theme::RAIL_PANEL; c[3] *= a; c };
+            let panel_a = 1.0 - (1.0 - RAIL_OPEN_ALPHA) * open;
+            p.rrect(column, 0.0, 0.0, tint(panel_a));
             if open > 0.01 {
-                let sheet = Rect::new(0.0, 0.0, RAIL_OPEN_W, crate::consts::SCR_H);
-                p.alpha(open).rrect(sheet, 0.0, 0.0, theme::RAIL_PANEL);
+                let sheet = Rect::new(RAIL_COL_W, 0.0, RAIL_OPEN_W - RAIL_COL_W, crate::consts::SCR_H);
+                p.alpha(open).rrect(sheet, 0.0, 0.0, tint(RAIL_OPEN_ALPHA));
             }
             let count = faces.len();
             for (i, face) in faces.iter().enumerate() {
