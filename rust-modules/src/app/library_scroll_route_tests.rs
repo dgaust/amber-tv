@@ -173,12 +173,14 @@ fn the_account_menu_never_opens_over_a_tucked_page(name: &str, mount: fn() -> Wo
 }
 
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn the_account_menu_never_opens_over_a_tucked_library() {
     the_account_menu_never_opens_over_a_tucked_page("library", || World::movies_library("route-chip-library", true), |r| down_to_row(r, 8),
         &[&[Key::Back; 3], &[Key::Up; 10]], &[0, 1, 2]);
 }
 
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn the_account_menu_never_opens_over_a_tucked_collections_page() {
     // BACK on the Collections page leaves it (its first press returns the scroll to the top, its
     // second pops the page), so only Up walks to the strip here.
@@ -273,16 +275,19 @@ fn a_click_on_the_chip_lands_only_where_the_bar_is_drawn(name: &str, mount: fn()
 }
 
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn a_click_on_the_chip_lands_only_where_the_library_bar_is_drawn() {
     a_click_on_the_chip_lands_only_where_the_bar_is_drawn("library", || World::movies_library("route-chip-click-library", true), |r| down_to_row(r, 8));
 }
 
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn a_click_on_the_chip_lands_only_where_the_collections_bar_is_drawn() {
     a_click_on_the_chip_lands_only_where_the_bar_is_drawn("collections", || World::collections("route-chip-click-collections", true), |r| down_to_row(r, 8));
 }
 
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn a_click_on_the_chip_lands_only_where_the_watchlist_bar_is_drawn() {
     a_click_on_the_chip_lands_only_where_the_bar_is_drawn("watchlist", || World::watchlist("route-chip-click-watchlist"), |r| for _ in 0..8 { r.press(Key::Down); });
 }
@@ -345,6 +350,7 @@ fn glass_press(r: &mut World, glass: &mut plx_ui::frame::glass::GlassPlan, key: 
 ///  - the trip really crossed the tuck threshold each way, with the band at rest and the capsule
 ///    tucked (so the discovery reached both glasses and this is not a vacuous pass).
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn a_down_into_the_tucked_grid_and_an_up_back_never_leave_a_band_to_capture_inline() {
     use plx_ui::frame::backdrop::Z;
     let mut r = World::movies_library("route-scroll-glass", true);

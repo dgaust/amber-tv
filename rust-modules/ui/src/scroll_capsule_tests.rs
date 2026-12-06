@@ -290,6 +290,7 @@ fn a_zero_tuck_draws_nothing() {
 }
 
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn the_tuck_fades_the_chrome_out() {
     use crate::screen::NavPresentation;
     let nav = NavPresentation { chrome_alpha: 0.8, ..Default::default() };
@@ -300,6 +301,7 @@ fn the_tuck_fades_the_chrome_out() {
 }
 
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn the_tuck_lifts_the_chrome_as_well_as_fading_it() {
     use crate::screen::{chrome_lift, NavPresentation};
     let nav = NavPresentation::default();

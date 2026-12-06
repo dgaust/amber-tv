@@ -871,6 +871,7 @@ fn the_top_bar_keeps_three_to_one_on_every_glyph_pixel_of_every_hop() {
 /// all the runs of a label in a frame are in ONE weight, which STEPS (once per rise or fall of the
 /// capsule over the pill) rather than easing.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn the_top_bar_draws_every_label_at_full_ink_in_one_weight_per_frame() {
     let _g = serial_for_motion();
     // A recording painter paints no pixels, and the bar's draw calls `gfx::sample_ground`, which
@@ -943,6 +944,7 @@ fn the_top_bar_draws_every_label_at_full_ink_in_one_weight_per_frame() {
 /// `gap` in a strip, a skipped label leaving no double gap. A label is centred in its frame, so a
 /// frame is its run's measured width plus the pad each side.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn painted_pill_frames_stand_one_gap_apart_in_the_top_bar_and_in_a_strip() {
     let _g = serial_for_motion();
     // a label's frame (x, w) from the first run that says it

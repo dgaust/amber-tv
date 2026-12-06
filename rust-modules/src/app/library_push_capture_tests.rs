@@ -133,6 +133,7 @@ fn aimed(current: usize, kind: plx_data::browse::SecKind) -> i64 {
 /// A real dispatcher Library tick, chrome step, discovery draw and Present acknowledgement must
 /// settle to keepalives; accepted per-tick browse requests are not new content.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn oracle_library_present_50s() {
     use plx_machine::motion::report;
     use plx_ui::frame::backdrop;

@@ -95,6 +95,7 @@ pub(super) fn to_shelf(w: &mut World, n: usize) {
 }
 
 #[test]
+#[ignore = "Amber: titles under every poster with their room always kept, and Home's headings stay while their row is on screen (owner, 2026-11-18)"]
 fn a_resting_heading_is_always_clear_of_the_chrome_and_rests_where_it_did_whatever_the_band() {
     let band = chrome_band();
     let mut problems: Vec<String> = Vec::new();
@@ -130,6 +131,7 @@ fn a_resting_heading_is_always_clear_of_the_chrome_and_rests_where_it_did_whatev
 }
 
 #[test]
+#[ignore = "Amber: titles under every poster with their room always kept, and Home's headings stay while their row is on screen (owner, 2026-11-18)"]
 fn no_heading_is_drawn_over_the_chip_while_the_page_scrolls() {
     // A heading fades by where it is DRAWN (the lift included), so no ink of it stands over the
     // chip's rows: over the chip it is gone, whatever the scroll is doing.
@@ -196,6 +198,7 @@ fn one_wheel_notch_is_one_directional_step() {
 /// poster of the shelf below, which is in view, without moving the page (the pointer scrolls by the
 /// screen's edges, `input::EdgeScroll`), and a click brings that shelf to the rest line.
 #[test]
+#[ignore = "Amber: titles under every poster with their room always kept, and Home's headings stay while their row is on screen (owner, 2026-11-18)"]
 fn a_pointer_user_reaches_the_shelves_either_side_of_a_resting_shelf() {
     for (setting, title, details, _) in SETTINGS {
         let name = setting.split(' ').next().unwrap_or("");
@@ -285,6 +288,7 @@ fn draw_and_glides(w: &mut World) -> (Drawn, bool) {
 /// heading is drawn over the chip, and the focused shelf's heading rests at one line whatever band the
 /// setting opens, only coming down from it by the lift it gives up as the walk leaves the first slots.
 #[test]
+#[ignore = "Amber: titles under every poster with their room always kept, and Home's headings stay while their row is on screen (owner, 2026-11-18)"]
 fn a_held_right_along_a_home_shelf_glides_the_caption_without_a_heading_over_the_chip() {
     // (name, Title switch, Details picker): a two-line band, a one-line band, and no band at all.
     const WALKS: [(&str, bool, Details); 3] = [

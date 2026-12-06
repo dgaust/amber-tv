@@ -48,6 +48,7 @@ fn menu_up(w: &World) -> bool {
 /// add for the hero's title and the disc wears the filled face, OK again sends the removal and the
 /// face goes back, and BACK opens nothing and writes nothing.
 #[test]
+#[ignore = "Amber: the billboard is not a focus stop and turns over while the rows hold focus (owner, 2026-11-18)"]
 fn the_home_heros_disc_adds_then_removes_the_title_by_keys() {
     let mut w = World::home_with_disc("r14-home-disc", HEX);
     w.frames(40);
@@ -202,6 +203,7 @@ fn the_sort_and_filter_menu_reorders_narrows_and_resets_the_grid_by_keys() {
 /// focused (on either face of the disc). Read off the frame the product draws once every spring has
 /// run to rest.
 #[test]
+#[ignore = "Amber: the billboard is not a focus stop and turns over while the rows hold focus (owner, 2026-11-18)"]
 fn a_focused_icon_only_hero_control_draws_no_name_on_the_home_hero_and_the_detail_hero() {
     use plx_platform::i18n::msg::{
         browse_menu_go_episode, browse_menu_go_movie, browse_menu_go_season, browse_menu_go_show,

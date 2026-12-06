@@ -33,6 +33,7 @@ fn a_publication_that_adds_a_shelf_leaves_the_focused_card_where_it_is_and_the_n
 /// (`the_hold_band_speaks_once_per_slack_...`) is the cards crate's; the app tier has no counter of
 /// the commands the store was sent.
 #[test]
+#[ignore = "Amber: the billboard is not a focus stop and turns over while the rows hold focus (owner, 2026-11-18)"]
 fn a_held_down_through_a_deep_home_reaches_every_row_in_order_on_a_card_that_has_landed() {
     const ROWS: usize = 48;
     let mut w = World::home_grid("route-home-deep", ROWS, 4);
@@ -118,6 +119,7 @@ fn a_deep_recommended_page_returns_from_detail_onto_the_same_card_with_its_shelv
 /// the fixture's borrowed resources. The same path carries the return state through `activate_deck_card`
 /// and `open_detail` in both the application and this World.
 #[test]
+#[ignore = "Amber: the billboard is not a focus stop and turns over while the rows hold focus (owner, 2026-11-18)"]
 fn home_back_from_detail_lands_on_the_card_it_left_at_rest() {
     let mut w = World::home_grid("route-home-return", 5, 8);
     for _ in 0..3 { w.tap(Key::Down, 2); }

@@ -132,6 +132,7 @@ fn the_page_pass_is_the_only_place_a_scrim_is_asked_for() {
 /// its tucked position and alpha, and the surface hanging from it is handed that same rect before it
 /// draws (`Screen::opener_rect`) for its morph to start and end on. A surfaces-only pass owes no lift.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn a_bar_opener_is_lifted_once_per_frame_by_the_opener_pass_on_the_live_presentation() {
     let _guard = plx_base::testlock::serial();
     let (mut d, mut rig, _) = booted();
@@ -2069,6 +2070,7 @@ fn frozen_dispatch_skips_the_page_but_keeps_chrome_live() {
 /// measures real text with no font loaded), so `FixtureRig::chrome_glass` stands the bar's track
 /// in at its REST rect and ignores `chrome_lift`: the lift forced to 0.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn a_fully_tucked_chrome_band_is_not_drawn_at_all() {
     use crate::frame::backdrop::{self, Z};
     use crate::frame::glass::GlassPlan;
@@ -2104,6 +2106,7 @@ fn a_fully_tucked_chrome_band_is_not_drawn_at_all() {
 /// The fixture's `draw_chrome` never touches the band (a real bar's draw resets it first, then solves),
 /// so a face seeded here survives every drawn frame and only the skip can clear it.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn a_skipped_chrome_frame_leaves_the_bar_material_flat() {
     use crate::frame::backdrop::{self, Z};
     use crate::frame::glass::GlassPlan;

@@ -388,6 +388,7 @@ mod tests {
     /// holds the full label and re-asks `chip_name_budget` whenever `tabs_generation` moves, and
     /// drawing measures nothing. A bar too wide to leave the name any room shows none.
     #[test]
+    #[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
     fn the_chip_name_is_re_elided_when_only_the_strip_changes() {
         let _serial = plx_base::testlock::serial();
         let directory = directory(&[SecKind::Movie, SecKind::Show]);
@@ -436,6 +437,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
     fn four_libraries_on_two_servers_publish_two_type_destinations() {
         let directory = directory(&[SecKind::Movie, SecKind::Show, SecKind::Movie, SecKind::Show]);
         let mut snapshot = ChromeSnapshot {
@@ -492,6 +494,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
     fn pill_maps_follow_the_published_strip_keys() {
         let directory = directory(&[SecKind::Movie, SecKind::Show]);
         let view = directory.view();

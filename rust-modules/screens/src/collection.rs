@@ -356,6 +356,12 @@ pub struct CollectionScreen {
     teardown_closed: bool,
     ground: PageGround,
     ground_seeded: bool,
+    /// Amber: the page was entered fresh and focus has not reached it yet. Until the members land
+    /// the page holds nothing to seat and the engine falls back to the sidebar, which then stood
+    /// open over the page. On the first tick after a fresh entry, focus still outside the page and
+    /// no direction pressed, the page takes it (its header), as the person page does. Not hashed.
+    seat_owed: bool,
+    seat_tried: bool,
 }
 
 impl LogicalState for CollectionScreen {
@@ -713,7 +719,24 @@ impl CollectionScreen {
             // A page that leaves focus (a menu over it, a pointer gone) rests at the top.
             stack: Stack::new(entry).hold_hint().home_when_unfocused(true),
             teardown_closed: false, ground: PageGround::new(), ground_seeded: false,
+            seat_owed: false, seat_tried: false,
         }
+    }
+
+    /// Amber: settle [`Self::seat_owed`] (once a page entry): with focus still outside the page
+    /// and no direction pressed, seat the page's header, where upstream's page opens until its
+    /// members arrive.
+    fn settle_seat<H: ContentLike + CollectionLike>(&mut self, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
+        if !self.seat_owed { return; }
+        self.seat_owed = false;
+        let entry = self.entry();
+        if cx.focus.current.is_some_and(|k| k.entry == entry && k.elem < plx_ui::dispatch::STRIP_BASE) {
+            return;
+        }
+        let me = fx.from();
+        let key = plx_machine::machine::FocusKey { entry, elem: HEADER_ELEM };
+        fx.push(plx_machine::machine::Fx::Deliver(me, plx_machine::machine::Delivery::Screen(
+            ScreenEvent::Enter(plx_ui::screen::Enter::Fresh { focus: plx_ui::screen::FocusTarget::Elem(key) }))));
     }
 
     /// The page's `Focusable` (see `focusable_via_view!` below): the stack's view over the page.
@@ -989,9 +1012,16 @@ impl<H: ContentLike + CollectionLike> Machine<H> for CollectionScreen {
                     self.page.sent_window = None;
                 }
                 self.send_window(cx, fx);
+                self.settle_seat(cx, fx);
                 Handled::Yes
             }
             ScreenEvent::Enter(_) | ScreenEvent::Uncover => {
+                // Amber: a fresh entry owes the page its focus (once: the reseat `settle_seat`
+                // sends is itself a fresh entry, and must not owe another)
+                if matches!(ev, ScreenEvent::Enter(plx_ui::screen::Enter::Fresh { .. })) && !self.seat_tried {
+                    self.seat_owed = true;
+                    self.seat_tried = true;
+                }
                 self.request_store(self.entry_want(), fx);
                 if let Some((total, counts, generation)) = self.page.restore_counts.take() {
                     fx.push(plx_machine::machine::Fx::App(AppFx::Store(
@@ -1002,6 +1032,11 @@ impl<H: ContentLike + CollectionLike> Machine<H> for CollectionScreen {
                 fx.invalidate(Provenance::Nav); Handled::Yes
             }
             ScreenEvent::FocusMoved { to, by, .. } => {
+                // a direction pressed, or focus already in the page: nothing is owed
+                if matches!(by, By::Dir | By::Pointer)
+                    || (to.entry == self.entry() && to.elem < plx_ui::dispatch::STRIP_BASE) {
+                    self.seat_owed = false;
+                }
                 if matches!(by, By::Dir | By::Pointer) { self.page.return_pending = false; }
                 if self.collection(cx).is_some() && to.elem == HEADER_ELEM && matches!(by, By::Dir | By::Pointer) {
                     self.page.header_marked = true;

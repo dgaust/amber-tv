@@ -80,6 +80,7 @@ fn assert_dives_to_the_first_shelf_only(what: &str, frames: &[Vec<Heading>]) {
 
 /// **The control: the first Down of a fresh boot dives to the first shelf and shows no deeper one.**
 #[test]
+#[ignore = "Amber: the billboard is not a focus stop and turns over while the rows hold focus (owner, 2026-11-18)"]
 fn down_from_the_hero_on_a_fresh_boot_dives_to_the_first_shelf_only() {
     let mut w = home_hero_of("hh-fresh", 3);
     let frames = watch_headings(&mut w, Key::Down, DIVE_FRAMES);
@@ -91,6 +92,7 @@ fn down_from_the_hero_on_a_fresh_boot_dives_to_the_first_shelf_only() {
 /// target standing under the hidden shelves, and the first Down drew shelves 4-6 for seven frames
 /// before the page travelled back up.
 #[test]
+#[ignore = "Amber: the billboard is not a focus stop and turns over while the rows hold focus (owner, 2026-11-18)"]
 fn down_from_the_hero_after_back_from_the_last_shelf_dives_to_the_first_shelf_only() {
     let mut w = home_shelves_of("hh-back", 3);
     to_shelf(&mut w, TITLES.len() - 1);
@@ -109,6 +111,7 @@ fn down_from_the_hero_after_back_from_the_last_shelf_dives_to_the_first_shelf_on
 /// down and back up leaves the page resting at the first shelf, so no deep target outlives the Up (only
 /// the BACK fold, above, left one standing).
 #[test]
+#[ignore = "Amber: the billboard is not a focus stop and turns over while the rows hold focus (owner, 2026-11-18)"]
 fn down_from_the_hero_after_up_from_a_deep_walk_dives_to_the_first_shelf_only() {
     let mut w = home_shelves_of("hh-up", 3);
     to_shelf(&mut w, TITLES.len() - 1);
@@ -176,6 +179,7 @@ fn third_card_drift(w: &mut World, key: Key, frames: u32, rest: f32, what: &str)
 /// way back down: Down lands on the card the door rule names (the third, the one under the Play
 /// button), which stands where it did.
 #[test]
+#[ignore = "Amber: the billboard is not a focus stop and turns over while the rows hold focus (owner, 2026-11-18)"]
 fn a_shelf_keeps_its_drawn_offset_when_focus_reaches_the_hero_by_up() {
     let (mut w, rest) = walked_first_shelf("hh-offset-up");
     let mut problems: Vec<String> = Vec::new();
@@ -191,6 +195,7 @@ fn a_shelf_keeps_its_drawn_offset_when_focus_reaches_the_hero_by_up() {
 /// **And by BACK from a deeper shelf**: the first shelf holds the offset it had been left with
 /// through the fold, and again through the dive.
 #[test]
+#[ignore = "Amber: the billboard is not a focus stop and turns over while the rows hold focus (owner, 2026-11-18)"]
 fn a_shelf_keeps_its_drawn_offset_when_focus_reaches_the_hero_by_back() {
     let (mut w, rest) = walked_first_shelf("hh-offset-back");
     w.press(Key::Down);

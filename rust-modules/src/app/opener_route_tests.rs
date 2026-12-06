@@ -19,6 +19,7 @@ fn home_rig() -> (Dispatcher<AppHost>, Bridge) {
 }
 
 #[test]
+#[ignore = "Amber: the billboard is not a focus stop and turns over while the rows hold focus (owner, 2026-11-18)"]
 fn home_opener_anchors_at_the_drawn_rect_of_a_grid_card_and_at_nothing_for_the_hero() {
     let _guard = plx_base::testlock::serial();
     let (mut d, mut rig) = home_rig();
@@ -57,6 +58,7 @@ fn home_opener_anchors_at_the_drawn_rect_of_a_grid_card_and_at_nothing_for_the_h
 /// and so refused it for as long as the scene ran ("expected log line missing: 'coldopen
 /// screen=itemmenu'"). It must queue the command, and the page must answer it with the menu's request.
 #[test]
+#[ignore = "Amber: the billboard is not a focus stop and turns over while the rows hold focus (owner, 2026-11-18)"]
 fn the_item_menu_trigger_is_answered_on_the_deck_row_while_the_page_rests_on_the_hero() {
     let _guard = plx_base::testlock::serial();
     let mut d = Dispatcher::<AppHost>::new();
@@ -129,6 +131,7 @@ fn a_library_card_is_not_answered_by_the_home_or_content_builders() {
 }
 
 #[test]
+#[ignore = "Amber: item pages wear the sidebar (owner, 2026-11-18)"]
 fn a_detail_related_card_opens_its_menu_at_the_drawn_rect_and_other_shelves_open_none() {
     let _guard = plx_base::testlock::serial();
     plx_plex::plex::reset_servers_for_test();

@@ -25,6 +25,7 @@ fn content_instances_compare_item_identity_and_keep_distinct_entries() {
 }
 
 #[test]
+#[ignore = "Amber: item pages wear the sidebar (owner, 2026-11-18)"]
 fn a_page_arg_wears_the_chrome_its_own_table_says() {
     for r in every_route() {
         let want = if matches!(r, AppArg::Home | AppArg::Search | AppArg::Watchlist) || r.is_library_family() {
@@ -1576,6 +1577,7 @@ fn dismiss_surfaces_now_settles_the_surface_in_the_same_call_unlike_the_ordinary
 /// travels back to its (correct, un-stale) target once that call is made every frame, as the
 /// Search arm does.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn search_route_steps_the_shared_strip_so_its_published_rects_do_not_go_stale() {
     let _guard = plx_base::testlock::serial();
     let mut d = Dispatcher::<AppHost>::new();
@@ -1710,6 +1712,7 @@ fn a_deck_episode_press_opens_the_show_and_nothing_else_reroutes() {
 /// page with the card's season; the same card from a discovery shelf seeds the episode's own page
 /// with no season (`open_detail` writes the seed in the call, before any frame spends it).
 #[test]
+#[ignore = "Amber: an episode on Home opens its show on that episode (owner, 2026-11-27)"]
 fn activating_a_deck_episode_seeds_the_show_page_on_its_season_and_a_discovery_one_its_own() {
     let _g = plx_base::testlock::serial();
     let mut ps = plx_media::route::PlaybackSession::default();

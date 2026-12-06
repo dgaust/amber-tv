@@ -388,6 +388,7 @@ fn opener(row: &Row, f: &mut Fails) {
 }
 
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn the_pages_that_wear_the_tab_bar_share_one_route_table() {
     let _guard = plx_base::testlock::serial();
     struct Cleanup;
@@ -468,6 +469,7 @@ fn every_route_that_wears_the_tab_bar_owns_the_pointer() {
 /// not on whichever pill sits above that card (it used to be the nearest by x, which from there is
 /// the Watchlist or Search).
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn home_up_from_a_far_card_lands_on_the_home_pill() {
     let _guard = plx_base::testlock::serial();
     let mut d = Dispatcher::<AppHost>::new();

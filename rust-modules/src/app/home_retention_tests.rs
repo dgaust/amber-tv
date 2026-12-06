@@ -8,6 +8,7 @@ use super::test_support::*;
 use super::test_support::{frame, frame_with_tap, frame_with_results};
 
 #[test]
+#[ignore = "Amber: the billboard is not a focus stop and turns over while the rows hold focus (owner, 2026-11-18)"]
 fn pending_home_grid_focus_wins_when_the_first_catalog_arrives() {
     let _guard = plx_base::testlock::serial();
     for on_strip in [false, true] {
@@ -44,6 +45,7 @@ fn pending_home_grid_focus_wins_when_the_first_catalog_arrives() {
 }
 
 #[test]
+#[ignore = "Amber: the billboard is not a focus stop and turns over while the rows hold focus (owner, 2026-11-18)"]
 fn first_home_catalog_preserves_default_and_explicit_hero_seating() {
     let _guard = plx_base::testlock::serial();
     for commands in [
@@ -145,6 +147,7 @@ fn removed_home_items_recover_near_their_old_slot_after_live_or_evicted_return()
 }
 
 #[test]
+#[ignore = "Amber: the billboard is not a focus stop and turns over while the rows hold focus (owner, 2026-11-18)"]
 fn mounted_home_navigation_stays_inside_a_full_or_oversized_catalog() {
     let _guard = plx_base::testlock::serial();
     for offered in [16, 21] {
@@ -178,6 +181,7 @@ fn mounted_home_navigation_stays_inside_a_full_or_oversized_catalog() {
 }
 
 #[test]
+#[ignore = "Amber: the billboard is not a focus stop and turns over while the rows hold focus (owner, 2026-11-18)"]
 fn mounted_home_walks_to_the_twentieth_row() {
     let _guard = plx_base::testlock::serial();
     let mut d = Dispatcher::<AppHost>::new();
@@ -196,6 +200,7 @@ fn mounted_home_walks_to_the_twentieth_row() {
 }
 
 #[test]
+#[ignore = "Amber: the billboard is not a focus stop and turns over while the rows hold focus (owner, 2026-11-18)"]
 fn hero_edge_keys_page_without_seating_a_pager_or_leaving_the_control() {
     let _guard = plx_base::testlock::serial();
     let mut d = Dispatcher::<AppHost>::new();
@@ -380,6 +385,7 @@ fn library_detail_return_restores_engine_card_and_viewport_after_stack_eviction(
 }
 
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn library_publishes_the_actual_container_strip() {
     let _guard = plx_base::testlock::serial();
     let mut dispatcher = Dispatcher::<AppHost>::new();

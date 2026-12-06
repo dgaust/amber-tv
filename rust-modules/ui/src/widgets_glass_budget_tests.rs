@@ -223,6 +223,7 @@ fn drawn_strip(generation: u32, faces: &[TabFace]) -> DrawnStrip {
 /// marks) with 27 bytes of label, which is 686 px: 14 px past the retired cap and 7 px past the
 /// television's strip, and the test pins both tracks.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn the_belarusian_five_pill_strip_keeps_the_glass() {
     /// what the retired `GLASS_TRACK_MAX` was at the end
     const RETIRED_GLASS_TRACK_MAX: f32 = 672.0;
@@ -251,6 +252,7 @@ fn the_belarusian_five_pill_strip_keeps_the_glass() {
 /// stops growing ([`tab_view_w`]), and asks the band what material the draw published: glass for
 /// both. The only refusal left is the `flattabs` experiment.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn any_strip_keeps_the_material_including_one_that_scrolls() {
     let normal = vec![
         TabFace::Label("Home".into()),

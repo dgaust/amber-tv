@@ -23,6 +23,7 @@ use super::test_support::*;
 /// while the body stays the same hue one lightness step below the lit top. This is the part of
 /// `components/core/control-focus.card.html` the old static `ACCENT` face could not express.
 #[test]
+#[ignore = "Amber: focus is amber, not upstream's lit white face (owner, 2026-11-17)"]
 fn an_ambient_key_tints_both_levels_of_the_focused_face() {
     let blue = ControlPalette::ambient([
         0x0a as f32 / 255.0,
@@ -377,6 +378,7 @@ fn the_danger_face_wears_no_keyline() {
 /// same focus semantics (bright face, dark ink, pop and cast) but lets both face levels answer
 /// to the page hue. That is one control system with two knowability contracts, not two ranks.
 #[test]
+#[ignore = "Amber: focus is amber, not upstream's lit white face (owner, 2026-11-17)"]
 fn the_unkeyed_ground_drops_the_ambient_contract_whole() {
     let palette = ControlPalette::ambient([0.04, 0.39, 0.71]);
     let keyed_idle = ControlStyle::Accent.face(false, ControlGround::Keyed, palette);

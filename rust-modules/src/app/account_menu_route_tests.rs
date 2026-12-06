@@ -16,6 +16,7 @@ use plx_ui::widgets::TAB_KEY_CHIP;
 /// back on the chip that opened it. Its panel's growth out of the chip and the lit chip are paint
 /// (`account_menu::the_panel_grows_out_of_the_chip_and_settles_on_its_frame`, the capture sheet).
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn the_profile_chip_opens_the_account_menu_by_keys_and_back_returns_focus_to_it() {
     let mut w = World::movies_library("route-account-menu", false);
     let page = w.d.nav.top_page().map(|e| e.id);
@@ -82,6 +83,7 @@ fn dim_and_morph(w: &World) -> (f32, f32) {
 /// first seen (a held surface ticks both with no time), and on a close both turn round on the frame
 /// the surface goes `Closing`, not one frame apart.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn the_dim_and_the_glass_morph_open_and_close_on_one_clock() {
     let mut w = World::movies_library("route-account-one-clock", false);
     w.climb_into_header();

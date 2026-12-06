@@ -150,6 +150,7 @@ fn guids(d: &Dispatcher<AppHost>) -> Vec<String> {
 const THREE: [(u8, &str); 3] = [(1, "First"), (2, "Second"), (3, "Third")];
 
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn the_strip_press_mounts_the_page_and_the_strip_carries_the_bookmark() {
     let _serial = plx_base::testlock::serial();
     let script = Script::new(&THREE, true);
@@ -574,6 +575,7 @@ fn a_catalog_hold_carries_no_pms_identity_even_with_a_cached_copy() {
 /// press and the page hears `PressCommit` with the pill focused. The page used to answer only a
 /// card's commit, so every strip press died in it and only BACK left.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn ok_on_a_strip_pill_asks_to_leave_the_page() {
     use plx_machine::machine::Key;
 

@@ -105,6 +105,7 @@ fn remaining_bridge_io_commands_yield_before_resource_execution() {
 }
 
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn browse_tab_generation_is_owned_and_chrome_never_replays_a_stale_shape() {
     let _guard = plx_base::testlock::serial();
     let session = plx_plex::plex::session::TempSession::new("bridge-browse-tabs");

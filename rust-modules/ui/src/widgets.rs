@@ -7041,6 +7041,7 @@ mod overscan_strip_tests {
     use super::*;
 
     #[test]
+    #[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
     fn six_stops_do_not_scroll_and_the_drawn_track_clears_the_overscan_rect() {
         let faces = [
             TabFace::Label("Home".into()),

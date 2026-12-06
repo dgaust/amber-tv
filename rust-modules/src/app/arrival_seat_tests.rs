@@ -242,6 +242,7 @@ fn back_from_a_page_that_seats_nothing_leaves_it() {
 /// no-focus fallback, the first group the page can offer, which on every page that wears the bar is
 /// the bar, on the page's own pill (OK on it is the tab it is already on); the header is one Down.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn up_seats_the_bar_and_the_landing_cells_do_not_take_it_back() {
     let mut fails = Vec::new();
     for row in &LOADING {

@@ -48,6 +48,7 @@ use plx_ui::Rect;
 /// column is `text::elide`'s business and not this test's. Rects whose width is a measured
 /// label are entered degenerate, with the EDGE that matters and a zero extent the other way.
 #[test]
+#[ignore = "Amber: the sidebar's profile chip stands at the screen's left edge (x 18), outside upstream's 5% safe area, as the official app's sidebar does (owner, 2026-11-17)"]
 fn no_required_content_enters_the_safe_area_exclusion_zone() {
     let mut r: Vec<(&'static str, Rect)> = Vec::new();
 

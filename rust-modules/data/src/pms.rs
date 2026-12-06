@@ -844,12 +844,30 @@ fn add_live_row(build: &mut HubBuild) {
 }
 
 // ---- Amber: the viewer's arrangement of Home's rows ------------------------------------------------
-thread_local! { static SEEN_LAYOUT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
+thread_local! { static SEEN_LAYOUT: std::cell::Cell<Option<(u32, u64)>> = const { std::cell::Cell::new(None) }; }
 
-/// Has the arrangement changed since the last merge? (First call: yes, which is harmless.)
+/// Has Home's arrangement (the row order and the hidden rows) changed since the last merge?
+/// The layout file's generation moves with ANY saved setting (rewind on resume, the screensaver,
+/// the channel order...); it is only the cheap first look, and the rows themselves decide. The
+/// first call only notes where they stand: every publication applies the arrangement anyway
+/// (`commit`), so start-up owes no republish of its own.
 fn home_layout_moved() -> bool {
     let now = crate::layout::generation();
-    SEEN_LAYOUT.with(|s| { let moved = s.get() != now; s.set(now); moved })
+    SEEN_LAYOUT.with(|s| match s.get() {
+        Some((seen, _)) if seen == now => false,
+        before => {
+            let rows = {
+                use std::hash::{Hash, Hasher};
+                let l = crate::layout::get();
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                l.home_order.hash(&mut h);
+                l.home_hidden.hash(&mut h);
+                h.finish()
+            };
+            s.set(Some((now, rows)));
+            before.is_some_and(|(_, seen_rows)| seen_rows != rows)
+        }
+    })
 }
 
 /// Put the merged rows in the viewer's order and leave out the hidden ones. Continue Watching

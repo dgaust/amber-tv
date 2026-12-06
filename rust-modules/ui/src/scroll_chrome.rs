@@ -690,6 +690,7 @@ mod tests {
     /// band is [`TOP_BAR_BOTTOM`](crate::widgets::TOP_BAR_BOTTOM) tall shown and nothing once gone; and a row at
     /// its rest (`page_header::TOP`) is whole under a shown chrome, so nothing at rest is dimmed.
     #[test]
+    #[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
     fn a_riding_row_is_clear_below_the_drawn_band_and_gone_inside_it() {
         let bottom = crate::widgets::TOP_BAR_BOTTOM;
         let shown = Handoff::new();
@@ -730,6 +731,7 @@ mod tests {
     /// what keeps the Library's header, which is not scaled by the chrome's own alpha, from popping when
     /// the chrome has finished leaving, and the Watchlist's from fading faster than its chrome.
     #[test]
+    #[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
     fn the_row_waits_for_its_place_on_the_way_up_and_is_never_dimmed_early_on_the_way_down() {
         let mut spring = crate::Spring::at(0.0);
         let mut h = Handoff::new();

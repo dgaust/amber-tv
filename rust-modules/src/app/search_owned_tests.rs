@@ -728,6 +728,7 @@ fn owned_search_return_memory_reconstructs_positions_with_a_query_guard() {
 /// screen is drawn as selected on), ◀ walks to the profile chip at the left end and cannot
 /// underflow it, ▶ comes back onto the first pill, and ▼ off the bar is the field again.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn owned_search_walks_the_shared_strip_to_the_chip_and_back_to_the_field() {
     let _serial = plx_base::testlock::serial();
     let session = plx_plex::plex::session::TempSession::new("owned-search-strip");
@@ -864,6 +865,7 @@ fn leaving_owned_search_through_a_real_route_change_releases_its_keyboard() {
 /// that literal match — the `Route::Search` case below failed, since that guard admits Home and
 /// Library only.
 #[test]
+#[ignore = "Amber: item pages wear the sidebar (owner, 2026-11-18)"]
 fn every_route_wearing_the_shared_bar_reaches_the_chrome_paint_guard() {
     for (route, name) in [(AppArg::Home, "Home"), (AppArg::Library, "Library"), (AppArg::Search, "Search")] {
         assert_eq!(route.chrome(), Chrome::TabBar, "{name} must still wear the shared bar");
@@ -1011,6 +1013,7 @@ fn update_steps_the_shared_strip_on_every_route_that_wears_the_bar() {
 /// makes this test fail immediately on the very first assertion, at mount, before any key is even
 /// pressed — the exact "grades nothing about Search" gap the finding named.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn owned_search_content_probe_reports_zone_row_col_pill_and_card_as_focus_moves() {
     let _serial = plx_base::testlock::serial();
     let session = plx_plex::plex::session::TempSession::new("owned-search-fingerprint");

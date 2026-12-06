@@ -146,6 +146,7 @@ fn a_filmography_poster_keeps_its_role_as_its_details_line() {
 
 /// Detail's Related shelf is a poster shelf.
 #[test]
+#[ignore = "Amber: item pages wear the sidebar (owner, 2026-11-18)"]
 fn detail_related_posters_caption_the_focused_poster_per_the_stored_setting() {
     let sid = plx_plex::plex::ServerId::UNSET;
     let detail = plx_data::metadata::Detail {

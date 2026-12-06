@@ -372,6 +372,7 @@ fn a_setting_changed_under_a_kept_home_reaches_the_card_after_back() {
 /// it is the setting's band (`band_open_for`: the next shelf's heading stands that far lower than
 /// under a closed band, before the walk and after it), its lines ending above that heading.
 #[test]
+#[ignore = "Amber: titles under every poster with their room always kept, and Home's headings stay while their row is on screen (owner, 2026-11-18)"]
 fn a_released_poster_is_captioned_at_rest_after_a_held_walk() {
     use plx_ui::cards::band_open_for;
     const STEPS: usize = 8;

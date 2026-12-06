@@ -6,6 +6,7 @@ use super::test_support::*;
 use super::test_support::{frame};
 
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn library_strip_profile_navigation_and_armed_pill_use_the_actual_engine_identity() {
     let _guard = plx_base::testlock::serial();
     struct Cleanup;

@@ -431,6 +431,7 @@ fn a_control_that_handles_a_direction_keeps_it_from_the_engine() {
 /// lands on the page's own pill (this fixture publishes none, so the nearest) — and the page gates
 /// it: a page snapped to its grid has no strip to reach.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn the_strip_is_the_containers_group_and_the_page_gates_it() {
     let (mut d, mut rig, _) = booted();
     d.nav.tabs.strip = vec![
@@ -459,6 +460,7 @@ fn the_strip_is_the_containers_group_and_the_page_gates_it() {
 }
 
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn the_home_strip_walks_both_endpoints_for_every_type_composition() {
     for types in [vec![], vec![1], vec![2], vec![1, 2]] {
         let (mut d, mut rig) = boot(FixtureArg::Home);
@@ -485,6 +487,7 @@ fn the_home_strip_walks_both_endpoints_for_every_type_composition() {
 }
 
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn removing_a_preceding_tab_keeps_the_same_destination_focused() {
     let (mut d, mut rig) = boot(FixtureArg::Home);
     d.nav.tabs.strip = vec![
@@ -572,6 +575,7 @@ fn lifted(r: Rect, by: f32) -> (f32, f32, f32, f32) { (r.x, r.y - by, r.w, r.h) 
 /// A bar tucked half way is drawn `chrome_lift(0.5)` higher, and its stops are there with it: the rect,
 /// the rest rect an opener anchors to and the clip (the painter's translate moves the strip's scissor).
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn a_half_tucked_bar_registers_its_stops_where_it_is_drawn() {
     let (mut d, mut rig) = boot(FixtureArg::Home);
     let members = publish_bar(&mut d);
@@ -595,6 +599,7 @@ fn a_half_tucked_bar_registers_its_stops_where_it_is_drawn() {
 /// A click at the place the bar RESTS misses once the bar has risen off it; a click where it is drawn
 /// lands (and activates the pill). At tuck 0 the two places are one and the click lands there.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn a_click_lands_where_the_half_tucked_bar_is_drawn_not_where_it_rests() {
     let (mut d, mut rig) = boot(FixtureArg::Home);
     let members = publish_bar(&mut d);
@@ -624,6 +629,7 @@ fn a_click_lands_where_the_half_tucked_bar_is_drawn_not_where_it_rests() {
 /// at the resting rect, because the lift alone takes a fully tucked bar off canvas and a click there
 /// would miss either way; the withdrawal is the rule, the geometry only agrees with it.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn a_fully_tucked_bar_registers_no_pointer_stops_and_returns_with_the_scroll() {
     let (mut d, mut rig) = boot(FixtureArg::Home);
     let members = publish_bar(&mut d);

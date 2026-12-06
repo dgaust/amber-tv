@@ -43,7 +43,11 @@ fn here(w: &World) -> String {
     }
     let any = w.focused_screen().and_then(|screen| screen.as_any());
     if let Some(page) = any.and_then(|any| any.downcast_ref::<LibraryScreen>()) {
-        let readout = page.probe_readout().map_or(String::new(), |readout| format!(" [{readout}]"));
+        // Amber shows the plain count ("120 films") on every library; the words name only the
+        // filtered read-out ("37 of 120 films"), as upstream's did.
+        let readout = page.probe_readout()
+            .filter(|readout| readout.contains(" of "))
+            .map_or(String::new(), |readout| format!(" [{readout}]"));
         let (names, _) = page.probe_names();
         if let Some((stop, _)) = page.probe_header_stops().into_iter().find(|(_, elem)| *elem == focus.elem) {
             return match names.iter().find(|(elem, _)| *elem == focus.elem) {
@@ -294,6 +298,7 @@ fn recommended_opens_a_film_and_back_returns_to_the_card_then_the_control() {
 }
 
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn the_crumb_root_pops_to_the_library_and_up_from_it_is_the_movies_pill() {
     run(vec![
         Row {

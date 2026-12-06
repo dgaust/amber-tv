@@ -5,6 +5,7 @@ use super::*;
 use super::test_support::*;
 
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn keyed_tab_geometry_uses_the_same_centered_lattice_for_draw_and_target() {
     use super::*;
     let widths = [140.0, 220.0, TAB_ICON_PILL_W];
@@ -29,6 +30,7 @@ fn keyed_tab_geometry_uses_the_same_centered_lattice_for_draw_and_target() {
 /// Paint and container input consume the SAME geometry object. The clipped visible rect is
 /// derived from the member's drawn rect and clip, never recorded into a parallel pill model.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn tab_geometry_is_shared_by_paint_members_and_clipping() {
     let widths = [900.0, 700.0, TAB_ICON_PILL_W];
     let keys = [7, 2, 9];
@@ -165,6 +167,7 @@ fn the_profile_chip_sits_left_of_the_pills() {
 /// focusable index can lack a drawn rect, which is what the old `MAX_TABS` cap used to buy
 /// by refusing to focus the pills it could not reach.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn every_pill_scrolls_fully_into_the_strips_viewport() {
     for n in 1..=16usize {
         let w = widths_for(n);
@@ -192,6 +195,7 @@ fn every_pill_scrolls_fully_into_the_strips_viewport() {
 /// there is nowhere to scroll to. Past that the scroll is minimal, not eager: asking for a
 /// pill that is already on screen must leave the strip exactly where it is, wherever that is.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn the_strip_scrolls_only_once_it_outgrows_the_row_and_only_as_far_as_it_must() {
     let fits = widths_for(4);
     assert!(
@@ -247,6 +251,7 @@ fn the_strip_scrolls_only_once_it_outgrows_the_row_and_only_as_far_as_it_must() 
 /// widths every frame, so a panic here would be a panic in the frame loop. Graded on an
 /// OVERFLOWING row so the clamp has a non-zero range to be wrong about.
 #[test]
+#[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
 fn a_stale_pill_index_clamps_instead_of_panicking() {
     let w = widths_for(12);
     let max = tab_content_w(&w) - tab_view_w(&w);
