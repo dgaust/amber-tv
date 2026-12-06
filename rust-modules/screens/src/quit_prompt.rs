@@ -190,14 +190,15 @@ impl<H: ContentLike> Screen<H> for QuitPromptScreen {
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter.alpha(f.page_alpha);
         let (w, h) = (plx_ui::consts::SCR_W, plx_ui::consts::SCR_H);
-        p.rrect(Self::panel(), 24.0, 0.0, [0.09, 0.09, 0.11, 0.97]);
+        // rrect's two radii are its left and right corners: both round
+        p.rrect(Self::panel(), 24.0, 24.0, [0.09, 0.09, 0.11, 0.97]);
         Self::text(p, "Quit Amber?", w * 0.5, h * 0.5 - 70.0, theme::size::TITLE, theme::TEXT_PRIMARY, 1, Some(f.measure));
         Self::text(p, "Home on the remote leaves it running in the background.", w * 0.5, h * 0.5 - 14.0, theme::size::CAPTION, theme::TEXT_SECONDARY, 0, Some(f.measure));
         for (i, label) in [(0u8, "Quit"), (1u8, "Stay")] {
             let r = self.button(i);
             let on = self.choice == i;
             let (fill, ink) = if on { ([1.0, 1.0, 1.0, 1.0], [0.04, 0.04, 0.06, 1.0]) } else { ([1.0, 1.0, 1.0, 0.10], theme::TEXT_PRIMARY) };
-            p.rrect(r, 14.0, 0.0, fill);
+            p.rrect(r, 14.0, 14.0, fill);
             Self::text(p, label, r.x + r.w * 0.5, r.y + r.h * 0.5, theme::size::BODY, ink, i32::from(on), Some(f.measure));
         }
     }
