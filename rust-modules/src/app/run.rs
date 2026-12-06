@@ -1197,6 +1197,15 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
         // left Abandoning, and a preview session is never parked for the foreground reload —
         // that reload would bring the trailer back as ordinary playback.
         super::content::halt_preview_now(&mut app.player.session, &mut app.adapters.player);
+        // Amber: a live channel is not parked. PMS ends a live stream it stops hearing about, so the
+        // foreground restore found nothing to load and left a black screen. End it here (the tuner is
+        // freed meanwhile) and tune the channel again on return (`livetv::note_away`, DID foreground).
+        let live = super::livetv::playing_live() && !plx_media::route::preview_request(&app.player.session);
+        if super::livetv::note_away(live, super::bridge::player(&app.pages).is_some()) && live {
+            super::livetv::forget_box();
+            super::playback::exit_player_with(&mut app.player, &mut app.adapters.player, &mut app.repause_at,
+                &mut app.refresh_hubs, &mut app.pages, false);
+        }
         // A second background while the foreground restore waits on its flight (the resume's rebuild,
         // an Original rollback): drop the flight — its landing is discarded and only the replacement
         // it registered is stopped — and park the session back where the first suspend left it.
@@ -1278,6 +1287,18 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
                 // The Load was refused: on a plaintext-granted server the grant `network_changed`
                 // just withdrew is re-proven a moment later, after this claim. Claim again then.
                 app.foreground_retry = Some((plx_plex::plex::grant::revision(), FOREGROUND_RETRIES));
+            }
+            // Amber: a live channel ended when the app went away (`livetv::note_away`). Back to the
+            // guide, and the channel tuned again from there, as a pick from the guide is: it plays
+            // full screen when the tune lands, and a failed tune leaves the viewer on the guide. A
+            // channel that was in the guide's box is not tuned again: the guide is what was on screen.
+            if let Some((channel, full_screen)) = super::livetv::take_away() {
+                if full_screen {
+                    if super::bridge::player(&app.pages).is_some() {
+                        super::playback::return_from_playback(&mut app.pages, true);
+                    }
+                    super::livetv::tune_after_away(channel);
+                }
             }
             window_step(plx_telemetry::telemetry::window::Stage::ForegroundDone, Some(playing));
         }
@@ -3000,7 +3021,8 @@ pub(crate) unsafe fn update(app: &mut App, fr: &mut Frame) {
         if let Some(now) = crate::app::clock::unix_ms().map(|ms| ms / 1000).filter(|s| *s > 0) {
             super::livetv::retitle(&mut app.player.session, now);
         }
-        if let Some(mm) = super::livetv::take_ready() {
+        // a tune that lands while the app is away waits for its return (`livetv::tune_after_away`)
+        if let Some(mm) = app.window_activity.allow_present(true).then(super::livetv::take_ready).flatten() {
             // a channel change while one plays: the old channel is ended first (a live engine another load does
             // not own makes the new load fail), the new one starts on the player that is already up
             if super::livetv::playing_live() && plx_media::player::state(&app.player.session) != plx_media::player::PlaybackState::Idle {

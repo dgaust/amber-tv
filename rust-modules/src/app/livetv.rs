@@ -335,6 +335,73 @@ pub(crate) fn take_ready() -> Option<plx_data::pms::PmsMovie> {
     with(|s| s.ready.take())
 }
 
+/// Amber: the channel to tune again when the app is back on screen, and whether it was full screen
+/// (the player, or a tune on its way there) rather than in the guide's box (`note_away`).
+static AWAY: Mutex<Option<(String, bool)>> = Mutex::new(None);
+
+/// Amber: the OS is taking the screen while a live channel plays or is being tuned (`live_playing`:
+/// the player has a live session). A live stream cannot be parked and picked up later the way a
+/// film is: PMS ends a live transcode it stops hearing about, and the restore then finds nothing
+/// to load and leaves a black screen. So the caller ends the stream, and this remembers the
+/// channel for [`take_away`]. A tune still in flight counts as full screen (that is where it was
+/// going). False when there is nothing live to remember.
+pub(crate) fn note_away(live_playing: bool, full_screen: bool) -> bool {
+    let away = with(|s| match (&s.tuning, &s.playing) {
+        (Some(c), _) => Some((c.clone(), true)),
+        (None, Some((c, _))) if live_playing => Some((c.clone(), full_screen)),
+        _ => None,
+    });
+    let Some(away) = away else { return false };
+    plx_base::eventlog::log(&format!("livetv: background - ending channel {} ({}); tuned again on return",
+        away.0, if away.1 { "full screen" } else { "in the guide's box" }));
+    *AWAY.lock().unwrap_or_else(|e| e.into_inner()) = Some(away);
+    true
+}
+
+/// Amber: the channel [`note_away`] remembered, once, when the app is back on screen.
+pub(crate) fn take_away() -> Option<(String, bool)> {
+    AWAY.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+/// Amber: back on screen after [`note_away`]: tune `channel` again. A session that was tuned while
+/// the app was away is dropped (it may have been ended by the server since), unless the tune is still
+/// in flight, which then lands as usual. If the tune fails the guide stays, with its failure note.
+pub(crate) fn tune_after_away(channel: String) {
+    if with(|s| { s.ready = None; s.tuning.is_some() }) { return; }
+    plx_base::eventlog::log(&format!("livetv: back on screen - tuning channel {channel} again"));
+    tune(channel);
+}
+
+#[cfg(test)]
+mod away_tests {
+    use super::*;
+
+    fn set(tuning: Option<&str>, playing: Option<&str>) {
+        with(|s| {
+            s.tuning = tuning.map(str::to_string);
+            s.playing = playing.map(|c| (c.to_string(), 0));
+        });
+        let _ = take_away();
+    }
+
+    #[test]
+    fn what_going_away_remembers() {
+        let _g = plx_base::testlock::serial();
+        set(None, Some("102"));
+        assert!(note_away(true, true));
+        assert_eq!(take_away(), Some(("102".into(), true)), "full screen");
+        assert_eq!(take_away(), None, "once");
+        assert!(note_away(true, false));
+        assert_eq!(take_away(), Some(("102".into(), false)), "in the guide's box");
+        assert!(!note_away(false, true), "a channel played earlier but not now is not remembered");
+        assert_eq!(take_away(), None);
+        set(Some("7"), Some("102"));
+        assert!(note_away(false, false));
+        assert_eq!(take_away(), Some(("7".into(), true)), "a tune in flight was going full screen");
+        set(None, None);
+    }
+}
+
 /// Amber: while a live channel plays, keep its title on what is airing. A channel runs on from one
 /// programme to the next and the session does not tell the player; the guide does. When the airing
 /// on now is not the one the title was last set from, the HUD's title becomes "<channel> · <show>"
