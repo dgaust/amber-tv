@@ -1867,7 +1867,7 @@ impl Painter {
     /// scales what is left.
     fn wash_corners(self, k: [[f32; 3]; 4]) -> [[f32; 3]; 4] {
         let a = self.a.clamp(0.0, 1.0);
-        let g = theme::SURFACE_APP; // `theme::mix` is rgba; a wash corner is rgb
+        let g = theme::SURFACE_APP(); // `theme::mix` is rgba; a wash corner is rgb
         let k = if a >= 1.0 {
             k
         } else {
@@ -1976,7 +1976,7 @@ impl Painter {
         // The cascade's alpha is spent HERE, on the mix, so neither draw may take it again.
         let full = Self { a: 1.0, ..self };
         if a < 1.0 {
-            let g = theme::SURFACE_APP;
+            let g = theme::SURFACE_APP();
             full.rect(r, 0.0, g, g, 0.0);
         }
         full.field(r, tex, theme::with_a(theme::TINT_WHITE, a));
@@ -2400,13 +2400,13 @@ pub fn hero_syn_h(lines: usize) -> f32 {
 /// either — that was already this function's job on the detail page, and it is now the same
 /// function.
 pub fn hero_synopsis<'a>(summary: &'a str, lead: &'a str) -> text_view::TextView<'a> {
-    let v = text_view::TextView::new(summary, theme::size::LABEL, theme::TEXT_READING)
+    let v = text_view::TextView::new(summary, theme::size::LABEL, theme::TEXT_READING())
         .leading(HERO_SYN_LEAD)
         .max_lines(HERO_SYN_MAXLINES);
     if lead.is_empty() {
         v
     } else {
-        v.lead(lead, theme::TEXT_PRIMARY)
+        v.lead(lead, theme::TEXT_PRIMARY())
     }
 }
 
@@ -2812,7 +2812,7 @@ mod tests {
     #[test]
     fn a_zoomed_painter_maps_every_primitive_through_one_transform() {
         let s = std::ffi::CString::new("a line").unwrap();
-        let (sz, col) = (theme::size::CAPTION, theme::TEXT_TERTIARY);
+        let (sz, col) = (theme::size::CAPTION, theme::TEXT_TERTIARY());
         let zoom = Zoom { s: 1.05, ox: 500.0, oy: 300.0 };
         let one = |v: Vec<(u64, Rect)>| {
             assert_eq!(v.len(), 1, "one call logs exactly one census entry, got {v:?}");
@@ -2834,7 +2834,7 @@ mod tests {
         }
 
         let r = Rect::new(400.0, 250.0, 80.0, 40.0);
-        let rect = |p: Painter| one(draw_census::capture(|| p.rrect(r, 8.0, 8.0, theme::TEXT_PRIMARY)));
+        let rect = |p: Painter| one(draw_census::capture(|| p.rrect(r, 8.0, 8.0, theme::TEXT_PRIMARY())));
         assert_eq!(rect(Painter::recording()), r);
         assert_eq!(rect(Painter::recording().zoomed(zoom)), zoom.map(r));
         assert_eq!(

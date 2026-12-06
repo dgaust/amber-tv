@@ -884,7 +884,7 @@ impl WatchlistScreen {
             stack: Stack::new(entry).hold_hint().home_when_unfocused(true),
             ground: PageGround::new(),
             ground_seeded: false,
-            ground_applied: [theme::SURFACE_APP; 4],
+            ground_applied: [theme::SURFACE_APP(); 4],
             ground_catching_up: false,
             removal_owed: false,
             focus: 0,
@@ -1079,16 +1079,16 @@ impl WatchlistScreen {
     /// own once they arrive: the flat surface is the answer for a page that has no key, or for a title
     /// that has none (facts in, no colours; no copy to ask), never a step on the way between two keys.
     fn ground_target(&self) -> [[f32; 4]; 4] {
-        const FLAT: [[f32; 4]; 4] = [theme::SURFACE_APP; 4];
+        let flat: [[f32; 4]; 4] = [theme::SURFACE_APP(); 4];
         if self.ground_seeded && self.landing_in_flight() {
             return self.ground_applied;
         }
         match self.page.cells.get(self.focus).and_then(|c| c.blur) {
             Some(blur) => AmbientWash::keyed(blur, PageGround::CARD_W),
-            None if self.ground_seeded && self.ground_applied != FLAT && self.page.colours_pending(self.focus) => {
+            None if self.ground_seeded && self.ground_applied != flat && self.page.colours_pending(self.focus) => {
                 self.ground_applied
             }
-            None => FLAT,
+            None => flat,
         }
     }
 
@@ -1633,7 +1633,7 @@ impl<H: ContentLike> Screen<H> for WatchlistScreen {
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         // The app's ground first, as every owned page lays it: `PageGround::draw` skips a ground
         // resolved to the flat app surface (the read-outs) because this clear already painted it.
-        plx_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
+        plx_gfx::gfx::frame_clear(theme::CLEAR_RGB().0, theme::CLEAR_RGB().1, theme::CLEAR_RGB().2);
         let p = f.painter.alpha(f.page_alpha);
         self.ground.draw(p, Rect::FULL);
         self.stack.view(&self.page).paint(f);

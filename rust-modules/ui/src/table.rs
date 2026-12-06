@@ -481,7 +481,10 @@ const LABEL_INSET: f32 = CHECK_W + GAP;
 pub const PILL_RAD: f32 = 18.0;
 /// Pill inset from the row's top/bottom. `pub` for the [`ROW_H`] caller shape.
 pub const PILL_INSET: f32 = 3.0;
-const PANEL_BG: [f32; 4] = theme::SURFACE_PANEL; // opaque panel colour — fade masks + badge knockout
+#[allow(non_snake_case)]
+fn PANEL_BG() -> [f32; 4] {
+    theme::SURFACE_PANEL()
+} // opaque panel colour — fade masks + badge knockout
 /// Air between two chips of one right-aligned badge run (a subtitle row's `FORCED` + `SDH`).
 const BADGE_GAP: f32 = 10.0;
 const ACCESSORY_GAP: f32 = 14.0;
@@ -772,7 +775,7 @@ impl TableView {
             ROW_H_TALL
         }
     }
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             sections: Vec::new(),
             empty_text: None,
@@ -781,7 +784,7 @@ impl TableView {
             compact: false,
             tall: false,
             board: false,
-            header_ink: theme::TEXT_TERTIARY,
+            header_ink: theme::TEXT_TERTIARY(),
             min_panel_w: MENU_MIN_W,
             hl_top: Spring::at(0.0),
             hl_bot: Spring::at(0.0),
@@ -1249,7 +1252,7 @@ impl TableView {
     pub fn fit_notes(&self, frame_w: f32, measure: &dyn plx_machine::machine::Measure) {
         let w = Self::note_column_w(frame_w);
         for row in self.sections.iter().flat_map(|s| s.rows.iter()).filter(|r| r.is_note()) {
-            let lines = crate::text_view::TextView::new(&row.label, theme::size::CAPTION, theme::TEXT_TERTIARY)
+            let lines = crate::text_view::TextView::new(&row.label, theme::size::CAPTION, theme::TEXT_TERTIARY())
                 .with_measure(measure)
                 .line_count(w);
             row.note_lines.set(lines.clamp(1, u8::MAX as usize) as u8);
@@ -1612,7 +1615,7 @@ impl TableView {
             Label::new(
                 self.empty_text.as_ref().map_or_else(|| plx_platform::i18n::msg::widgets_tracks_empty_c().as_ptr(), |s| s.as_ptr()),
                 theme::size::BODY,
-                theme::TEXT_TERTIARY,
+                theme::TEXT_TERTIARY(),
             )
             .h(HAlign::Center)
             .draw(p, frame);
@@ -1638,9 +1641,9 @@ impl TableView {
         // the bottom edge fades a panel's rows out before its scissor; a page has no such edge
         let bottom_alpha = |ink_bot: f32, pad: f32| if page { 1.0 } else { edge_alpha(ink_bot, vis_bot, pad) };
 
-        let white = theme::TEXT_PRIMARY;
-        let dimc = theme::TEXT_TERTIARY; // was #8a8a8e; unified onto the tertiary grey
-        let ink = crate::ACCENT_INK; // text/glyph over the light pill
+        let white = theme::TEXT_PRIMARY();
+        let dimc = theme::TEXT_TERTIARY(); // was #8a8a8e; unified onto the tertiary grey
+        let ink = crate::ACCENT_INK(); // text/glyph over the light pill
         let content_x = frame.x + SIDE + CONTENT_PAD;
         let text_right = frame.x + frame.w - SIDE - CONTENT_PAD;
 
@@ -1663,8 +1666,8 @@ impl TableView {
             // by the same coverage rule the ink uses so a pill travelling between the two changes
             // fill as it arrives; exactly `ACCENT` when no row opts in
             let fill = match self.ghost_cover() {
-                g if g <= 0.0 => crate::ACCENT,
-                g => theme::cross(crate::ACCENT, theme::OVERLAY_FOCUS_PILL, g),
+                g if g <= 0.0 => crate::ACCENT(),
+                g => theme::cross(crate::ACCENT(), theme::OVERLAY_FOCUS_PILL, g),
             };
             self.group_painter(p.alpha(fade), self.section_of_row(self.sel)).rrect(
                 pill,
@@ -1834,7 +1837,7 @@ impl TableView {
             };
             // a disabled row keeps its soft ink under the pill (the ghost): secondary, not near-black
             let base = if row.disabled {
-                on_pill(theme::DISABLED.label, theme::TEXT_SECONDARY)
+                on_pill(theme::DISABLED().label, theme::TEXT_SECONDARY())
             } else {
                 on_pill(if row.dim { dimc } else { white }, ink)
             };
@@ -2013,7 +2016,7 @@ impl TableView {
             // while the badges sat on the title's line: right-aligned and row-centred, a chip now
             // occupies the sub-line's band too, and an unbounded sub-line would run under it.
             if !row.detail.is_empty() {
-                let sub = if row.disabled { theme::DISABLED.label } else { on_pill(dimc, theme::scrim_black(0.6)) };
+                let sub = if row.disabled { theme::DISABLED().label } else { on_pill(dimc, theme::scrim_black(0.6)) };
                 let detail = plx_gfx::text::elide_by(&row.detail, text_w, false, |t| {
                     measure.width_str(t, theme::size::CAPTION, false)
                 });
@@ -2098,14 +2101,14 @@ impl TableView {
 /// knock a chip out of, so its chip keeps its rest colours (like its label and sub-line do).
 fn chip_ground(row: &Row, cover: f32, ink: [f32; 4]) -> ([f32; 4], [f32; 4]) {
     if row.disabled {
-        return (theme::OVERLAY_BORDER, PANEL_BG);
+        return (theme::OVERLAY_BORDER, PANEL_BG());
     }
     let mix = |rest: [f32; 4], over: [f32; 4]| match cover {
         c if c <= 0.0 => rest,
         c if c >= 1.0 => over,
         c => theme::cross(rest, over, c),
     };
-    (mix(theme::OVERLAY_BORDER, ink), mix(PANEL_BG, crate::ACCENT))
+    (mix(theme::OVERLAY_BORDER, ink), mix(PANEL_BG(), crate::ACCENT()))
 }
 
 /// The ink of a row's trailing read-out ([`Row::readout`]): one step behind the row's label, so it
@@ -2117,14 +2120,14 @@ fn chip_ground(row: &Row, cover: f32, ink: [f32; 4]) -> ([f32; 4], [f32; 4]) {
 /// [`theme::TEXT_TERTIARY`] under the ghost ([`Row::disabled`]).
 fn row_value_ink(row: &Row, focused: bool) -> [f32; 4] {
     if row.disabled {
-        return if focused { theme::DISABLED.label } else { theme::DISABLED.value };
+        return if focused { theme::DISABLED().label } else { theme::DISABLED().value };
     }
     match (focused, row.dim, row.value_dim) {
         (true, false, false) => theme::ROW_VALUE_INK_ON,
-        (true, _, _) => theme::ROW_VALUE_INK_ON_DIM,
-        (false, true, _) => theme::ROW_VALUE_INK_DIM,
-        (false, false, false) => theme::TEXT_SECONDARY,
-        (false, false, true) => theme::TEXT_TERTIARY,
+        (true, _, _) => theme::ROW_VALUE_INK_ON_DIM(),
+        (false, true, _) => theme::ROW_VALUE_INK_DIM(),
+        (false, false, false) => theme::TEXT_SECONDARY(),
+        (false, false, true) => theme::TEXT_TERTIARY(),
     }
 }
 
@@ -2145,16 +2148,16 @@ mod tests {
             "a dim row's read-out must not keep the live row's ink",
         );
         assert!(
-            row_value_ink(&dimmed, false)[3] < theme::TEXT_TERTIARY[3],
+            row_value_ink(&dimmed, false)[3] < theme::TEXT_TERTIARY()[3],
             "a dim row's read-out sits a step behind its dim label",
         );
         // an undimmed, unquietened read-out is unchanged
         let plain = Row::new("Audio").value("English");
-        assert_eq!(row_value_ink(&plain, false), theme::TEXT_SECONDARY);
+        assert_eq!(row_value_ink(&plain, false), theme::TEXT_SECONDARY());
         assert_eq!(row_value_ink(&plain, true), theme::ROW_VALUE_INK_ON);
         // over the focused pill a dim row's read-out takes the quiet rung
         let dim_plain = Row::new("Audio").value("English").dim(true);
-        assert_eq!(row_value_ink(&dim_plain, true), theme::ROW_VALUE_INK_ON_DIM);
+        assert_eq!(row_value_ink(&dim_plain, true), theme::ROW_VALUE_INK_ON_DIM());
     }
 
     #[test]
@@ -2900,33 +2903,33 @@ mod tests {
     fn a_disabled_row_under_the_pill_draws_a_ghost_and_not_the_solid_focus() {
         let _serial = plx_base::testlock::serial();
         let (solid_pill, solid) = ghost_frame(&ghost_rows(0, true));
-        assert_eq!(solid_pill, Some(crate::ACCENT[3]), "a usable row is under the solid pill");
-        assert_eq!(ink_of(&solid, "Live"), crate::ACCENT_INK, "and its label is the pill's near-black ink");
-        assert_eq!(ink_of(&solid, "Gone"), theme::TEXT_TERTIARY, "the disabled row off the pill is the dim row");
-        assert_eq!(ink_of(&solid, "Withdrawn"), theme::ROW_VALUE_INK_DIM, "and its reason is the dim row's, as the doc says");
+        assert_eq!(solid_pill, Some(crate::ACCENT()[3]), "a usable row is under the solid pill");
+        assert_eq!(ink_of(&solid, "Live"), crate::ACCENT_INK(), "and its label is the pill's near-black ink");
+        assert_eq!(ink_of(&solid, "Gone"), theme::TEXT_TERTIARY(), "the disabled row off the pill is the dim row");
+        assert_eq!(ink_of(&solid, "Withdrawn"), theme::ROW_VALUE_INK_DIM(), "and its reason is the dim row's, as the doc says");
 
         let (ghost_pill, ghost) = ghost_frame(&ghost_rows(1, true));
         // the ghost alpha is a lerp that lands within an ulp of the constant, not on it
         assert!((ghost_pill.unwrap() - theme::OVERLAY_FOCUS_PILL[3]).abs() < 1e-5, "the pill under a disabled row is the ghost: {ghost_pill:?}");
         assert!(ghost_pill < solid_pill);
-        assert_eq!(ink_of(&ghost, "Gone"), theme::TEXT_SECONDARY, "its label stays light on the ghost pill");
-        assert_eq!(ink_of(&ghost, "Withdrawn"), theme::TEXT_TERTIARY, "and its reason stays quiet");
-        assert_eq!(ink_of(&ghost, Badge::Sdh.text()), theme::TEXT_SECONDARY, "and so does its chip's label");
+        assert_eq!(ink_of(&ghost, "Gone"), theme::TEXT_SECONDARY(), "its label stays light on the ghost pill");
+        assert_eq!(ink_of(&ghost, "Withdrawn"), theme::TEXT_TERTIARY(), "and its reason stays quiet");
+        assert_eq!(ink_of(&ghost, Badge::Sdh.text()), theme::TEXT_SECONDARY(), "and so does its chip's label");
         // the chip keeps its rest ground and keyline under the ghost; a usable row's chip over the solid pill takes the pill's
-        let ink = crate::ACCENT_INK;
-        assert_eq!(chip_ground(&Row::new("x").disabled(true), 1.0, ink), (theme::OVERLAY_BORDER, PANEL_BG));
-        assert_ne!(chip_ground(&Row::new("x").disabled(true), 1.0, ink).1, crate::ACCENT, "not the solid pill's fill");
+        let ink = crate::ACCENT_INK();
+        assert_eq!(chip_ground(&Row::new("x").disabled(true), 1.0, ink), (theme::OVERLAY_BORDER, PANEL_BG()));
+        assert_ne!(chip_ground(&Row::new("x").disabled(true), 1.0, ink).1, crate::ACCENT(), "not the solid pill's fill");
         assert_ne!(chip_ground(&Row::new("x").disabled(true), 1.0, ink).0, ink, "nor its near-black ring");
-        assert_eq!(chip_ground(&Row::new("x"), 1.0, ink), (ink, crate::ACCENT), "a usable row's chip is unchanged");
-        assert_eq!(chip_ground(&Row::new("x"), 0.0, ink), (theme::OVERLAY_BORDER, PANEL_BG));
-        assert_ne!(ink_of(&ghost, "Gone"), crate::ACCENT_INK, "not the solid pill's near-black, which reads as pressable");
+        assert_eq!(chip_ground(&Row::new("x"), 1.0, ink), (ink, crate::ACCENT()), "a usable row's chip is unchanged");
+        assert_eq!(chip_ground(&Row::new("x"), 0.0, ink), (theme::OVERLAY_BORDER, PANEL_BG()));
+        assert_ne!(ink_of(&ghost, "Gone"), crate::ACCENT_INK(), "not the solid pill's near-black, which reads as pressable");
 
         // the same row, not disabled (a plain dim one), is under the solid pill with the near-black ink
         let mut dimmed = ghost_rows(1, false);
         dimmed.sections[0].rows[1].dim = true;
         let (dim_pill, dim) = ghost_frame(&dimmed);
-        assert_eq!(dim_pill, Some(crate::ACCENT[3]));
-        assert_eq!(ink_of(&dim, "Gone"), crate::ACCENT_INK);
+        assert_eq!(dim_pill, Some(crate::ACCENT()[3]));
+        assert_eq!(ink_of(&dim, "Gone"), crate::ACCENT_INK());
     }
 
     /// **A table with no disabled row draws exactly what it drew**: the pill is `ACCENT` itself (no crossing), every
@@ -2937,10 +2940,10 @@ mod tests {
         let t = ghost_rows(1, false);
         assert_eq!(t.ghost_cover(), 0.0);
         let (pill, runs) = ghost_frame(&t);
-        assert_eq!(pill, Some(crate::ACCENT[3]));
-        assert_eq!(ink_of(&runs, "Gone"), crate::ACCENT_INK);
+        assert_eq!(pill, Some(crate::ACCENT()[3]));
+        assert_eq!(ink_of(&runs, "Gone"), crate::ACCENT_INK());
         assert_eq!(ink_of(&runs, "Withdrawn"), theme::ROW_VALUE_INK_ON, "a read-out over the solid pill is the quiet rung of its ink");
-        assert_eq!(ink_of(&runs, "Live"), theme::TEXT_PRIMARY);
+        assert_eq!(ink_of(&runs, "Live"), theme::TEXT_PRIMARY());
     }
 
     /// **The pill changes fill as it ARRIVES**, by the coverage rule the ink uses: solid while it is still on the live

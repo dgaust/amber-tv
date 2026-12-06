@@ -232,7 +232,7 @@ impl LegalIndex {
         let mut form = FormTable::new(super::registry::BAND);
         form.table.compact = false;
         form.table.board_metrics(true);
-        form.table.header_ink = theme::TEXT_READING;
+        form.table.header_ink = theme::TEXT_READING();
         form.set(legal_form(), None);
         form.table.list_focused = true;
         let sel = form.key_at(form.table.sel.max(0) as usize).unwrap_or(RowKey(0));
@@ -1308,7 +1308,7 @@ mod tests {
                     out.push(format!("{tag} {title:?}: a two-line title did not move the sentence down"));
                 }
                 // the sentence fits the room left above the action slot
-                let sentence_h = plx_ui::text_view::TextView::new(subtitle, layout_copy_size(), plx_ui::theme::TEXT_READING)
+                let sentence_h = plx_ui::text_view::TextView::new(subtitle, layout_copy_size(), plx_ui::theme::TEXT_READING())
                     .leading(layout_copy_size() as f32 + plx_ui::theme::space::XS)
                     .max_lines(12).with_measure(&ShippedMeasure).measure_h(layout.narrative.w);
                 if sentence_h > copy.h { out.push(format!("{tag} {title:?}: the sentence ({sentence_h}px) overflows {}px", copy.h)); }
@@ -1335,7 +1335,7 @@ mod tests {
             let _guard = language_on_this_thread_for_test(language);
             let frame = layout.narrative_copy_frame(true, plx_platform::i18n::msg::settings_legal_title(), layout.action.y, &ShippedMeasure);
             for id in Page::ALL.into_iter().map(Some).chain([None]) {
-                let view = TextView::new(index_sentence(id), plx_ui::theme::size::LABEL, plx_ui::theme::TEXT_READING)
+                let view = TextView::new(index_sentence(id), plx_ui::theme::size::LABEL, plx_ui::theme::TEXT_READING())
                     .leading(leading).max_lines(plx_ui::follow_copy::FOLLOW_LINES + 1).with_measure(&ShippedMeasure);
                 let lines = (view.measure_h(layout.narrative.w) / leading).round() as usize;
                 if lines > plx_ui::follow_copy::FOLLOW_LINES { out.push(format!("{} {id:?}: {lines} lines", language.tag())); }

@@ -203,5 +203,5 @@ pub fn draw_dev_blocked(p: Painter, dy: f32) {
     let band = BLOCK_H - page_header::HEIGHT;
     let cy = HEADER_TOP + page_header::HEIGHT + band * 0.5 + dy;
     let y = plx_gfx::text::text_vcenter_y(CUE_SIZE, 0, cy);
-    p.text(dev_blocked_text().as_ptr(), page_header::TEXT_X0, y, CUE_SIZE, theme::TEXT_SECONDARY, 0, 0);
+    p.text(dev_blocked_text().as_ptr(), page_header::TEXT_X0, y, CUE_SIZE, theme::TEXT_SECONDARY(), 0, 0);
 }

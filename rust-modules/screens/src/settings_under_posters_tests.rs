@@ -469,11 +469,11 @@ fn the_picture_draws_each_kinds_whole_column_at_its_opacity() {
     let alpha = |runs: &[plx_ui::draw_census::Run], text: &str| runs.iter().find(|r| r.text == text).unwrap_or_else(|| panic!("{text:?} not drawn")).ink[3];
     let full = alphas([1.0, 1.0]);
     let dimmed = alphas([1.0, DIM]);
-    for (text, rest) in [("MOVIE", theme::TEXT_READING), ("Movie", theme::TEXT_PRIMARY), (&*format!("2024 {DOT} 1h 52m"), theme::CAPTION_DETAIL_INK)] {
+    for (text, rest) in [("MOVIE", theme::TEXT_READING()), ("Movie", theme::TEXT_PRIMARY()), (&*format!("2024 {DOT} 1h 52m"), theme::CAPTION_DETAIL_INK)] {
         assert_eq!(alpha(&full, text), rest[3], "{text}: full strength is its own ink");
         assert_eq!(alpha(&dimmed, text), rest[3], "{text}: the chosen column is untouched");
     }
-    for (text, rest) in [("TV SHOW", theme::TEXT_READING), ("Show", theme::TEXT_PRIMARY), (&*format!("2019 {DOT} 6 seasons"), theme::CAPTION_DETAIL_INK)] {
+    for (text, rest) in [("TV SHOW", theme::TEXT_READING()), ("Show", theme::TEXT_PRIMARY()), (&*format!("2019 {DOT} 6 seasons"), theme::CAPTION_DETAIL_INK)] {
         assert!((alpha(&dimmed, text) - rest[3] * DIM).abs() < 1e-4, "{text}: caption, title and line of the other column are at {DIM}: {} vs {}", alpha(&dimmed, text), rest[3]);
     }
 }
@@ -873,7 +873,7 @@ fn every_under_posters_string_fits_in_every_language() {
             let frame = layout.narrative_copy_frame(true, title, layout.action.y, &ShippedMeasure);
             let drop = layout.copy_cap_drop(theme::size::LABEL, &ShippedMeasure);
             let leading = theme::size::LABEL as f32 + theme::space::XS;
-            let view = TextView::new(&copy, theme::size::LABEL, theme::TEXT_READING)
+            let view = TextView::new(&copy, theme::size::LABEL, theme::TEXT_READING())
                 .leading(leading)
                 .max_lines(plx_ui::follow_copy::FOLLOW_LINES + 1)
                 .with_measure(&ShippedMeasure);
@@ -1280,7 +1280,7 @@ fn the_kind_captions_wear_the_section_header_look_under_every_setting() {
             let kinds: Vec<_> = runs.iter().filter(|r| r.text == "MOVIE" || r.text == "TV SHOW").collect();
             assert_eq!(kinds.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["MOVIE", "TV SHOW"], "{value:?} sorted={sorted}");
             for r in kinds {
-                assert_eq!((r.size, r.bold, r.ink), (theme::size::CAPTION, false, theme::TEXT_READING), "{r:?}");
+                assert_eq!((r.size, r.bold, r.ink), (theme::size::CAPTION, false, theme::TEXT_READING()), "{r:?}");
             }
         }
     }

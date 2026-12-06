@@ -132,7 +132,7 @@ fn count_keys(shelves: &[plx_data::search::Shelf]) -> [Option<(Kind, usize)>; 5]
 }
 
 pub(super) fn draw<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>) {
-    plx_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
+    plx_gfx::gfx::frame_clear(theme::CLEAR_RGB().0, theme::CLEAR_RGB().1, theme::CLEAR_RGB().2);
     let p = f.painter.alpha(f.page_alpha);
     screen.ground.draw(p, Rect::FULL);
     field(screen, f, p);
@@ -190,9 +190,9 @@ fn field<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p: 
     let blank = data.query.trim().is_empty();
     let hot = screen.hot.pos;
     let ink = if blank {
-        theme::cross(theme::TEXT_TERTIARY, theme::TEXT_SECONDARY, hot)
+        theme::cross(theme::TEXT_TERTIARY(), theme::TEXT_SECONDARY(), hot)
     } else {
-        theme::cross(theme::TEXT_SECONDARY, ink_target(screen.editing), hot)
+        theme::cross(theme::TEXT_SECONDARY(), ink_target(screen.editing), hot)
     };
     let (run_dx, caret_dx) = run_layout(
         data.run_w,
@@ -222,8 +222,8 @@ fn field<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p: 
                     cap_base - cap_top,
                 ),
                 0.0,
-                theme::TEXT_PRIMARY,
-                theme::TEXT_PRIMARY,
+                theme::TEXT_PRIMARY(),
+                theme::TEXT_PRIMARY(),
                 0.0,
             );
         }
@@ -234,14 +234,14 @@ fn field<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p: 
                 rect.x + caret_dx + CARET_W + GHOST_GAP,
                 y,
                 theme::size::BODY,
-                theme::cross(theme::TEXT_TERTIARY, theme::TEXT_SECONDARY, hot),
+                theme::cross(theme::TEXT_TERTIARY(), theme::TEXT_SECONDARY(), hot),
                 0,
                 0,
             );
         }
     }
     if let Some(line) = &data.scope_line {
-        Label::new(line.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY).draw(
+        Label::new(line.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY()).draw(
             p,
             Rect::new(
                 rect.x,
@@ -259,7 +259,7 @@ fn recents<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p
     Label::new(
         plx_platform::i18n::msg::browse_search_recents_c().as_ptr(),
         theme::size::CAPTION,
-        theme::TEXT_TERTIARY,
+        theme::TEXT_TERTIARY(),
     )
     .draw(
         p,
@@ -290,7 +290,7 @@ fn recents<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p
                 ),
                 plx_ui::table::PILL_RAD,
                 plx_ui::table::PILL_RAD,
-                theme::ACCENT,
+                theme::ACCENT(),
             );
         }
         let Some(run) = screen.render.recent_runs.get(index) else {
@@ -300,9 +300,9 @@ fn recents<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p
             run.as_ptr(),
             theme::size::HEADLINE,
             if focused {
-                theme::ACCENT_INK
+                theme::ACCENT_INK()
             } else {
-                theme::TEXT_PRIMARY
+                theme::TEXT_PRIMARY()
             },
         )
         .bold()
@@ -354,11 +354,11 @@ fn empty<H: SearchLike>(screen: &SearchScreen, f: &DrawFrame<'_, '_, H>, p: Pain
     let hh = f.cx.measure.cap_h(theme::size::CAPTION);
     let sh = f.cx.measure.cap_h(theme::size::TITLE);
     let (header_y, statement_y) = empty_pair(rect, hh, sh);
-    Label::new(header.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY)
+    Label::new(header.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY())
         .h(HAlign::Center)
         .v(VAlign::CapTop)
         .draw(p, Rect::new(rect.x, header_y, rect.w, 0.0));
-    Label::new(statement.as_ptr(), theme::size::TITLE, theme::TEXT_HEADING)
+    Label::new(statement.as_ptr(), theme::size::TITLE, theme::TEXT_HEADING())
         .bold()
         .h(HAlign::Center)
         .v(VAlign::CapTop)
@@ -488,7 +488,7 @@ fn descent_pad(box_h: f32, full_h: f32, cap_top: f32, cap_base: f32) -> f32 {
 
 fn ink_target(editing: bool) -> [f32; 4] {
     if editing {
-        theme::FIELD_EDITING_INK
+        theme::FIELD_EDITING_INK()
     } else {
         theme::FIELD_WAITING_INK
     }
@@ -721,18 +721,18 @@ mod tests {
     #[test]
     fn ink_target_picks_pure_white_off_editing_and_the_editing_stop_on() {
         assert_eq!(ink_target(false), theme::FIELD_WAITING_INK);
-        assert_eq!(ink_target(true), theme::FIELD_EDITING_INK);
-        assert_ne!(theme::FIELD_WAITING_INK, theme::FIELD_EDITING_INK);
+        assert_eq!(ink_target(true), theme::FIELD_EDITING_INK());
+        assert_ne!(theme::FIELD_WAITING_INK, theme::FIELD_EDITING_INK());
     }
 
     #[test]
     fn focus_is_carried_by_a_wide_ink_step_and_nothing_else() {
-        let idle = theme::cross(theme::TEXT_SECONDARY, ink_target(false), 0.0);
-        assert_eq!(idle, theme::TEXT_SECONDARY);
-        let waiting = theme::cross(theme::TEXT_SECONDARY, ink_target(false), 1.0);
-        let editing = theme::cross(theme::TEXT_SECONDARY, ink_target(true), 1.0);
+        let idle = theme::cross(theme::TEXT_SECONDARY(), ink_target(false), 0.0);
+        assert_eq!(idle, theme::TEXT_SECONDARY());
+        let waiting = theme::cross(theme::TEXT_SECONDARY(), ink_target(false), 1.0);
+        let editing = theme::cross(theme::TEXT_SECONDARY(), ink_target(true), 1.0);
         assert_eq!(waiting, theme::FIELD_WAITING_INK);
-        assert_eq!(editing, theme::FIELD_EDITING_INK);
+        assert_eq!(editing, theme::FIELD_EDITING_INK());
         let luma = |c: [f32; 4]| (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) * c[3];
         assert!(luma(waiting) - luma(idle) > 0.15);
         assert!(luma(editing) - luma(idle) > 0.15);
@@ -1126,16 +1126,16 @@ mod tests {
         let bare = runs("Movies", "12 results", "", 1.0);
         assert_eq!(bare.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["Movies", "\u{b7}", "12 results"]);
         assert_eq!(bare[0].at.x, MARGIN_X);
-        assert_eq!((bare[0].size, bare[0].bold, bare[0].ink), (theme::size::HEADLINE, true, theme::TEXT_HEADING));
-        assert_eq!(bare[1].ink, theme::TEXT_SEPARATOR);
-        assert_eq!((bare[2].size, bare[2].bold, bare[2].ink), (theme::size::BODY, false, theme::TEXT_TERTIARY));
+        assert_eq!((bare[0].size, bare[0].bold, bare[0].ink), (theme::size::HEADLINE, true, theme::TEXT_HEADING()));
+        assert_eq!(bare[1].ink, theme::TEXT_SEPARATOR());
+        assert_eq!((bare[2].size, bare[2].bold, bare[2].ink), (theme::size::BODY, false, theme::TEXT_TERTIARY()));
         gaps_are_the_pad(&bare);
         // a borrowed source is a second note on the same pad, and only it fades with the owner
         let shared = runs("Movies", "12 results", "friend", 0.5);
         assert_eq!(shared.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["Movies", "\u{b7}", "12 results", "\u{b7}", "friend"]);
         gaps_are_the_pad(&shared);
-        assert_eq!(shared[2].ink, theme::TEXT_TERTIARY, "the count does not fade");
-        assert!((shared[4].ink[3] - theme::TEXT_TERTIARY[3] * 0.5).abs() < 1e-4, "the source rides the owner's alpha: {:?}", shared[4].ink);
+        assert_eq!(shared[2].ink, theme::TEXT_TERTIARY(), "the count does not fade");
+        assert!((shared[4].ink[3] - theme::TEXT_TERTIARY()[3] * 0.5).abs() < 1e-4, "the source rides the owner's alpha: {:?}", shared[4].ink);
         // a hidden count is ABSENT: the title alone, no dot
         assert_eq!(runs("Collections", "", "", 1.0).len(), 1);
     }

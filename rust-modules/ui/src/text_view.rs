@@ -587,7 +587,7 @@ impl<'a> TextView<'a> {
     /// `w`-wide column to `drawn_h`: `TEXT_SECONDARY` while `marked` (the block holds a pressed
     /// focus), `TEXT_TERTIARY` otherwise. The pair to [`fade_for_more`](Self::fade_for_more).
     pub fn draw_more(&self, p: Painter, x: f32, top: f32, w: f32, drawn_h: f32, marked: bool) {
-        let ink = if marked { crate::theme::TEXT_SECONDARY } else { crate::theme::TEXT_TERTIARY };
+        let ink = if marked { crate::theme::TEXT_SECONDARY() } else { crate::theme::TEXT_TERTIARY() };
         // A right-to-left block's last line ends at the LEFT, and dissolves there (`draw`).
         let side = if self.is_rtl() { HAlign::Left } else { HAlign::Right };
         Label::new(more_mark().as_ptr(), self.sz, ink).bold().h(side).v(VAlign::CapTop)
@@ -820,7 +820,7 @@ mod tests {
         }
         let _guard = ForbidLive::enter();
         let word = "Фільмаграфія";
-        let view = TextView::new(word, theme::size::HERO, theme::TEXT_PRIMARY)
+        let view = TextView::new(word, theme::size::HERO, theme::TEXT_PRIMARY())
             .with_measure(&Measure).break_long_words();
         let full = view.wrap(50.0);
         assert!(!full.truncated);
@@ -830,7 +830,7 @@ mod tests {
         let shortened = view.max_lines(2).wrap(50.0);
         assert!(shortened.truncated, "a real line limit must still report hidden text");
         assert_eq!(shortened.lines.len(), 2);
-        let prose = TextView::new("A Фільмаграфія Z", theme::size::BODY, theme::TEXT_PRIMARY)
+        let prose = TextView::new("A Фільмаграфія Z", theme::size::BODY, theme::TEXT_PRIMARY())
             .with_measure(&Measure).break_long_words().wrap(50.0);
         assert_eq!(prose.lines.iter().map(|s| s.to_str().unwrap()).collect::<Vec<_>>(),
             ["A", "Фільм", "аграф", "ія Z"]);
@@ -876,8 +876,8 @@ mod tests {
         }
         let samples = ["one two three four five six seven eight nine", "abcdefghijklmnopqrstuvw", "éclair 漢字 first second third"];
         for text in samples {
-            let build = || TextView::new(text, theme::size::BODY, theme::TEXT_PRIMARY)
-                .leading(34.0).max_lines(2).lead_quiet("Prefix", theme::TEXT_SECONDARY);
+            let build = || TextView::new(text, theme::size::BODY, theme::TEXT_PRIMARY())
+                .leading(34.0).max_lines(2).lead_quiet("Prefix", theme::TEXT_SECONDARY());
             let live = build().wrap(180.0);
             let _forbid = ForbidLive::enter();
             let measured = build().with_measure(&Fallback);
@@ -918,7 +918,7 @@ mod tests {
         // A text of its own, so the memo cannot already hold it.
         let text = "zq-live-memo alpha beta gamma delta epsilon zeta eta theta iota";
         let frame = || {
-            TextView::new(text, theme::size::BODY, theme::TEXT_PRIMARY)
+            TextView::new(text, theme::size::BODY, theme::TEXT_PRIMARY())
                 .max_lines(2)
                 .with_measure(&font)
                 .wrap(211.0)
@@ -946,9 +946,9 @@ mod tests {
         }
         let _serial = plx_base::testlock::serial();
         let frame = Rect::new(30.0, 10.0, 200.0, 0.0);
-        let view = TextView::new("alpha beta gamma delta epsilon zeta eta theta", theme::size::BODY, theme::TEXT_PRIMARY)
+        let view = TextView::new("alpha beta gamma delta epsilon zeta eta theta", theme::size::BODY, theme::TEXT_PRIMARY())
             .max_lines(1)
-            .trailing("MORE", theme::TEXT_PRIMARY)
+            .trailing("MORE", theme::TEXT_PRIMARY())
             .with_measure(&Tens);
         let runs = crate::draw_census::capture_runs(|| {
             view.draw(Painter::recording(), frame);
@@ -982,7 +982,7 @@ mod tests {
         for live in [false, true] {
             let font = Counting(Cell::new(0), live);
             let view = || TextView::new("zq-width-memo alpha beta gamma delta epsilon",
-                theme::size::BODY, theme::TEXT_PRIMARY).max_lines(2).with_measure(&font);
+                theme::size::BODY, theme::TEXT_PRIMARY()).max_lines(2).with_measure(&font);
             let first = view();
             let wrapped = first.wrap(211.0);
             let expected = wrapped.lines.last().unwrap().as_bytes().len() as f32
@@ -1000,7 +1000,7 @@ mod tests {
     #[test]
     fn a_forbidden_live_wrap_traps_even_a_warm_global_memo() {
         let _serial = plx_base::testlock::serial();
-        let view = || TextView::new("warm live wrap", theme::size::BODY, theme::TEXT_PRIMARY);
+        let view = || TextView::new("warm live wrap", theme::size::BODY, theme::TEXT_PRIMARY());
         view().measure_h(200.0);
         let _forbid = ForbidLive::enter();
         assert!(std::panic::catch_unwind(|| view().measure_h(200.0)).is_err());
@@ -1037,8 +1037,8 @@ mod tests {
     /// came last is the one that survives, in both orders.
     #[test]
     fn the_two_truncation_affordances_cannot_be_stacked() {
-        let faded = TextView::new("x", theme::size::BODY, theme::TEXT_PRIMARY)
-            .trailing("MORE", theme::TEXT_PRIMARY)
+        let faded = TextView::new("x", theme::size::BODY, theme::TEXT_PRIMARY())
+            .trailing("MORE", theme::TEXT_PRIMARY())
             .fade_last(120.0);
         assert!(
             faded.trailing.is_none(),
@@ -1046,9 +1046,9 @@ mod tests {
         );
         assert_eq!(faded.fade_last, 120.0);
 
-        let inline = TextView::new("x", theme::size::BODY, theme::TEXT_PRIMARY)
+        let inline = TextView::new("x", theme::size::BODY, theme::TEXT_PRIMARY())
             .fade_last(120.0)
-            .trailing("MORE", theme::TEXT_PRIMARY);
+            .trailing("MORE", theme::TEXT_PRIMARY());
         assert!(inline.trailing.is_some());
         assert_eq!(
             inline.fade_last, 0.0,
@@ -1072,13 +1072,13 @@ mod tests {
         let close = |a: f32, b: f32| (a - b).abs() < 0.1;
         for lines in 1..=5 {
             let n = lines as f32;
-            let led = TextView::new("x", theme::size::BODY, theme::TEXT_PRIMARY).leading(40.0);
+            let led = TextView::new("x", theme::size::BODY, theme::TEXT_PRIMARY()).leading(40.0);
             let (got, want) = (led.last_line_cap_y(top, n * 40.0), top + (n - 1.0) * 40.0);
             assert!(
                 close(got, want),
                 "explicit leading: {lines} line(s) put the mark at {got}, not {want}"
             );
-            let derived = TextView::new("x", theme::size::BODY, theme::TEXT_PRIMARY);
+            let derived = TextView::new("x", theme::size::BODY, theme::TEXT_PRIMARY());
             let lh = theme::size::BODY as f32 * 1.32;
             let (got, want) = (derived.last_line_cap_y(top, n * lh), top + (n - 1.0) * lh);
             assert!(
@@ -1092,7 +1092,7 @@ mod tests {
     /// About card, the one tuning this number ever had, must still come out to the pixel it did.
     #[test]
     fn the_fade_band_is_ink_relative_and_reproduces_the_about_card() {
-        let band = |sz| TextView::new("x", sz, theme::TEXT_PRIMARY).fade_band();
+        let band = |sz| TextView::new("x", sz, theme::TEXT_PRIMARY()).fade_band();
         assert_eq!(
             band(theme::size::CAPTION),
             150.0,
@@ -1130,7 +1130,7 @@ mod tests {
     fn an_rtl_paragraph_draws_right_aligned_and_keeps_its_direction_on_every_line() {
         let _serial = plx_base::testlock::serial();
         let frame = Rect::new(30.0, 10.0, 120.0, 0.0);
-        let view = TextView::new("عرض جديد على Netflix الليلة", theme::size::CAPTION, theme::TEXT_PRIMARY)
+        let view = TextView::new("عرض جديد على Netflix الليلة", theme::size::CAPTION, theme::TEXT_PRIMARY())
             .with_measure(&TenPx);
         assert!(view.is_rtl());
         assert_eq!(lines_of(&view, frame.w), vec!["عرض جديد على", "\u{200F}Netflix", "الليلة"]);
@@ -1143,7 +1143,7 @@ mod tests {
             assert_eq!((r.align, r.at.x), (2, frame.x + frame.w), "{r:?}");
         }
 
-        let ltr = TextView::new("Netflix عرض جديد على الليلة", theme::size::CAPTION, theme::TEXT_PRIMARY)
+        let ltr = TextView::new("Netflix عرض جديد على الليلة", theme::size::CAPTION, theme::TEXT_PRIMARY())
             .with_measure(&TenPx);
         assert!(!ltr.is_rtl());
         assert!(lines_of(&ltr, frame.w).iter().all(|l| !l.starts_with('\u{200F}')));
@@ -1163,7 +1163,7 @@ mod tests {
     #[test]
     fn an_ltr_block_keeps_its_direction_on_a_wrapped_line_that_opens_with_rtl_text() {
         let _serial = plx_base::testlock::serial();
-        let view = TextView::new("Netflix عرض جديد على الليلة", theme::size::CAPTION, theme::TEXT_PRIMARY)
+        let view = TextView::new("Netflix عرض جديد على الليلة", theme::size::CAPTION, theme::TEXT_PRIMARY())
             .with_measure(&TenPx);
         assert!(!view.is_rtl());
         assert_eq!(lines_of(&view, 120.0), vec!["Netflix عرض", "\u{200E}جديد على", "\u{200E}الليلة"]);
@@ -1178,7 +1178,7 @@ mod tests {
         let frame = Rect::new(30.0, 10.0, 400.0, 0.0);
         let words = |w: &str| std::iter::repeat_n(w, 30).collect::<Vec<_>>().join(" ");
         for (text, rtl) in [(words("سلام"), true), (words("salam"), false)] {
-            let view = TextView::new(&text, theme::size::CAPTION, theme::TEXT_PRIMARY)
+            let view = TextView::new(&text, theme::size::CAPTION, theme::TEXT_PRIMARY())
                 .with_measure(&TenPx)
                 .max_lines(2)
                 .fade_for_more(20.0)
@@ -1212,9 +1212,9 @@ mod tests {
     fn an_rtl_trailing_run_stands_one_gap_left_of_the_last_line() {
         let _serial = plx_base::testlock::serial();
         let frame = Rect::new(30.0, 10.0, 200.0, 0.0);
-        let view = TextView::new("سلام عليكم ورحمة الله وبركاته يا أهل البيت الكرام", theme::size::BODY, theme::TEXT_PRIMARY)
+        let view = TextView::new("سلام عليكم ورحمة الله وبركاته يا أهل البيت الكرام", theme::size::BODY, theme::TEXT_PRIMARY())
             .max_lines(1)
-            .trailing("MORE", theme::TEXT_PRIMARY)
+            .trailing("MORE", theme::TEXT_PRIMARY())
             .with_measure(&TenPx);
         let runs = crate::draw_census::capture_runs(|| {
             view.draw(Painter::recording(), frame);
@@ -1232,7 +1232,7 @@ mod tests {
     fn a_line_is_placed_by_its_blocks_alignment_on_every_path() {
         let frame = Rect::new(30.0, 10.0, 200.0, 0.0);
         let at = |text: &str, align: HAlign| {
-            TextView::new(text, theme::size::BODY, theme::TEXT_PRIMARY).h(align).line_x(frame, 0.0, 50.0)
+            TextView::new(text, theme::size::BODY, theme::TEXT_PRIMARY()).h(align).line_x(frame, 0.0, 50.0)
         };
         assert_eq!(at("abc", HAlign::Left), 30.0);
         assert_eq!(at("abc", HAlign::Right), 180.0);
@@ -1249,17 +1249,17 @@ mod tests {
         let _guard = ForbidLive::enter();
         let frame = Rect::new(30.0, 10.0, 100.0, 0.0);
         let view = |align| {
-            TextView::new("aaaa bbbb cc dd", theme::size::BODY, theme::TEXT_PRIMARY).with_measure(&TenPx).h(align)
+            TextView::new("aaaa bbbb cc dd", theme::size::BODY, theme::TEXT_PRIMARY()).with_measure(&TenPx).h(align)
         };
         assert_eq!(lines_of(&view(HAlign::Left), 100.0), ["aaaa bbbb", "cc dd"], "the premise: two lines, 90 and 50");
         assert_eq!(view(HAlign::Left).ink_span(frame), (30.0, 120.0), "left: from the column edge to the widest line's end");
         assert_eq!(view(HAlign::Right).ink_span(frame), (40.0, 130.0), "right: the widest line ends at the column's right edge");
         assert_eq!(view(HAlign::Center).ink_span(frame), (35.0, 125.0), "centre: the widest line, centred");
-        let one = TextView::new("aaaa", theme::size::BODY, theme::TEXT_PRIMARY).with_measure(&TenPx);
+        let one = TextView::new("aaaa", theme::size::BODY, theme::TEXT_PRIMARY()).with_measure(&TenPx);
         assert_eq!(one.ink_span(frame), (30.0, 70.0), "a short line is its own width, not the column's");
-        let none = TextView::new("", theme::size::BODY, theme::TEXT_PRIMARY).with_measure(&TenPx);
+        let none = TextView::new("", theme::size::BODY, theme::TEXT_PRIMARY()).with_measure(&TenPx);
         assert_eq!(none.ink_span(frame), (30.0, 30.0), "no text, no ink");
-        let rtl = TextView::new("سلام عليكم", theme::size::BODY, theme::TEXT_PRIMARY).with_measure(&TenPx);
+        let rtl = TextView::new("سلام عليكم", theme::size::BODY, theme::TEXT_PRIMARY()).with_measure(&TenPx);
         assert_eq!(rtl.ink_span(frame).1, 130.0, "a right-to-left paragraph ends at the column's right edge");
     }
 
@@ -1268,13 +1268,13 @@ mod tests {
     fn the_ink_span_includes_the_lead_run() {
         let _guard = ForbidLive::enter();
         let frame = Rect::new(30.0, 10.0, 100.0, 0.0);
-        let led = TextView::new("aaaa bbbb", theme::size::BODY, theme::TEXT_PRIMARY)
-            .with_measure(&TenPx).lead("Lead:", theme::TEXT_PRIMARY);
+        let led = TextView::new("aaaa bbbb", theme::size::BODY, theme::TEXT_PRIMARY())
+            .with_measure(&TenPx).lead("Lead:", theme::TEXT_PRIMARY());
         // the lead is 50 px plus a 10 px space, so line 0 holds "aaaa" (40) after it and "bbbb" wraps
         assert_eq!(lines_of(&led, 100.0), ["aaaa", "bbbb"]);
         assert_eq!(led.ink_span(frame), (30.0, 130.0));
-        let short = TextView::new("aa", theme::size::BODY, theme::TEXT_PRIMARY)
-            .with_measure(&TenPx).lead("Lead:", theme::TEXT_PRIMARY);
+        let short = TextView::new("aa", theme::size::BODY, theme::TEXT_PRIMARY())
+            .with_measure(&TenPx).lead("Lead:", theme::TEXT_PRIMARY());
         assert_eq!(short.ink_span(frame), (30.0, 110.0), "the lead and the text after it, no further");
     }
 
@@ -1291,9 +1291,9 @@ mod tests {
             fn line_h(&self, _: i32) -> f32 { 28.0 }
         }
         let _guard = ForbidLive::enter();
-        let plain = TextView::new("abcd", 20, theme::TEXT_PRIMARY).with_measure(&Ten).break_long_words();
+        let plain = TextView::new("abcd", 20, theme::TEXT_PRIMARY()).with_measure(&Ten).break_long_words();
         assert!(plain.wrap(35.0).lines.len() > 1, "40 px does not fit 35");
-        let tight = TextView::new("abcd", 20, theme::TEXT_PRIMARY).with_measure(&Ten).break_long_words().tracking(-2.0);
+        let tight = TextView::new("abcd", 20, theme::TEXT_PRIMARY()).with_measure(&Ten).break_long_words().tracking(-2.0);
         let w = tight.wrap(35.0);
         assert_eq!(w.lines.len(), 1, "40 - 3 gaps * 2 = 34 fits 35");
         assert!((w.widths[0] - 34.0).abs() < 1e-4);

@@ -45,6 +45,162 @@ pub const NEUTRAL_1000: [f32; 4] = rgb8(0x05, 0x05, 0x08);
 pub const CLEAR_RGB: (f32, f32, f32) = (NEUTRAL_500[0], NEUTRAL_500[1], NEUTRAL_500[2]);
 
 /// Hero/scroll scrim ink; use via `theme::scrim`.
+
+// ── THEMES — the colour sets the viewer can choose (Settings > Theme) ────────────────────────────
+// A theme re-inks the app's OWN surfaces and inks: the ground, the panels, the text ladder and the
+// focus colour. Everything derived from artwork (the ambient wash, keyed idle faces) and every
+// semantic colour (ratings, red/green verdicts, captions) stays as it is: a theme is the app's
+// paint, not the picture's. `ui::theme`'s roles read their stop from [`palette`] at draw time, so a
+// change shows on the next frame. Graphite (index 0) is the original palette, code for code.
+
+/// One theme's stops. The names say where each lands in Graphite, so a role keeps its job across
+/// themes: `ground` is the shelf (`NEUTRAL_500`), `panel`/`panel_low` the sheet gradient
+/// (`NEUTRAL_650`/`NEUTRAL_750`), `deep` the near-black sidebar sheet (`NEUTRAL_950`), `text_*` the
+/// ink ladder (`COOL_*`), `accent`/`accent_ink` the focus fill and what is written on it, `ring` the
+/// focused card's outline and `current` the sidebar's here-you-are mark.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Palette {
+    pub name: &'static str,
+    pub ground: [f32; 4],
+    pub panel: [f32; 4],
+    pub panel_low: [f32; 4],
+    pub deep: [f32; 4],
+    pub text_0: [f32; 4],
+    pub text_50: [f32; 4],
+    pub text_200: [f32; 4],
+    pub text_300: [f32; 4],
+    pub text_400: [f32; 4],
+    pub accent: [f32; 4],
+    pub accent_ink: [f32; 4],
+    pub ring: [f32; 4],
+    pub current: [f32; 4],
+}
+
+/// The themes, in the order Settings steps through them. Index 0 is the default.
+pub const PALETTES: [Palette; 6] = [
+    Palette {
+        name: "Graphite",
+        ground: NEUTRAL_500,
+        panel: rgb8(0x22, 0x22, 0x24),
+        panel_low: rgb8(0x1b, 0x1b, 0x1d),
+        deep: rgb8(0x08, 0x08, 0x0a),
+        text_0: rgb8(0xf7, 0xfa, 0xfc),
+        text_50: rgb8(0xeb, 0xf0, 0xf7),
+        text_200: rgb8(0xcd, 0xd3, 0xdd),
+        text_300: rgb8(0xb8, 0xbf, 0xcc),
+        text_400: rgb8(0x94, 0x99, 0xa3),
+        accent: rgb8(0xf7, 0xfa, 0xfc),
+        accent_ink: rgb8(0x08, 0x08, 0x0a),
+        ring: rgb8(0xff, 0xff, 0xff),
+        current: rgb8(0xe5, 0xa0, 0x0d),
+    },
+    Palette {
+        name: "OLED black",
+        ground: rgb8(0x00, 0x00, 0x00),
+        panel: rgb8(0x11, 0x11, 0x13),
+        panel_low: rgb8(0x0b, 0x0b, 0x0d),
+        deep: rgb8(0x00, 0x00, 0x00),
+        text_0: rgb8(0xf7, 0xfa, 0xfc),
+        text_50: rgb8(0xeb, 0xf0, 0xf7),
+        text_200: rgb8(0xcd, 0xd3, 0xdd),
+        text_300: rgb8(0xb8, 0xbf, 0xcc),
+        text_400: rgb8(0x94, 0x99, 0xa3),
+        accent: rgb8(0xf7, 0xfa, 0xfc),
+        accent_ink: rgb8(0x00, 0x00, 0x00),
+        ring: rgb8(0xff, 0xff, 0xff),
+        current: rgb8(0xe5, 0xa0, 0x0d),
+    },
+    Palette {
+        name: "Amber",
+        ground: rgb8(0x2a, 0x25, 0x20),
+        panel: rgb8(0x21, 0x1d, 0x19),
+        panel_low: rgb8(0x1a, 0x17, 0x14),
+        deep: rgb8(0x0a, 0x08, 0x06),
+        text_0: rgb8(0xf6, 0xef, 0xe4),
+        text_50: rgb8(0xef, 0xe6, 0xd8),
+        text_200: rgb8(0xd9, 0xce, 0xbd),
+        text_300: rgb8(0xc9, 0xbc, 0xa9),
+        text_400: rgb8(0x9c, 0x92, 0x83),
+        accent: rgb8(0xfa, 0xb8, 0x2e),
+        accent_ink: rgb8(0x1a, 0x12, 0x04),
+        ring: rgb8(0xfa, 0xb8, 0x2e),
+        current: rgb8(0xfa, 0xb8, 0x2e),
+    },
+    Palette {
+        name: "Midnight",
+        ground: rgb8(0x16, 0x1c, 0x2a),
+        panel: rgb8(0x11, 0x17, 0x25),
+        panel_low: rgb8(0x0e, 0x13, 0x20),
+        deep: rgb8(0x07, 0x0a, 0x12),
+        text_0: rgb8(0xee, 0xf3, 0xfb),
+        text_50: rgb8(0xe2, 0xe9, 0xf5),
+        text_200: rgb8(0xc6, 0xd0, 0xe2),
+        text_300: rgb8(0xae, 0xb9, 0xcf),
+        text_400: rgb8(0x8a, 0x95, 0xab),
+        accent: rgb8(0xa9, 0xc8, 0xff),
+        accent_ink: rgb8(0x0b, 0x15, 0x30),
+        ring: rgb8(0xa9, 0xc8, 0xff),
+        current: rgb8(0xa9, 0xc8, 0xff),
+    },
+    Palette {
+        name: "Forest",
+        ground: rgb8(0x1c, 0x26, 0x22),
+        panel: rgb8(0x15, 0x1d, 0x19),
+        panel_low: rgb8(0x11, 0x18, 0x14),
+        deep: rgb8(0x05, 0x0a, 0x07),
+        text_0: rgb8(0xee, 0xf6, 0xf1),
+        text_50: rgb8(0xe2, 0xee, 0xe6),
+        text_200: rgb8(0xc7, 0xd8, 0xcd),
+        text_300: rgb8(0xaf, 0xc4, 0xb8),
+        text_400: rgb8(0x8b, 0xa1, 0x94),
+        accent: rgb8(0x9f, 0xdc, 0xb6),
+        accent_ink: rgb8(0x0b, 0x24, 0x18),
+        ring: rgb8(0x9f, 0xdc, 0xb6),
+        current: rgb8(0x9f, 0xdc, 0xb6),
+    },
+    Palette {
+        name: "Plum",
+        ground: rgb8(0x26, 0x1e, 0x2b),
+        panel: rgb8(0x1e, 0x18, 0x23),
+        panel_low: rgb8(0x18, 0x13, 0x1c),
+        deep: rgb8(0x09, 0x06, 0x0b),
+        text_0: rgb8(0xf6, 0xf0, 0xfa),
+        text_50: rgb8(0xec, 0xe3, 0xf2),
+        text_200: rgb8(0xd6, 0xc9, 0xdf),
+        text_300: rgb8(0xc6, 0xb6, 0xd0),
+        text_400: rgb8(0x9d, 0x8f, 0xa7),
+        accent: rgb8(0xe3, 0xc2, 0xf2),
+        accent_ink: rgb8(0x2a, 0x0f, 0x38),
+        ring: rgb8(0xe3, 0xc2, 0xf2),
+        current: rgb8(0xe3, 0xc2, 0xf2),
+    },
+];
+
+static THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// The theme in force. One relaxed atomic load and an index: cheap enough for every draw call.
+#[inline]
+pub fn palette() -> &'static Palette {
+    &PALETTES[usize::from(THEME.load(std::sync::atomic::Ordering::Relaxed)).min(PALETTES.len() - 1)]
+}
+
+/// Which theme is in force (an index into [`PALETTES`]).
+pub fn theme() -> u8 {
+    THEME.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Put a theme in force; out of range is the default. It shows from the next frame.
+pub fn set_theme(i: u8) {
+    let i = if usize::from(i) < PALETTES.len() { i } else { 0 };
+    THEME.store(i, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The GL clear colour of the theme in force: its ground (Graphite's is [`CLEAR_RGB`]).
+#[inline]
+pub fn clear_rgb() -> (f32, f32, f32) {
+    let g = palette().ground;
+    (g[0], g[1], g[2])
+}
 pub const SCRIM_INK: [f32; 3] = [NEUTRAL_1000[0], NEUTRAL_1000[1], NEUTRAL_1000[2]];
 
 /// Splat a token's rgb with an overridden alpha (e.g. the `env.sp`-baked hub title). Also how a role
@@ -183,3 +339,48 @@ pub const MENU_SHARP: f32 = 0.4;
 /// How much of the panel face's gradient the chamfer sheds at the very rim, so the refracted band
 /// is not painted out by a .78-.86 face. Same share as the standing container's.
 pub const MENU_RIMCLEAR: f32 = 0.6;
+
+#[cfg(test)]
+mod theme_tests {
+    use super::*;
+
+    fn lum(c: [f32; 4]) -> f32 {
+        let l = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+        0.2126 * l(c[0]) + 0.7152 * l(c[1]) + 0.0722 * l(c[2])
+    }
+    fn contrast(a: [f32; 4], b: [f32; 4]) -> f32 {
+        let (x, y) = (lum(a), lum(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    /// Graphite is the palette the app was designed in, stop for stop: choosing it changes nothing.
+    #[test]
+    fn graphite_is_the_original_palette() {
+        let g = &PALETTES[0];
+        assert_eq!(g.name, "Graphite");
+        assert_eq!(g.ground, NEUTRAL_500);
+        assert_eq!(clear_rgb(), CLEAR_RGB);
+    }
+
+    /// Every theme keeps the floors the original palette meets: body text at 7:1 on the ground and on
+    /// the panels, the dimmest text rung at 4:1, and the label on a focused control at 7:1.
+    #[test]
+    fn every_theme_stays_legible() {
+        for p in &PALETTES {
+            for (what, bg) in [("ground", p.ground), ("panel", p.panel), ("panel_low", p.panel_low)] {
+                assert!(contrast(p.text_0, bg) >= 7.0, "{}: text on {what} {:.2}", p.name, contrast(p.text_0, bg));
+                assert!(contrast(p.text_300, bg) >= 7.0, "{}: secondary on {what} {:.2}", p.name, contrast(p.text_300, bg));
+                assert!(contrast(p.text_400, bg) >= 4.0, "{}: tertiary on {what} {:.2}", p.name, contrast(p.text_400, bg));
+            }
+            assert!(contrast(p.accent_ink, p.accent) >= 7.0, "{}: focus label {:.2}", p.name, contrast(p.accent_ink, p.accent));
+            assert!(contrast(p.ring, p.ground) >= 3.0, "{}: focus ring {:.2}", p.name, contrast(p.ring, p.ground));
+        }
+    }
+
+    #[test]
+    fn an_unknown_theme_is_graphite() {
+        set_theme(200);
+        assert_eq!(theme(), 0);
+        assert_eq!(palette().name, "Graphite");
+    }
+}

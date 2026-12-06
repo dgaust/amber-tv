@@ -218,7 +218,7 @@ impl FailureReadout {
         let labels = self.labels();
         self.overlay(&labels, Some(focus.min(labels.len().saturating_sub(1))))
             .draw_measured(&hud_env(), p, measure);
-        plx_ui::text_view::TextView::new(self.footer.to_str().unwrap_or(""), theme::size::CAPTION, theme::TEXT_TERTIARY)
+        plx_ui::text_view::TextView::new(self.footer.to_str().unwrap_or(""), theme::size::CAPTION, theme::TEXT_TERTIARY())
             .h(plx_ui::label::HAlign::Center)
             .max_lines(1)
             // the full safe width, not the reason's: the failure code is the line's LAST field
@@ -368,11 +368,11 @@ pub enum Kicker {
 /// The trailer's unbounded title block (it has no player control row).
 pub fn draw_title(p: Painter, kicker: Kicker, title: *const std::os::raw::c_char) {
     let (text, ink, bold) = match kicker {
-        Kicker::Episode(text) => (text, theme::TEXT_PRIMARY, 1),
-        Kicker::Context(text) => (text, theme::TEXT_SECONDARY, 0),
+        Kicker::Episode(text) => (text, theme::TEXT_PRIMARY(), 1),
+        Kicker::Context(text) => (text, theme::TEXT_SECONDARY(), 0),
     };
     p.text(text, SB_X, SCR_H - 312.0, theme::size::CAPTION, ink, 0, bold);
-    p.text(title, SB_X, SCR_H - 278.0, HUD_TITLE_SZ, theme::TEXT_PRIMARY, 0, 1);
+    p.text(title, SB_X, SCR_H - 278.0, HUD_TITLE_SZ, theme::TEXT_PRIMARY(), 0, 1);
 }
 
 /// Where the player title's two lines stand: `x` the left edge both start at, and the y each line is
@@ -404,7 +404,7 @@ impl Default for TitleLook {
             title_y: SCR_H - 278.0,
             kicker_size: theme::size::CAPTION,
             title_size: HUD_TITLE_SZ,
-            title_ink: theme::TEXT_PRIMARY,
+            title_ink: theme::TEXT_PRIMARY(),
             title_bold: true,
             kicker_ink: None,
             kicker_bold: None,
@@ -430,8 +430,8 @@ pub(super) fn draw_player_title_at(
     let width = (right - left).max(0.0);
     let _clip = plx_ui::screen::ClipScope::open_in(p, Rect::new(left, 0.0, width, SCR_H));
     let (text, ink, bold) = match kicker {
-        Kicker::Episode(text) => (text, theme::TEXT_PRIMARY, true),
-        Kicker::Context(text) => (text, theme::TEXT_SECONDARY, false),
+        Kicker::Episode(text) => (text, theme::TEXT_PRIMARY(), true),
+        Kicker::Context(text) => (text, theme::TEXT_SECONDARY(), false),
     };
     if look.kicker_visible && !text.is_null() {
         let (ink, bold) = (look.kicker_ink.unwrap_or(ink), look.kicker_bold.unwrap_or(bold));
@@ -571,7 +571,7 @@ impl Default for PlaybarLook {
     fn default() -> Self {
         Self {
             track: Rect::new(SB_X, SB_Y, sb_w(), SB_H),
-            fill: theme::TEXT_PRIMARY,
+            fill: theme::TEXT_PRIMARY(),
             track_ink: theme::RAIL_TRACK,
             clock_size: theme::size::CAPTION,
             knob: KnobMode::Tick,
@@ -592,7 +592,7 @@ pub fn draw_playbar(p: Painter, bar: Playbar, measure: &dyn plx_machine::machine
 pub fn draw_playbar_look(p: Painter, bar: Playbar, look: PlaybarLook, measure: &dyn plx_machine::machine::Measure) {
     let e = hud_env();
     let white = look.fill;
-    let dim = theme::TEXT_SECONDARY;
+    let dim = theme::TEXT_SECONDARY();
     let track = look.track_ink;
     let sx = look.track.x;
     let sw = look.track.w;

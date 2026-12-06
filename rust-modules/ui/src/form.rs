@@ -335,7 +335,7 @@ pub struct FormTable<Id, A, Dest> {
 }
 impl<Id: PartialEq + Clone, A: Clone, Dest: Clone> FormTable<Id, A, Dest> {
     /// `key_ceiling`: every [`RowKey`] must be below it (the page's key band; debug-asserted).
-    pub const fn new(key_ceiling: u32) -> Self {
+    pub fn new(key_ceiling: u32) -> Self {
         Self {
             table: TableView::new(),
             bindings: Vec::new(),

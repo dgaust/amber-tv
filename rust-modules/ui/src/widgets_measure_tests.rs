@@ -75,9 +75,9 @@ fn measured_status_action_uses_shared_button_width_height_and_reason_spacing() {
 fn a_failed_status_verdict_is_never_the_danger_token() {
     assert_eq!(
         StatusOverlay::verdict_face(StatusKind::Failed),
-        (theme::size::TITLE, true, theme::TEXT_PRIMARY)
+        (theme::size::TITLE, true, theme::TEXT_PRIMARY())
     );
-    assert_eq!(StatusOverlay::reason_face(StatusKind::Failed), (theme::size::BODY, theme::TEXT_SECONDARY));
+    assert_eq!(StatusOverlay::reason_face(StatusKind::Failed), (theme::size::BODY, theme::TEXT_SECONDARY()));
     for kind in [StatusKind::Working, StatusKind::Failed, StatusKind::Empty] {
         let (_, _, ink) = StatusOverlay::verdict_face(kind);
         let (_, reason) = StatusOverlay::reason_face(kind);
@@ -85,8 +85,8 @@ fn a_failed_status_verdict_is_never_the_danger_token() {
             assert_ne!(c, theme::DANGER, "{kind:?}");
         }
     }
-    assert_eq!(StatusOverlay::verdict_face(StatusKind::Empty).2, theme::TEXT_PRIMARY);
-    assert_eq!(StatusOverlay::verdict_face(StatusKind::Working).2, theme::TEXT_SECONDARY);
+    assert_eq!(StatusOverlay::verdict_face(StatusKind::Empty).2, theme::TEXT_PRIMARY());
+    assert_eq!(StatusOverlay::verdict_face(StatusKind::Working).2, theme::TEXT_SECONDARY());
 }
 
 /// A PAGE-placed Failed read-out hangs its verdict from `FULL_ANCHOR_TOP` (540, the player's
@@ -527,7 +527,7 @@ fn a_dotted_run_measures_parts_dots_and_pads_for_any_number_of_parts() {
     let sz = theme::size::CAPTION;
     let dot = m.width(c"\u{b7}", sz, false);
     let w = |s: &str| m.width(&CString::new(s).unwrap(), sz, false);
-    let run = DottedRun::new(sz, theme::TEXT_SECONDARY, pad);
+    let run = DottedRun::new(sz, theme::TEXT_SECONDARY(), pad);
     assert_eq!(run.width(&m, &["ab", "", "cde"]), w("ab") + w("cde") + dot + 2.0 * pad);
     assert_eq!(run.lead_dot().width(&m, &["ab"]), dot + w("ab") + pad);
     assert_eq!(run.width(&m, &["", ""]), 0.0);

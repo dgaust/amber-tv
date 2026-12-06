@@ -439,7 +439,7 @@ fn the_line_under_the_title_fits_the_column_in_every_language() {
         let tag = language.tag();
         let check = |name: &str, copy: &str, out: &mut Vec<String>| {
             let size = theme::size::LABEL;
-            let view = plx_ui::text_view::TextView::new(copy, size, theme::TEXT_READING)
+            let view = plx_ui::text_view::TextView::new(copy, size, theme::TEXT_READING())
                 .leading(size as f32 + theme::space::XS)
                 .max_lines(12)
                 .with_measure(&ShippedMeasure);
@@ -1358,7 +1358,7 @@ fn every_sentence_beside_the_table_fits_five_lines_in_every_language() {
         sentences.push(("empty gallery".into(), empty.copy.clone()));
         for (name, text) in sentences {
             let size = theme::size::LABEL;
-            let view = plx_ui::text_view::TextView::new(&text, size, theme::TEXT_READING)
+            let view = plx_ui::text_view::TextView::new(&text, size, theme::TEXT_READING())
                 .leading(size as f32 + theme::space::XS)
                 .max_lines(plx_ui::follow_copy::FOLLOW_LINES)
                 .with_measure(&ShippedMeasure);

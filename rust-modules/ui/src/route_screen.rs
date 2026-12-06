@@ -149,11 +149,11 @@ pub fn draw_back_crumb(p: Painter, band: Rect, back_to: &str, measure: &dyn Meas
         p,
         Icon::ChevronLeft,
         Rect::new(mark.box_x, cy - CRUMB_MARK * 0.5, CRUMB_MARK, CRUMB_MARK),
-        theme::TEXT_TERTIARY,
+        theme::TEXT_TERTIARY(),
     );
     let x = word.x;
     let ty = crumb_label_top(cy, measure.cap_h(theme::size::CAPTION));
-    TextView::new(back_to, theme::size::CAPTION, theme::TEXT_TERTIARY)
+    TextView::new(back_to, theme::size::CAPTION, theme::TEXT_TERTIARY())
         .max_lines(1)
         .draw(p, Rect::new(x, ty, band.x + band.w - x, band.h));
 }
@@ -370,7 +370,7 @@ impl RouteGround {
         if self.field.is_latched() {
             self.field.sample(x, y)
         } else {
-            SURFACE_APP_RGB
+            surface_app_rgb()
         }
     }
 
@@ -378,7 +378,7 @@ impl RouteGround {
         ControlPalette::ambient(if self.field.is_latched() {
             self.field.key()
         } else {
-            SURFACE_APP_RGB
+            surface_app_rgb()
         })
     }
 
@@ -387,11 +387,10 @@ impl RouteGround {
     }
 }
 
-const SURFACE_APP_RGB: [f32; 3] = [
-    theme::SURFACE_APP[0],
-    theme::SURFACE_APP[1],
-    theme::SURFACE_APP[2],
-];
+fn surface_app_rgb() -> [f32; 3] {
+    let g = theme::SURFACE_APP();
+    [g[0], g[1], g[2]]
+}
 
 /// The one nested-route transition of the Settings family: the surface's page push
 /// (`screens::settings::RouteSurface`) drives this for every Settings drill-down, the preference
@@ -1304,7 +1303,7 @@ impl RouteLayout {
     }
 
     fn styled_title(title: &str, style: TitleStyle) -> TextView<'_> {
-        TextView::new(title, style.size(), theme::TEXT_HEADING)
+        TextView::new(title, style.size(), theme::TEXT_HEADING())
             .bold()
             .break_long_words()
             .leading(style.leading())
@@ -1370,8 +1369,8 @@ impl RouteLayout {
 
         let copy_top = flow.copy_top + self.copy_cap_drop(copy_size, measure);
         let copy_bottom = self.action.y - theme::space::XL;
-        let (copy_p, copy_ink) = pending.map_or((p, theme::TEXT_READING), |key|
-            crate::placeholder::ink(p, crate::placeholder::Reason::WorkingReadout, key, theme::TEXT_READING));
+        let (copy_p, copy_ink) = pending.map_or((p, theme::TEXT_READING()), |key|
+            crate::placeholder::ink(p, crate::placeholder::Reason::WorkingReadout, key, theme::TEXT_READING()));
         let copy_h = TextView::new(copy, copy_size, copy_ink)
             .leading(copy_size as f32 + theme::space::XS)
             .max_lines(12)
@@ -2134,12 +2133,12 @@ mod tests {
              light on a television"
         );
         for (i, corner) in c.iter().enumerate() {
-            let t = contrast(theme::TEXT_TERTIARY, *corner);
+            let t = contrast(theme::TEXT_TERTIARY(), *corner);
             assert!(
                 t >= 3.0,
                 "corner {i}: TEXT_TERTIARY at {t:.2}:1, under the 3:1 floor the crumb caption reads at"
             );
-            let p = contrast(theme::TEXT_PRIMARY, *corner);
+            let p = contrast(theme::TEXT_PRIMARY(), *corner);
             assert!(p >= 7.0, "corner {i}: TEXT_PRIMARY at {p:.2}:1");
         }
     }
@@ -2156,12 +2155,12 @@ mod tests {
     fn every_fallback_corner_is_visibly_apart_from_the_app_surface() {
         for (i, corner) in theme::ROUTE_GROUND_FALLBACK.iter().enumerate() {
             let d: f32 = (0..3)
-                .map(|ch| (corner[ch] - theme::SURFACE_APP[ch]).abs())
+                .map(|ch| (corner[ch] - theme::SURFACE_APP()[ch]).abs())
                 .sum::<f32>()
                 / 3.0;
             assert!(
                 d > 0.06,
-                "corner {i} sits only {d:.4} from SURFACE_APP's own raw channel values — that \
+                "corner {i} sits only {d:.4} from SURFACE_APP()'s own raw channel values — that \
                  reads as the app's flat ground, not atmosphere"
             );
         }

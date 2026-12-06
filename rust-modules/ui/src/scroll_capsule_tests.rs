@@ -91,8 +91,8 @@ fn the_count_is_caption_size_regular_and_secondary_while_the_name_stays_body_bol
     let (runs, _) = runs("Films", "1,284");
     let name = runs.iter().find(|r| r.text == "Films").unwrap();
     let count = runs.iter().find(|r| r.text == "1,284").unwrap();
-    assert_eq!((name.size, name.bold, name.ink), (theme::size::BODY, true, theme::TEXT_PRIMARY));
-    assert_eq!((count.size, count.bold, count.ink), (theme::size::CAPTION, false, theme::TEXT_SECONDARY));
+    assert_eq!((name.size, name.bold, name.ink), (theme::size::BODY, true, theme::TEXT_PRIMARY()));
+    assert_eq!((count.size, count.bold, count.ink), (theme::size::CAPTION, false, theme::TEXT_SECONDARY()));
     assert_eq!(count.at.x, name.at.x + name.at.w + NAME_COUNT_GAP);
 }
 
@@ -125,11 +125,11 @@ fn the_library_and_the_criterion_are_primary_ink_and_the_count_and_the_dot_secon
     let _g = plx_base::testlock::serial();
     let (runs, _) = sorted_runs("TV Shows", "312", "Unplayed");
     let ink = |text: &str| runs.iter().find(|r| r.text == text).map(|r| (r.size, r.bold, r.ink)).unwrap();
-    assert_eq!(ink("TV Shows"), (theme::size::BODY, false, theme::TEXT_PRIMARY));
+    assert_eq!(ink("TV Shows"), (theme::size::BODY, false, theme::TEXT_PRIMARY()));
     assert_eq!(ink("312"), (theme::size::BODY, false, theme::COUNT_FILTERED_INK));
     assert_eq!(ink("\u{b7}"), (theme::size::BODY, false, theme::COUNT_FILTERED_INK));
     assert_eq!(theme::COUNT_FILTERED_INK, [1.0, 1.0, 1.0, 0.5], "the role is 50% white");
-    assert_eq!(ink("Unplayed"), (theme::size::BODY, false, theme::TEXT_PRIMARY));
+    assert_eq!(ink("Unplayed"), (theme::size::BODY, false, theme::TEXT_PRIMARY()));
 }
 
 /// **The width follows the content**: the padding, the four runs and the three gaps; a longer

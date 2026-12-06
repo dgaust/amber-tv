@@ -259,11 +259,11 @@ impl<'a, E> Cards<'a, E> {
                 measure.width_str(t, theme::size::LABEL, true)
             });
             if let Ok(name) = CString::new(shown) {
-                p.text(name.as_ptr(), x, bottom + self.geo.name_drop, theme::size::LABEL, theme::TEXT_SECONDARY, 0, 1);
+                p.text(name.as_ptr(), x, bottom + self.geo.name_drop, theme::size::LABEL, theme::TEXT_SECONDARY(), 0, 1);
             }
         }
         if let Ok(time) = CString::new(plx_ui::fmt::clock(self.chapters[i].start_ms)) {
-            p.text(time.as_ptr(), x, bottom + self.geo.time_drop, theme::size::CAPTION, theme::TEXT_SECONDARY, 0, 0);
+            p.text(time.as_ptr(), x, bottom + self.geo.time_drop, theme::size::CAPTION, theme::TEXT_SECONDARY(), 0, 0);
         }
     }
 

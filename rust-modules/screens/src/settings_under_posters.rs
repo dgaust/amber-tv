@@ -499,7 +499,7 @@ impl plx_ui::follow_copy::PictureSlot for RootPicture<'_> {
             plx_ui::table::draw_caps_label_aligned(
                 p, Rect::new(x - centred, slot.y + caption_cap_top, PICTURE_LINE_W, plx_ui::table::caps_band_h()),
                 kind.caption(), PICTURE_LINE_W,
-                theme::TEXT_READING, plx_ui::table::BOARD_CAPS_TRACK_PX,
+                theme::TEXT_READING(), plx_ui::table::BOARD_CAPS_TRACK_PX,
                 HAlign::Center, measure,
             );
             let tile = Rect::new(x, slot.y + PICTURE_TILE_TOP, PICTURE_TILE_W, PICTURE_TILE_H);
@@ -515,7 +515,7 @@ impl plx_ui::follow_copy::PictureSlot for RootPicture<'_> {
                     PICTURE_LINE_W, PICTURE_LINE_H);
                 if is_title {
                     let line = measure.fit_line(&line, PICTURE_LINE_W, size, true);
-                    Label::new(line.as_ptr(), size, theme::TEXT_PRIMARY)
+                    Label::new(line.as_ptr(), size, theme::TEXT_PRIMARY())
                         .h(HAlign::Center).v(VAlign::CapTop).bold().draw(p, frame);
                 } else {
                     TextView::new(&line, size, theme::CAPTION_DETAIL_INK)

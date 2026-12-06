@@ -213,7 +213,7 @@ pub fn panel_ground_shadowed(
     let (top, bot) = if drew {
         panel_frost()
     } else {
-        (theme::PANEL_TOP, theme::PANEL_BOT)
+        (theme::PANEL_TOP(), theme::PANEL_BOT())
     };
     crate::profile::phase("panel.frost", || {
         p.rect_rimmed(r, radius, top, bot, theme::GLASS_RIM, boost);
@@ -256,8 +256,8 @@ fn panel_material() -> theme::Material {
 fn panel_frost() -> ([f32; 4], [f32; 4]) {
     let a = frost_sweep().unwrap_or(panel_material().frost());
     (
-        theme::with_a(theme::PANEL_FROST_TOP, a),
-        theme::with_a(theme::PANEL_FROST_BOT, a),
+        theme::with_a(theme::PANEL_FROST_TOP(), a),
+        theme::with_a(theme::PANEL_FROST_BOT(), a),
     )
 }
 
@@ -628,7 +628,7 @@ pub fn still_key<'a>(m: &TileFacts<'a>) -> &'a str {
 /// about how far in you are, drawn wherever there is progress to report.
 fn still_glyph(mark: PosterMark) -> Option<(crate::icons::Icon, [f32; 4])> {
     match mark {
-        PosterMark::Watched => Some((crate::icons::Icon::Check, theme::TEXT_SECONDARY)),
+        PosterMark::Watched => Some((crate::icons::Icon::Check, theme::TEXT_SECONDARY())),
         PosterMark::None | PosterMark::InProgress => None,
     }
 }
@@ -665,7 +665,7 @@ pub(crate) fn still_label_over(
     if let Some((y, _)) = pair.span(0) {
         let x0 = card.x + STILL_LINE_INSET;
         let run = measure.fit_line(label, card.x + card.w - STILL_LINE_INSET - x0, lsz, true);
-        p.text(run.as_ptr(), x0, y - lct, lsz, theme::TEXT_PRIMARY, 0, 1);
+        p.text(run.as_ptr(), x0, y - lct, lsz, theme::TEXT_PRIMARY(), 0, 1);
     }
     sy
 }
@@ -706,7 +706,7 @@ pub fn still_line(
     }
     let lx = flow.push(crate::hstack::Item::new(0.0)).map_or(x0, |s| s.x);
     let run = measure.fit_line(sub, right - lx, ssz, false);
-    p.text(run.as_ptr(), lx, sy, ssz, theme::TEXT_SECONDARY, 0, 0);
+    p.text(run.as_ptr(), lx, sy, ssz, theme::TEXT_SECONDARY(), 0, 0);
 }
 
 /// **Which footer a landscape still wears** ([`still_overlay`]'s choice).
@@ -850,7 +850,7 @@ pub fn poster_label(
     art_scrim(p, card, rad, SCRIM_H, STILL_SCRIM_A);
     let run = measure.fit_line(text, (card.w - 2.0 * INSET_X).max(0.0), theme::size::LABEL, true);
     let cap_h = measure.cap_h(theme::size::LABEL);
-    Label::new(run.as_ptr(), theme::size::LABEL, theme::TEXT_PRIMARY)
+    Label::new(run.as_ptr(), theme::size::LABEL, theme::TEXT_PRIMARY())
         .bold()
         .v(VAlign::CapTop)
         .draw(p, Rect::new(card.x + INSET_X, card.y + card.h - INSET_BOT - cap_h,
@@ -1011,7 +1011,7 @@ pub fn card_named_led(p: Painter, frame: Rect, art: Art, fan_name: Option<&str>,
     card_named_led_body(p, frame, art, fan_name, rad, focused, scale, f, led);
     // `focused` only says the card CAN take focus; `f` is how focused it is right now (0..1).
     if focused && f > 0.01 && !p.is_recording() {
-        p.rring(frame.scaled(scale), rad, theme::CARD_FOCUS_RING_W, theme::with_a(theme::CARD_FOCUS_RING, f.min(1.0)));
+        p.rring(frame.scaled(scale), rad, theme::CARD_FOCUS_RING_W, theme::with_a(theme::CARD_FOCUS_RING(), f.min(1.0)));
     }
 }
 
@@ -1175,7 +1175,7 @@ fn card_named_led_body(p: Painter, frame: Rect, art: Art, fan_name: Option<&str>
                         p,
                         crate::icons::Icon::User,
                         Rect::new(r.cx() - d * 0.5, r.cy() - d * 0.5, d, d),
-                        theme::TEXT_TERTIARY,
+                        theme::TEXT_TERTIARY(),
                     );
                 }
             }
@@ -1843,20 +1843,20 @@ pub fn keyline_chip(p: Painter, x: f32, cy: f32, text: &str, col: [f32; 4], meas
 /// outlined resolution/accessibility chips, and overlong metadata elides within its column.
 /// Returns the width drawn, from `r.x` to the last chip's edge.
 pub fn hero_identity(p: Painter, r: Rect, parts: &[&str], resolution: Option<&str>, chips: &[&str], measure: &dyn plx_machine::machine::Measure) -> f32 {
-    identity_row(Some(p), r, parts, resolution, chips, theme::TEXT_SECONDARY, measure)
+    identity_row(Some(p), r, parts, resolution, chips, theme::TEXT_SECONDARY(), measure)
 }
 
 /// The width [`hero_identity`] draws in `r`, asking the same measurements and drawing nothing: the
 /// extent the hero shade stands behind ([`crate::hero_shade::HeroShade::add_ink`]).
 pub fn hero_identity_w(r: Rect, parts: &[&str], resolution: Option<&str>, chips: &[&str], measure: &dyn plx_machine::machine::Measure) -> f32 {
-    identity_row(None, r, parts, resolution, chips, theme::TEXT_SECONDARY, measure)
+    identity_row(None, r, parts, resolution, chips, theme::TEXT_SECONDARY(), measure)
 }
 
 /// Home's metadata band uses brighter reading ink over the hero art and reserves room for the rating.
 pub fn hero_metadata(p: Painter, r: Rect, parts: &[&str], quality: Option<&str>, rating: &str, measure: &dyn plx_machine::machine::Measure) {
     let rating = (!rating.is_empty() && keyline_chip_w(rating, measure) <= r.w * 0.5).then_some(rating);
     let chips = rating.as_ref().map_or(&[][..], std::slice::from_ref);
-    identity_row(Some(p), r, parts, quality, chips, theme::TEXT_READING, measure);
+    identity_row(Some(p), r, parts, quality, chips, theme::TEXT_READING(), measure);
 }
 
 /// The one layout of the identity band, painted with `paint` or only measured without it.
@@ -1936,7 +1936,7 @@ fn facts_row(paint: Option<Painter>, r: Rect, date: &str, length: &str, resumes:
     let y = plx_gfx::text::text_vcenter_y(theme::size::CAPTION, 0, cy);
     let mut flow = Flow::new(r.x, theme::space::SM);
     let mut any = false;
-    for (text, ink) in [(date, theme::TEXT_SECONDARY), (length, if resumes { theme::TEXT_PRIMARY } else { theme::TEXT_SECONDARY }), (source, theme::TEXT_SECONDARY)] {
+    for (text, ink) in [(date, theme::TEXT_SECONDARY()), (length, if resumes { theme::TEXT_PRIMARY() } else { theme::TEXT_SECONDARY() }), (source, theme::TEXT_SECONDARY())] {
         if text.is_empty() { continue; }
         let prefix = if any { measure.width(c"\u{b7}", theme::size::CAPTION, false) + theme::space::SM } else { 0.0 };
         let budget = (r.x + r.w - flow.next_x() - prefix).max(0.0);
@@ -1972,8 +1972,8 @@ fn pdf_proposal_facts_keep_air_on_both_sides_of_each_dot() {
         let right = pair[0].at.x + m.width_str(&pair[0].text, theme::size::CAPTION, false);
         assert!((pair[1].at.x - right - theme::space::SM).abs() < 0.01);
     }
-    assert_eq!(runs[2].ink, theme::TEXT_PRIMARY);
-    assert_eq!(runs[4].ink, theme::TEXT_SECONDARY);
+    assert_eq!(runs[2].ink, theme::TEXT_PRIMARY());
+    assert_eq!(runs[4].ink, theme::TEXT_SECONDARY());
 }
 
 // ---- Key cap + key hint: a REMOTE BUTTON named in running prose --------------------------------
@@ -2264,14 +2264,14 @@ impl<'a> KeyHint<'a> {
         let sz = theme::size::CAPTION;
         let ty = plx_gfx::text::text_vcenter_y(sz, 0, cy);
         let layout = self.layout(measure);
-        p.text(self.pre.as_ptr(), x, ty, sz, theme::TEXT_TERTIARY, 0, 0);
-        key_cap(p, x + layout.key_x, cy, self.key, theme::TEXT_SECONDARY, measure);
+        p.text(self.pre.as_ptr(), x, ty, sz, theme::TEXT_TERTIARY(), 0, 0);
+        key_cap(p, x + layout.key_x, cy, self.key, theme::TEXT_SECONDARY(), measure);
         p.text(
             self.post.as_ptr(),
             x + layout.post_x,
             ty,
             sz,
-            theme::TEXT_TERTIARY,
+            theme::TEXT_TERTIARY(),
             0,
             0,
         );
@@ -2412,7 +2412,7 @@ impl<'a> DottedRun<'a> {
                 .map_or(x, |s| s.x);
             let (text, col, bold) = match cell {
                 Some(c) => (c.as_c_str(), self.col, self.bold),
-                None => (dot, theme::TEXT_SEPARATOR, 0),
+                None => (dot, theme::TEXT_SEPARATOR(), 0),
             };
             let drawn = paint.map(|(p, y)| p.text(text.as_ptr(), at, y, self.sz, col, 0, bold));
             let w = match (cell, dot_w, measure) {
@@ -3250,7 +3250,7 @@ fn profile_chip_on(
                 r.x + d + CHIP_NAME_GAP,
                 ty,
                 theme::size::BODY,
-                theme::TEXT_PRIMARY,
+                theme::TEXT_PRIMARY(),
                 0,
                 1,
             );
@@ -3275,13 +3275,13 @@ fn profile_chip_on(
             p.rect_sheened(
                 r,
                 d * 0.5,
-                theme::CONTROL_IDLE_FILL,
-                theme::CONTROL_IDLE_FILL,
+                theme::CONTROL_IDLE_FILL(),
+                theme::CONTROL_IDLE_FILL(),
             );
         } else {
             // a picture is on its way: the same face, counted
             crate::placeholder::face(p, crate::placeholder::Reason::ProfileChip, thumb_s, r, d * 0.5,
-                theme::CONTROL_IDLE_FILL, theme::CONTROL_IDLE_FILL);
+                theme::CONTROL_IDLE_FILL(), theme::CONTROL_IDLE_FILL());
         }
         if initial_c.to_bytes().is_empty() {
             // nobody to name — signed out, or signed in with no roster landed yet. A generic
@@ -3290,7 +3290,7 @@ fn profile_chip_on(
                 p,
                 crate::icons::Icon::User,
                 r.inset(14.0),
-                theme::TEXT_SECONDARY,
+                theme::TEXT_SECONDARY(),
             );
         } else {
             let ty = plx_gfx::text::text_vcenter_y(theme::size::HEADLINE, 1, r.y + d * 0.5);
@@ -3299,7 +3299,7 @@ fn profile_chip_on(
                 r.x + d * 0.5,
                 ty,
                 theme::size::HEADLINE,
-                theme::TEXT_PRIMARY,
+                theme::TEXT_PRIMARY(),
                 1,
                 1,
             );
@@ -3749,7 +3749,7 @@ impl View for PageDots {
                 let d = first + k;
                 // tokens, not a raw literal: full-strength white for the current page, dimmed for the rest
                 let col = crate::theme::with_a(
-                    crate::theme::TEXT_PRIMARY,
+                    crate::theme::TEXT_PRIMARY(),
                     if d == self.active { 1.0 } else { crate::theme::shade::PAGER_IDLE_A },
                 );
                 let w = if span.i == 1 { span.w } else { Self::DOT };
@@ -3993,7 +3993,7 @@ impl AmbientWash {
     /// ground on every page **by construction** — `w = 0` returns exactly the surface. Colours that
     /// came from ARTWORK go through [`keyed`](Self::keyed), which caps them first.
     pub fn target(src: [[f32; 4]; 4], w: [f32; 4]) -> [[f32; 4]; 4] {
-        std::array::from_fn(|i| theme::mix(theme::SURFACE_APP, src[i], w[i]))
+        std::array::from_fn(|i| theme::mix(theme::SURFACE_APP(), src[i], w[i]))
     }
 
     /// [`target`](Self::target) for corners taken from an item's `UltraBlurColors` envelope
@@ -4013,7 +4013,7 @@ impl AmbientWash {
     /// the legibility contract `widgets_ambient_ground_tests.rs` grades; nothing may reach them by
     /// re-writing this line.
     pub fn keyed_one(c: [f32; 3], w: f32) -> [f32; 4] {
-        theme::mix(theme::SURFACE_APP, ground_capped(c), w)
+        theme::mix(theme::SURFACE_APP(), ground_capped(c), w)
     }
 
     /// A wash resting flat on one colour — what a page opens as before any item keys it.
@@ -4509,10 +4509,10 @@ impl PageGround {
 
     /// A ground resting on the app's own surface — what a screen mounts with, and what it stays
     /// until something focused hands it colours.
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         PageGround {
-            wash: AmbientWash::flat(theme::SURFACE_APP),
-            target: [theme::SURFACE_APP; 4],
+            wash: AmbientWash::flat(theme::SURFACE_APP()),
+            target: [theme::SURFACE_APP(); 4],
         }
     }
 
@@ -4577,7 +4577,7 @@ impl PageGround {
     /// clear colour is not drawn at all, so the frames it costs nothing are the frames it shows
     /// nothing.
     pub fn draw(&self, p: Painter, r: Rect) {
-        if self.wash.is_flat(theme::SURFACE_APP, AmbientWash::FLAT_EPS) {
+        if self.wash.is_flat(theme::SURFACE_APP(), AmbientWash::FLAT_EPS) {
             return;
         }
         self.wash.draw(p, r);
@@ -4594,7 +4594,7 @@ impl PageGround {
     /// path asks it for itself.
     #[cfg(any(test, feature = "test-support"))]
     pub fn is_flat(&self) -> bool {
-        self.wash.is_flat(theme::SURFACE_APP, AmbientWash::FLAT_EPS)
+        self.wash.is_flat(theme::SURFACE_APP(), AmbientWash::FLAT_EPS)
     }
 
     /// The ground's live corners, for a test that wants to see WHERE it got to.
@@ -4842,9 +4842,9 @@ impl<'a> StatusOverlay<'a> {
     /// `TEXT_SECONDARY` glyph drawn by this widget.
     pub fn verdict_face(kind: StatusKind) -> (c_int, bool, [f32; 4]) {
         match kind {
-            StatusKind::Working => (STATUS_CAP_SZ, false, theme::TEXT_SECONDARY),
-            StatusKind::Failed => (STATUS_FAILED_VERDICT_SZ, true, theme::TEXT_PRIMARY),
-            StatusKind::Empty => (STATUS_CAP_SZ, false, theme::TEXT_PRIMARY),
+            StatusKind::Working => (STATUS_CAP_SZ, false, theme::TEXT_SECONDARY()),
+            StatusKind::Failed => (STATUS_FAILED_VERDICT_SZ, true, theme::TEXT_PRIMARY()),
+            StatusKind::Empty => (STATUS_CAP_SZ, false, theme::TEXT_PRIMARY()),
         }
     }
     /// The reason's rung and ink by kind: a `Failed` reason is regular `size::BODY` in
@@ -4852,8 +4852,8 @@ impl<'a> StatusOverlay<'a> {
     /// `TEXT_SECONDARY` (DS3: every body is secondary).
     pub fn reason_face(kind: StatusKind) -> (c_int, [f32; 4]) {
         match kind {
-            StatusKind::Failed => (STATUS_FAILED_REASON_SZ, theme::TEXT_SECONDARY),
-            StatusKind::Working | StatusKind::Empty => (STATUS_REASON_SZ, theme::TEXT_SECONDARY),
+            StatusKind::Failed => (STATUS_FAILED_REASON_SZ, theme::TEXT_SECONDARY()),
+            StatusKind::Working | StatusKind::Empty => (STATUS_REASON_SZ, theme::TEXT_SECONDARY()),
         }
     }
     /// Whether the reason sits in the design system's RESERVED TWO-LINE slot — every `Failed`
@@ -4959,7 +4959,7 @@ impl<'a> StatusOverlay<'a> {
     }
     /// The note's view: centred `CAPTION` tertiary, wrapping to two lines rather than shrinking.
     fn note_view(&self, line: &'a core::ffi::CStr) -> TextView<'a> {
-        TextView::new(line.to_str().unwrap_or(""), Self::NOTE_SZ, theme::TEXT_TERTIARY)
+        TextView::new(line.to_str().unwrap_or(""), Self::NOTE_SZ, theme::TEXT_TERTIARY())
             .h(HAlign::Center)
             .max_lines(2)
     }
@@ -5240,7 +5240,7 @@ impl<'a> StatusOverlay<'a> {
         }
         if let Some(icon) = self.glyph.filter(|_| self.page_placed()) {
             if let Some(rect) = Self::glyph_rect(self.frame, self.glyph_ceiling) {
-                crate::icons::draw(p, icon, rect, theme::TEXT_SECONDARY);
+                crate::icons::draw(p, icon, rect, theme::TEXT_SECONDARY());
             }
         }
         let verdict = Label::new(self.caption.as_ptr(), cap_sz, tint).h(HAlign::Center);
@@ -5289,7 +5289,7 @@ impl<'a> StatusOverlay<'a> {
             }
         }
         if let (Some(line), Some(band)) = (self.note, self.note_band(&b, measure)) {
-            let ink = theme::TEXT_TERTIARY;
+            let ink = theme::TEXT_TERTIARY();
             if self.note_busy {
                 // Cap-top on the band's top edge, exactly where the settled note's `TextView` puts
                 // its first line, so a report that lands does not hop; the ring sits on the cap band.
@@ -5736,21 +5736,21 @@ impl View for FieldList<'_> {
                     // A heading differs from a key by POSITION (full width, left-aligned, where a
                     // key is right-aligned into its gutter) and by weight — not by a separate size.
                     if let Ok(cs) = CString::new(f.key) {
-                        Label::new(cs.as_ptr(), FIELD_VAL_SZ, theme::TEXT_SECONDARY)
+                        Label::new(cs.as_ptr(), FIELD_VAL_SZ, theme::TEXT_SECONDARY())
                             .bold()
                             .draw(p, Rect::new(self.frame.x, y, self.frame.w, FIELD_ROW_H));
                     }
                 }
                 Some(_) => {
                     if let Ok(cs) = CString::new(f.key) {
-                        Label::new(cs.as_ptr(), FIELD_VAL_SZ, theme::TEXT_TERTIARY)
+                        Label::new(cs.as_ptr(), FIELD_VAL_SZ, theme::TEXT_TERTIARY())
                             .h(HAlign::Right)
                             .draw(p, Rect::new(self.frame.x, y, FIELD_KEY_W, FIELD_ROW_H));
                     }
                     let ink = if f.tone == Tone::Fault {
                         theme::DANGER
                     } else {
-                        theme::TEXT_PRIMARY
+                        theme::TEXT_PRIMARY()
                     };
                     // WRAP, never elide: this read-out is support evidence, and a hidden suffix
                     // can be the exact fact the photograph was taken to capture. Every line the
@@ -5969,11 +5969,11 @@ impl TabPill {
         // reference does too.
         theme::mix(
             theme::mix(
-                theme::TEXT_READING,
-                theme::TEXT_PRIMARY,
+                theme::TEXT_READING(),
+                theme::TEXT_PRIMARY(),
                 selected.clamp(0.0, 1.0),
             ),
-            crate::ACCENT_INK,
+            crate::ACCENT_INK(),
             focus.clamp(0.0, 1.0),
         )
     }
@@ -6021,34 +6021,34 @@ impl TabPill {
             }
             None => match self.style {
                 TabStyle::Button if self.focused => {
-                    (Some(crate::ACCENT), crate::ACCENT_INK, 1.0)
+                    (Some(crate::ACCENT()), crate::ACCENT_INK(), 1.0)
                 }
                 TabStyle::Button if self.selected => {
                     // Both standalone neighbours already have a resting plate. Use the shared
                     // plated-selection tint so the active mode stays visible beside that ground.
-                    (Some(theme::TAB_PLATE_SELECTED), theme::TEXT_PRIMARY, 1.0)
+                    (Some(theme::TAB_PLATE_SELECTED), theme::TEXT_PRIMARY(), 1.0)
                 }
                 // The standalone pill is a CONTROL FACE, so its idle fill is the one the GROUND
                 // supplies — the light film over video, the dark plate on a page. See
                 // [`ControlGround`], and the rim it is drawn with below.
                 TabStyle::Button => (Some(self.ground.idle_fill()), theme::CONTROL_IDLE_INK, 1.0),
                 TabStyle::Segment { .. } if self.focused => {
-                    (Some(crate::ACCENT), crate::ACCENT_INK, 1.0)
+                    (Some(crate::ACCENT()), crate::ACCENT_INK(), 1.0)
                 }
                 TabStyle::Segment { selected: true } if self.plated => {
-                    (Some(theme::TAB_PLATE_SELECTED), theme::TEXT_PRIMARY, 1.0)
+                    (Some(theme::TAB_PLATE_SELECTED), theme::TEXT_PRIMARY(), 1.0)
                 }
                 TabStyle::Segment { .. } if self.plated => {
-                    (Some(theme::TAB_PLATE_IDLE), theme::TEXT_TERTIARY, 0.0)
+                    (Some(theme::TAB_PLATE_IDLE), theme::TEXT_TERTIARY(), 0.0)
                 }
                 TabStyle::Segment { selected: true } => {
-                    (Some(theme::OVERLAY_FOCUS_PILL), theme::TEXT_PRIMARY, 1.0)
+                    (Some(theme::OVERLAY_FOCUS_PILL), theme::TEXT_PRIMARY(), 1.0)
                 }
                 // `TEXT_TERTIARY` and not the standing track's brighter `TEXT_READING`, on purpose:
                 // this arm draws on a CONTROLLED ground (the detail page's season row) where nothing
                 // is solved, so the muted idle ink costs nothing and is the design-system default.
                 // See `a_settled_mixed_pill_is_the_boolean_look_it_replaced`.
-                TabStyle::Segment { .. } => (None, theme::TEXT_TERTIARY, 0.0),
+                TabStyle::Segment { .. } => (None, theme::TEXT_TERTIARY(), 0.0),
             },
         }
     }
@@ -6653,12 +6653,12 @@ impl TabStrip {
         // and it had the identical defect for the identical reason, so `cast: true` below.
         match ground {
             TabGround::Plated { .. } => {
-                cap(&self.foc, crate::ACCENT, Some(theme::CARD_SHEEN), Grow::focus(ground), true)
+                cap(&self.foc, crate::ACCENT(), Some(theme::CARD_SHEEN), Grow::focus(ground), true)
             }
             // The header's flat accent pill: stood out by the pop's outset, nothing else (see [`TabGround::Bare`]).
-            TabGround::Bare { focus: true, .. } => cap(&self.foc, crate::ACCENT, None, Grow::focus(ground), false),
+            TabGround::Bare { focus: true, .. } => cap(&self.foc, crate::ACCENT(), None, Grow::focus(ground), false),
             TabGround::Bare { focus: false, .. } => {}
-            TabGround::Tracked { .. } => cap(&self.foc, crate::ACCENT, None, Grow::focus(ground), false),
+            TabGround::Tracked { .. } => cap(&self.foc, crate::ACCENT(), None, Grow::focus(ground), false),
         }
     }
     /// The `(focus, selected)` WHOLE-LABEL coverage of pill `pill` (content-space `(x, w)`) by each
@@ -6864,7 +6864,7 @@ const INK_GROUND: [f32; 4] = [41.0 / 255.0, 55.0 / 255.0, 77.0 / 255.0, 1.0];
 /// capsule at `foc_alpha`, composited in that order.
 fn backing_luma(sel_plate: [f32; 4], sel_alpha: f32, foc_alpha: f32) -> f32 {
     let c = over(INK_GROUND, sel_plate, sel_plate[3] * sel_alpha);
-    rel_luma(over(c, crate::ACCENT, crate::ACCENT[3] * foc_alpha))
+    rel_luma(over(c, crate::ACCENT(), crate::ACCENT()[3] * foc_alpha))
 }
 
 /// **The ink a plate is read in: the candidate with the best contrast against the plate as it is
@@ -7380,7 +7380,7 @@ impl TabBand {
     /// Solve once for a container and publish its face for sibling controls. A caller that
     /// chooses a flat track never requests a readback; unsettled pages retain their last sample.
     pub fn prepare(&mut self, p: Painter, track: Rect, settled: bool, glass: bool) -> [f32; 3] {
-        let (r, g, b) = theme::CLEAR_RGB;
+        let (r, g, b) = theme::CLEAR_RGB();
         let flat = [r, g, b];
         let ground = if glass {
             let at = p.place(track);
@@ -7544,7 +7544,7 @@ fn track_lift(ground: [f32; 3], a: f32) -> f32 {
             ground[2] * (1.0 - a) + g * a,
             1.0,
         ];
-        if contrast(theme::TEXT_READING, face) >= TRACK_INK_CONTRAST {
+        if contrast(theme::TEXT_READING(), face) >= TRACK_INK_CONTRAST {
             return g;
         }
     }
@@ -7653,7 +7653,7 @@ fn track_alpha_for(ground: [f32; 3]) -> f32 {
         let a = lo + (hi - lo) * (i as f32 / steps as f32);
         let k = 1.0 - a;
         let face = [ground[0] * k, ground[1] * k, ground[2] * k, 1.0];
-        if contrast(theme::TEXT_READING, face) >= TRACK_INK_CONTRAST {
+        if contrast(theme::TEXT_READING(), face) >= TRACK_INK_CONTRAST {
             return a;
         }
     }
@@ -8234,7 +8234,7 @@ impl StripRender {
             // opaque: under its left PAGE_SHIFT_CLOSED px is the page's empty margin and under the rest the page,
             // so a see-through column showed a seam where the page begins (x 72). The sheet beside it eases
             // from opaque to RAIL_OPEN_ALPHA over RAIL_SHEET_EASE px, so the column's edge does not show either.
-            let tint = |a: f32| { let mut c = theme::RAIL_PANEL; c[3] *= a; c };
+            let tint = |a: f32| { let mut c = theme::RAIL_PANEL(); c[3] *= a; c };
             p.rrect(column, 0.0, 0.0, tint(1.0));
             if open > 0.01 {
                 let ease = Rect::new(RAIL_COL_W, 0.0, RAIL_SHEET_EASE, crate::consts::SCR_H);
@@ -8259,12 +8259,12 @@ impl StripRender {
                     let open_w = RAIL_OPEN_W - cell.x - theme::space::MD;
                     let plate = Rect::new(cell.x, cell.y, closed_w + (open_w - closed_w) * open, cell.h);
                     let carried = RAIL_CARRY.load(std::sync::atomic::Ordering::Relaxed);
-                    p.rrect(plate, 8.0, 8.0, if carried { theme::RAIL_CURRENT } else { theme::ACCENT });
+                    p.rrect(plate, 8.0, 8.0, if carried { theme::RAIL_CURRENT() } else { theme::ACCENT() });
                 } else if showing {
                     let bar = Rect::new(cell.x - 12.0, cell.y + 16.0, 4.0, cell.h - 32.0);
-                    p.rrect(bar, 2.0, 2.0, theme::RAIL_CURRENT);
+                    p.rrect(bar, 2.0, 2.0, theme::RAIL_CURRENT());
                 }
-                let ink = if focused { theme::ACCENT_INK } else if showing { theme::RAIL_CURRENT } else { theme::RAIL_INK };
+                let ink = if focused { theme::ACCENT_INK() } else if showing { theme::RAIL_CURRENT() } else { theme::RAIL_INK };
                 let icon = match face {
                     TabFace::Icon(icon) | TabFace::Entry(icon, _) => Some(*icon),
                     TabFace::Label(_) => None,
@@ -8283,7 +8283,7 @@ impl StripRender {
                     let bold = if focused || showing { 1 } else { 0 };
                     let x = cell.x + cell.w + theme::space::SM;
                     let y = plx_gfx::text::text_vcenter_y(sz, bold, cell.y + cell.h * 0.5);
-                    let label_ink = if focused { theme::ACCENT_INK } else if showing { theme::RAIL_CURRENT } else { theme::TEXT_PRIMARY };
+                    let label_ink = if focused { theme::ACCENT_INK() } else if showing { theme::RAIL_CURRENT() } else { theme::TEXT_PRIMARY() };
                     // A name never runs past the panel: it is elided to the room left of the
                     // plate's own right padding.
                     let budget = RAIL_OPEN_W - theme::space::MD - theme::space::SM - x;
@@ -8395,9 +8395,9 @@ pub struct ControlPalette {
 impl Default for ControlPalette {
     fn default() -> Self {
         Self::ambient([
-            theme::SURFACE_APP[0],
-            theme::SURFACE_APP[1],
-            theme::SURFACE_APP[2],
+            theme::SURFACE_APP()[0],
+            theme::SURFACE_APP()[1],
+            theme::SURFACE_APP()[2],
         ])
     }
 }
@@ -8417,8 +8417,8 @@ impl ControlPalette {
         let keyed = |l: f32, scale: f32, alpha: f32| {
             oklab_to_srgb([l, ha * chroma * scale, hb * chroma * scale], alpha)
         };
-        let focus_top = theme::CONTROL_FOCUS_TOP;
-        let focus_body = theme::CONTROL_FOCUS_BODY;
+        let focus_top = theme::CONTROL_FOCUS_TOP();
+        let focus_body = theme::CONTROL_FOCUS_BODY();
         let idle = keyed(
             theme::CONTROL_IDLE_FACE_L,
             theme::CONTROL_IDLE_AMBIENT_C,
@@ -8426,7 +8426,7 @@ impl ControlPalette {
         );
         let spent = theme::mix(
             focus_top,
-            theme::SURFACE_APP,
+            theme::SURFACE_APP(),
             1.0 - theme::CONTROL_SPENT_FOCUS_W,
         );
         Self {
@@ -8514,7 +8514,7 @@ impl ControlGround {
         if self.is_video() {
             theme::CONTROL_IDLE_FILL_UNKEYED
         } else {
-            theme::CONTROL_IDLE_FILL
+            theme::CONTROL_IDLE_FILL()
         }
     }
 }
@@ -8697,43 +8697,43 @@ impl ControlStyle {
         };
         match self {
             ControlStyle::Accent if ground.is_video() && focused => {
-                flat(theme::ACCENT, theme::ACCENT_INK, theme::CONTROL_SPENT_FILL)
+                flat(theme::ACCENT(), theme::ACCENT_INK(), theme::CONTROL_SPENT_FILL())
             }
             ControlStyle::Accent if ground.is_video() => flat(
                 ground.idle_fill(),
                 theme::CONTROL_IDLE_INK,
-                theme::CONTROL_SPENT_FILL,
+                theme::CONTROL_SPENT_FILL(),
             ),
             ControlStyle::Accent if focused => ControlFace {
                 top: palette.focus_top,
                 body: palette.focus_body,
-                ink: theme::ACCENT_INK,
+                ink: theme::ACCENT_INK(),
                 spent: palette.spent,
             },
             ControlStyle::Accent => flat(palette.idle, theme::CONTROL_IDLE_INK, palette.spent),
-            ControlStyle::Custom { fill, ink } => flat(fill, ink, theme::CONTROL_SPENT_FILL),
+            ControlStyle::Custom { fill, ink } => flat(fill, ink, theme::CONTROL_SPENT_FILL()),
             ControlStyle::Keyline if focused && ground == ControlGround::Keyed => ControlFace {
                 top: palette.focus_top,
                 body: palette.focus_body,
-                ink: theme::ACCENT_INK,
+                ink: theme::ACCENT_INK(),
                 spent: palette.spent,
             },
             ControlStyle::Keyline if focused => {
-                flat(theme::ACCENT, theme::ACCENT_INK, theme::CONTROL_SPENT_FILL)
+                flat(theme::ACCENT(), theme::ACCENT_INK(), theme::CONTROL_SPENT_FILL())
             }
             ControlStyle::Keyline => flat(
                 theme::PILL_KEYLINE_BG,
-                theme::TEXT_HEADING,
-                theme::CONTROL_SPENT_FILL,
+                theme::TEXT_HEADING(),
+                theme::CONTROL_SPENT_FILL(),
             ),
             ControlStyle::Danger if focused => {
-                flat(theme::DANGER, theme::TEXT_PRIMARY, theme::DANGER)
+                flat(theme::DANGER, theme::TEXT_PRIMARY(), theme::DANGER)
             }
             ControlStyle::Danger => {
                 let idle = if ground == ControlGround::Keyed {
                     theme::mix(palette.idle, theme::DANGER, theme::DANGER_IDLE_TINT)
                 } else {
-                    theme::CONTROL_DANGER_IDLE_FILL
+                    theme::CONTROL_DANGER_IDLE_FILL()
                 };
                 flat(idle, theme::CONTROL_DANGER_IDLE_INK, theme::DANGER)
             }
@@ -9442,11 +9442,11 @@ pub fn badge(
         }
         BadgeStyle::Filled => {
             p.rrect(r, 7.0, 7.0, theme::BADGE_FILL);
-            theme::TEXT_HEADING
+            theme::TEXT_HEADING()
         }
         BadgeStyle::OverArt => {
             let rad = r.h * 0.5;
-            p.rrect(r, rad, rad, theme::CONTROL_IDLE_FILL);
+            p.rrect(r, rad, rad, theme::CONTROL_IDLE_FILL());
             theme::CONTROL_IDLE_INK
         }
     };
@@ -9613,7 +9613,7 @@ pub fn rating_group(
     // returns is the drawn width, not a second measurement (the host test compares it with
     // rating_group_w).
     rating_walk(x, caption, cells, measure, |part, span| match part {
-        RatingPart::Caption => text(caption, span.x, base, theme::size::MICRO, theme::TEXT_TERTIARY, 0),
+        RatingPart::Caption => text(caption, span.x, base, theme::size::MICRO, theme::TEXT_TERTIARY(), 0),
         RatingPart::Mark(layers) => {
             // every layer rides the SAME rect, so all of them rasterize at one size from one
             // viewBox and register exactly — see `ui/icons.rs`'s note on the layered marks
@@ -9624,9 +9624,9 @@ pub fn rating_group(
         }
         RatingPart::Value(v) => {
             let ty = plx_gfx::text::text_vcenter_y(theme::size::LABEL, 0, cy);
-            text(v, span.x, ty, theme::size::LABEL, theme::TEXT_PRIMARY, 0);
+            text(v, span.x, ty, theme::size::LABEL, theme::TEXT_PRIMARY(), 0);
         }
-        RatingPart::Suffix(s) => text(s, span.x, base, theme::size::MICRO, theme::TEXT_TERTIARY, 0),
+        RatingPart::Suffix(s) => text(s, span.x, base, theme::size::MICRO, theme::TEXT_TERTIARY(), 0),
     })
 }
 
@@ -9719,7 +9719,7 @@ mod art_crop_tests;
 fn a_painted_rating_group_keeps_each_token_gap_between_its_runs() {
     let _serial = plx_base::testlock::serial();
     let m = LegacyMeasure;
-    let mark: &[MarkLayer] = &[(crate::icons::Icon::Check, theme::TEXT_PRIMARY)];
+    let mark: &[MarkLayer] = &[(crate::icons::Icon::Check, theme::TEXT_PRIMARY())];
     let cells = [
         RatingCell { mark, value: "88%", suffix: "" },
         RatingCell { mark: &[], value: "8.1", suffix: "/10" },

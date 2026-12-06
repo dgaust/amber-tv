@@ -102,7 +102,7 @@ fn table_frame(measure: &dyn Measure) -> Rect {
 /// collide with a fixed poster origin; artwork may scale to fit, while the text keeps its roles.
 fn preview_frame(layout: RouteLayout, title: &str, copy: &str, measure: &dyn Measure) -> Rect {
     let text = layout.narrative_copy_frame(true, title, layout.action.y, measure);
-    let copy_h = plx_ui::text_view::TextView::new(copy, theme::size::LABEL, theme::TEXT_READING)
+    let copy_h = plx_ui::text_view::TextView::new(copy, theme::size::LABEL, theme::TEXT_READING())
         .with_measure(measure)
         .leading(theme::size::LABEL as f32 + theme::space::XS)
         .max_lines(12)
@@ -1279,7 +1279,7 @@ mod tests {
         let layout = RouteLayout::screen_for_title(COPY_W, RouteLayout::screen().content.w, title, &measure);
         let frame = preview_frame(layout, title, copy, &measure);
         let text = layout.narrative_copy_frame(true, title, layout.action.y, &measure);
-        let copy_h = plx_ui::text_view::TextView::new(copy, theme::size::LABEL, theme::TEXT_READING)
+        let copy_h = plx_ui::text_view::TextView::new(copy, theme::size::LABEL, theme::TEXT_READING())
             .with_measure(&measure).leading(theme::size::LABEL as f32 + theme::space::XS).measure_h(text.w);
         assert!(frame.y >= text.y + copy_h + theme::space::LG);
         assert!(frame.y > PV.y, "the old fixed origin overlaps this expanded title");
@@ -1831,7 +1831,7 @@ mod preview_gap_tests {
         let title = "A Title";
         let text = layout.narrative_copy_frame(true, title, layout.action.y, &measure);
         let long = "word ".repeat(400);
-        let long_h = plx_ui::text_view::TextView::new(&long, theme::size::LABEL, theme::TEXT_READING)
+        let long_h = plx_ui::text_view::TextView::new(&long, theme::size::LABEL, theme::TEXT_READING())
             .with_measure(&measure)
             .leading(theme::size::LABEL as f32 + theme::space::XS)
             .max_lines(12)
@@ -1840,7 +1840,7 @@ mod preview_gap_tests {
         assert!(long_top > PV.y, "a tall copy pushes the preview below its slot");
         assert!((long_top - (text.y + long_h + theme::space::LG)).abs() < 1e-3);
         // A short copy hangs the same LG under its own (shorter) block, and never above the slot.
-        let short_h = plx_ui::text_view::TextView::new("x", theme::size::LABEL, theme::TEXT_READING)
+        let short_h = plx_ui::text_view::TextView::new("x", theme::size::LABEL, theme::TEXT_READING())
             .with_measure(&measure)
             .leading(theme::size::LABEL as f32 + theme::space::XS)
             .max_lines(12)

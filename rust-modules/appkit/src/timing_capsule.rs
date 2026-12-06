@@ -256,13 +256,13 @@ impl TimingCapsule {
         let p = Painter::root().alpha(appear);
         let cx = plx_ui::consts::SCR_W * 0.5 + self.shake.pos;
         let (r, [left_x, text_x, right_x]) = Self::geometry(cx, bottom_y);
-        p.rect(r, CAPSULE_H * 0.5, theme::PANEL_TOP, theme::PANEL_BOT, 0.0);
-        let left_ink = if self.at_lo() { theme::INK_DISABLED } else { theme::TEXT_PRIMARY };
-        let right_ink = if self.at_hi() { theme::INK_DISABLED } else { theme::TEXT_PRIMARY };
+        p.rect(r, CAPSULE_H * 0.5, theme::PANEL_TOP(), theme::PANEL_BOT(), 0.0);
+        let left_ink = if self.at_lo() { theme::INK_DISABLED } else { theme::TEXT_PRIMARY() };
+        let right_ink = if self.at_hi() { theme::INK_DISABLED } else { theme::TEXT_PRIMARY() };
         let chevron_at = |x: f32| Rect::new(x, r.y + (CAPSULE_H - CHEVRON_SZ) * 0.5, CHEVRON_SZ, CHEVRON_SZ);
         icons::draw(p, Icon::ChevronLeft, chevron_at(left_x), left_ink);
         icons::draw(p, Icon::Chevron, chevron_at(right_x), right_ink);
-        Label::new(self.caption.as_ptr(), theme::size::TITLE, theme::TEXT_PRIMARY)
+        Label::new(self.caption.as_ptr(), theme::size::TITLE, theme::TEXT_PRIMARY())
             .bold()
             .h(HAlign::Center)
             .draw(p, Rect::new(text_x, r.y, CAPSULE_TEXT_W, r.h));

@@ -909,13 +909,13 @@ pub fn heading_parts<S: HeadingText + ?Sized + 'static>(
     // One flow: title, then per note a dot and the note, each `HEADING_SOURCE_PAD` from the last.
     // Each run is painted (and so measured) as it is placed, hence `place`, not a slice.
     let mut flow = Flow::new(0.0, HEADING_SOURCE_PAD);
-    flow.place(|x| Item::new(run(title, x, theme::size::HEADLINE, 1, theme::TEXT_HEADING, HeadingPart::Title)));
+    flow.place(|x| Item::new(run(title, x, theme::size::HEADLINE, 1, theme::TEXT_HEADING(), HeadingPart::Title)));
     for (note, part) in [(count, HeadingPart::Count), (source, HeadingPart::Source)] {
         if note.blank() {
             continue; // absent, not empty: no gap, no dot, no run
         }
-        flow.place(|x| Item::new(run(S::dot(), x, theme::size::BODY, 0, theme::TEXT_SEPARATOR, part)));
-        flow.place(|x| Item::new(run(note, x, theme::size::BODY, 0, theme::TEXT_TERTIARY, part)));
+        flow.place(|x| Item::new(run(S::dot(), x, theme::size::BODY, 0, theme::TEXT_SEPARATOR(), part)));
+        flow.place(|x| Item::new(run(note, x, theme::size::BODY, 0, theme::TEXT_TERTIARY(), part)));
     }
     flow.end()
 }
@@ -1522,7 +1522,7 @@ pub(crate) fn draw_sort_value(
     let (regular, bold) = if value.missing { (1.0, 0.0) } else { sort_value_weights(t, focused) };
     let mut width = 0.0;
     for (is_bold, alpha, ink) in [(false, regular, if value.missing { theme::SORT_VALUE_MISSING_INK } else { theme::SORT_VALUE_INK }),
-        (true, bold, theme::TEXT_PRIMARY)] {
+        (true, bold, theme::TEXT_PRIMARY())] {
         if alpha <= 0.0 { continue; }
         let (run, w) = measure.fit_line_measured(text, budget, size, is_bold);
         width = f32::max(width, w);
@@ -2032,7 +2032,7 @@ fn title_marquee(
     face: Option<LabelFace>,
     height: f32,
 ) {
-    let (sz, bold, ink) = face.map_or((theme::size::LABEL, 1, theme::TEXT_PRIMARY), |f| (f.size, i32::from(f.bold), f.ink));
+    let (sz, bold, ink) = face.map_or((theme::size::LABEL, 1, theme::TEXT_PRIMARY()), |f| (f.size, i32::from(f.bold), f.ink));
     let budget = at.w.max(0.0);
     if w <= budget {
         let tx = at.run_x(w).max(at.x);
@@ -2261,9 +2261,9 @@ pub fn draw_credit_label(
     let (name_y, role_y) = (at.y, at.y + credit_role_dy(measure));
     // (text, size, bold, colour, cap top, line box height, full run width when it overflows)
     let lines = [
-        (name, nsz, focused, if focused { theme::TEXT_PRIMARY } else { theme::TEXT_SECONDARY },
+        (name, nsz, focused, if focused { theme::TEXT_PRIMARY() } else { theme::TEXT_SECONDARY() },
             name_y, nsz as f32 + theme::space::XS, over(name_w, !name.is_empty())),
-        (role, rsz, false, theme::TEXT_TERTIARY, role_y, CREDIT_ROLE_LEADING, over(role_w, !role.is_empty())),
+        (role, rsz, false, theme::TEXT_TERTIARY(), role_y, CREDIT_ROLE_LEADING, over(role_w, !role.is_empty())),
     ];
     for (text, sz, bold, col, y, h, overflow) in lines {
         if text.is_empty() {
@@ -2395,8 +2395,8 @@ mod tests {
             let gap = pair[1].at.x - (pair[0].at.x + pair[0].at.w);
             assert!((gap - HEADING_SOURCE_PAD).abs() < 0.5, "{} -> {}: {gap}", pair[0].text, pair[1].text);
         }
-        assert_eq!((runs[2].size, runs[2].ink), (theme::size::BODY, theme::TEXT_TERTIARY));
-        assert_eq!((runs[1].size, runs[1].ink), (theme::size::BODY, theme::TEXT_SEPARATOR));
+        assert_eq!((runs[2].size, runs[2].ink), (theme::size::BODY, theme::TEXT_TERTIARY()));
+        assert_eq!((runs[1].size, runs[1].ink), (theme::size::BODY, theme::TEXT_SEPARATOR()));
         // the source rides the same pad behind the count
         let both = painted_heading(c"Movies", c"12", c"friend");
         assert_eq!(both.len(), 5);
@@ -3972,7 +3972,7 @@ mod sort_caption_review_tests {
         // Settled and focused: the bold texture alone, at TEXT_PRIMARY's colour and an alpha of exactly 1.
         let (regular, bold, colour) = value_inks(1.0, true, &value);
         assert_eq!(regular, 0.0, "no regular texture left under the bold one");
-        assert_eq!(colour, Some(theme::TEXT_PRIMARY), "the peak channel IS #F7FAFC");
+        assert_eq!(colour, Some(theme::TEXT_PRIMARY()), "the peak channel IS #F7FAFC");
         assert_eq!(bold, 1.0);
         // Rest: the regular texture alone at 80% white.
         let (regular, bold, _) = value_inks(0.0, false, &value);

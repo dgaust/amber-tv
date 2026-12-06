@@ -246,7 +246,7 @@ pub fn draw_footer(p: Painter, card: Rect, label: &str, f: &Footer<'_>, measure:
             Cue::Play => crate::icons::Icon::Play,
             Cue::Info => crate::icons::Icon::Info,
         };
-        crate::icons::draw(p.alpha(t), icon, Rect::new(left, cy - d * 0.5, d, d), theme::TEXT_PRIMARY);
+        crate::icons::draw(p.alpha(t), icon, Rect::new(left, cy - d * 0.5, d, d), theme::TEXT_PRIMARY());
     }
 
     let fit = fit_of(f.tag, f.status, cue_w, matches!(f.right, Right::Bar(_)), measure);
@@ -269,7 +269,7 @@ pub fn draw_footer(p: Painter, card: Rect, label: &str, f: &Footer<'_>, measure:
             // (Home's `ClipScope` under its top bar); the bare `p.clip` pair would replace it. A
             // recording painter opens nothing, so the slide is graded by position and alpha.
             let _cut = (geo.tag_alpha < 1.0).then(|| crate::screen::ClipScope::open_in(p, Rect::new(x_l, card.y, card.w, card.h)));
-            p.alpha(geo.tag_alpha).text(tag.as_ptr(), x_l + geo.tag_dx, sy, sz, theme::TEXT_SECONDARY, 0, 0);
+            p.alpha(geo.tag_alpha).text(tag.as_ptr(), x_l + geo.tag_dx, sy, sz, theme::TEXT_SECONDARY(), 0, 0);
         }
     }
     if !f.status.is_empty() {
@@ -277,7 +277,7 @@ pub fn draw_footer(p: Painter, card: Rect, label: &str, f: &Footer<'_>, measure:
         // half a pixel of tolerance: `footer_geometry` made the bar yield exactly this room, and a
         // card at a fractional x must not shave the time's last glyph for an ulp
         let run = measure.fit_line(f.status, (right_limit - x + 0.5).max(0.0), sz, false);
-        p.text(run.as_ptr(), x, sy, sz, theme::TEXT_SECONDARY, 0, 0);
+        p.text(run.as_ptr(), x, sy, sz, theme::TEXT_SECONDARY(), 0, 0);
     }
 
     match f.right {
@@ -289,7 +289,7 @@ pub fn draw_footer(p: Painter, card: Rect, label: &str, f: &Footer<'_>, measure:
             p,
             crate::icons::Icon::Check,
             Rect::new(right - FOOTER_TICK_D, cy - FOOTER_TICK_D * 0.5, FOOTER_TICK_D, FOOTER_TICK_D),
-            theme::TEXT_SECONDARY,
+            theme::TEXT_SECONDARY(),
         ),
         _ => {}
     }

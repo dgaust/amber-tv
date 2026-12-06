@@ -239,7 +239,7 @@ fn the_subtitle_mode_readouts_are_pinned_in_every_language() {
 /// The copy as `RouteLayout::draw_narrative` draws it under the title.
 fn copy_view<'a>(copy: &'a str) -> plx_ui::text_view::TextView<'a> {
     let size = theme::size::LABEL;
-    plx_ui::text_view::TextView::new(copy, size, theme::TEXT_READING)
+    plx_ui::text_view::TextView::new(copy, size, theme::TEXT_READING())
         .leading(size as f32 + theme::space::XS).max_lines(12).with_measure(&M)
 }
 

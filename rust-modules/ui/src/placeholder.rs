@@ -658,7 +658,7 @@ mod tests {
             skeleton(Painter::root(), Reason::CardSkeleton, "/library/metadata/1/thumb", rect(), 8.0);
             ground(Painter::root(), Reason::CardGround, "/p", rect(), 8.0);
             flat(Painter::root(), Reason::InfoPanelStill, "", rect(), 8.0);
-            face(Painter::root(), Reason::ProfileChip, "/a", rect(), 8.0, theme::CONTROL_IDLE_FILL, theme::CONTROL_IDLE_FILL);
+            face(Painter::root(), Reason::ProfileChip, "/a", rect(), 8.0, theme::CONTROL_IDLE_FILL(), theme::CONTROL_IDLE_FILL());
         });
         assert_eq!(f.count, 4);
         assert_eq!(
@@ -837,12 +837,12 @@ mod tests {
         use crate::widgets::{StatusKind, StatusOverlay};
         for kind in [StatusKind::Failed, StatusKind::Empty] {
             let (_, _, verdict) = StatusOverlay::verdict_face(kind);
-            assert_eq!(verdict, theme::TEXT_PRIMARY, "{kind:?} verdict");
+            assert_eq!(verdict, theme::TEXT_PRIMARY(), "{kind:?} verdict");
             let (_, body) = StatusOverlay::reason_face(kind);
-            assert_eq!(body, theme::TEXT_SECONDARY, "{kind:?} body");
+            assert_eq!(body, theme::TEXT_SECONDARY(), "{kind:?} body");
             assert_ne!(verdict, theme::DANGER, "{kind:?} verdict never scolds");
         }
-        assert_eq!(StatusOverlay::verdict_face(StatusKind::Working).2, theme::TEXT_SECONDARY);
-        assert_eq!(StatusOverlay::reason_face(StatusKind::Working).1, theme::TEXT_SECONDARY);
+        assert_eq!(StatusOverlay::verdict_face(StatusKind::Working).2, theme::TEXT_SECONDARY());
+        assert_eq!(StatusOverlay::reason_face(StatusKind::Working).1, theme::TEXT_SECONDARY());
     }
 }

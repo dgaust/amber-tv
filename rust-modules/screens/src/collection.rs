@@ -112,7 +112,7 @@ const GRID_TOP: f32 = 520.0;
 const STATUS_FRAME: Rect = Rect { x: MARGIN_X, y: 460.0, w: SCR_W - 2.0 * MARGIN_X, h: 475.0 };
 
 fn summary_view<'a>(summary: &'a str, measure: &'a dyn plx_machine::machine::Measure) -> TextView<'a> {
-    TextView::new(summary, theme::size::BODY, theme::TEXT_READING)
+    TextView::new(summary, theme::size::BODY, theme::TEXT_READING())
         .with_measure(measure)
         .leading(SUMMARY_LEAD)
         .max_lines(SUMMARY_LINES)
@@ -562,7 +562,7 @@ impl Page {
                 MARGIN_X, ITEMS_HEADING_Y + dy, SCR_W - 2.0 * MARGIN_X, measure);
         }
         let title = measure.fit_line(name, TEXT_W, theme::size::DISPLAY, true);
-        Label::new(title.as_ptr(), theme::size::DISPLAY, theme::TEXT_PRIMARY).bold()
+        Label::new(title.as_ptr(), theme::size::DISPLAY, theme::TEXT_PRIMARY()).bold()
             .v(VAlign::CapTop).draw(p, Rect::new(COL_X, HEADER_TOP + dy, TEXT_W, 0.0));
         let (meta_y, summary_y) = CollectionScreen::header_ys(measure);
         let (meta_y, summary_y) = (meta_y + dy, summary_y + dy);
@@ -571,7 +571,7 @@ impl Page {
             built = meta_line(collection);
             &built
         };
-        Label::new(meta.as_ptr(), theme::size::LABEL, theme::TEXT_SECONDARY)
+        Label::new(meta.as_ptr(), theme::size::LABEL, theme::TEXT_SECONDARY())
             .v(VAlign::CapTop).draw(p, Rect::new(COL_X, meta_y, TEXT_W, 0.0));
         if collection.summary.is_empty() { return; }
         let view = summary_view(&collection.summary, measure);

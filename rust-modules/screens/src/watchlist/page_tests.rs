@@ -269,7 +269,7 @@ fn elements_are_stable_across_reorders_and_never_reused() {
 /// **The ground follows the focused title's colours, else the flat app surface.**
 #[test]
 fn the_ground_falls_back_from_blur_to_flat() {
-    let flat = [theme::SURFACE_APP; 4];
+    let flat = [theme::SURFACE_APP(); 4];
     let mut s = screen(2);
     s.set_focus_index(0);
     assert_eq!(s.ground_goal(), flat, "no matched colours");
@@ -352,7 +352,7 @@ fn the_open_menus_pill_is_lit_by_the_lift_and_left_out_of_the_page() {
     let criterion = h.screen.options().summary();
     assert!(runs.iter().any(|run| run.text == criterion && inside(&run.at)), "and its criterion: {runs:?}");
     assert!(!runs.iter().any(|run| run.text.contains("Sort")), "the control's name is carried, never drawn: {runs:?}");
-    assert!(runs.iter().all(|run| run.ink.iter().zip(plx_ui::ACCENT_INK).all(|(a, b)| (a - b).abs() < 0.01)),
+    assert!(runs.iter().all(|run| run.ink.iter().zip(plx_ui::ACCENT_INK()).all(|(a, b)| (a - b).abs() < 0.01)),
         "every run of the face in the focused ink: {runs:?}");
     // a card is not the pill: the lift for a tile paints no accent pill
     h.focus_index(0);
@@ -605,7 +605,7 @@ fn the_page_clears_the_frame_under_a_flat_ground() {
     let mut h = Harness::new(vec![]);
     h.screen.input(WatchlistIn::List(ListState::Ready { total: 3 }));
     assert_eq!(h.screen.readout(), Some(Readout::Filtered));
-    assert_eq!(h.screen.ground_goal(), [theme::SURFACE_APP; 4], "the read-out's ground is flat");
+    assert_eq!(h.screen.ground_goal(), [theme::SURFACE_APP(); 4], "the read-out's ground is flat");
     let sources = h.draw_discovered();
     assert!(!sources.borrow().paints.is_empty(), "the page's draw laid down no frame clear");
 }
@@ -633,9 +633,9 @@ fn a_matched_copys_colours_key_the_ground() {
     row.copy.as_mut().unwrap().blur = Some(blur);
     let mut s = WatchlistScreen::new(vec![row, tile(1)], WatchlistOptionsState::default());
     s.set_focus_index(0);
-    assert_ne!(s.ground_goal(), [theme::SURFACE_APP; 4]);
+    assert_ne!(s.ground_goal(), [theme::SURFACE_APP(); 4]);
     s.set_focus_index(1);
-    assert_eq!(s.ground_goal(), [theme::SURFACE_APP; 4]);
+    assert_eq!(s.ground_goal(), [theme::SURFACE_APP(); 4]);
 }
 
 /// **A failed first read is a read-out with Try again**, not a blank page; Try again asks the
@@ -734,7 +734,7 @@ fn a_remove_holds_the_wash_target_until_the_landing_ends() {
     h.focus_index(2);
     h.run(5);
     let before = h.screen.ground_goal();
-    assert_ne!(before, [theme::SURFACE_APP; 4], "premise: the removed title keys a colour");
+    assert_ne!(before, [theme::SURFACE_APP(); 4], "premise: the removed title keys a colour");
     h.landing(Landing::RemoveFocused).unwrap();
     let mut held = 0;
     for frame in 0..200 {
@@ -751,7 +751,7 @@ fn a_remove_holds_the_wash_target_until_the_landing_ends() {
     h.run(2);
     let after = h.screen.ground_goal();
     assert_ne!(after, before, "after the landing the wash goes to the new title");
-    assert_ne!(after, [theme::SURFACE_APP; 4]);
+    assert_ne!(after, [theme::SURFACE_APP(); 4]);
 }
 
 /// **The ease after a Remove's landing changes the drawn wash on about half the frames of an
@@ -996,7 +996,7 @@ fn a_remove_never_passes_the_wash_through_neutral() {
     use plx_ui::cards::conformance::{CardHarness, Landing};
     use plx_ui::containers::modal::set_veil;
     set_veil(0.0);
-    let flat = [theme::SURFACE_APP; 4];
+    let flat = [theme::SURFACE_APP(); 4];
     let mut h = Harness::new(coloured(12, &[3]));
     h.focus_index(2);
     h.run(120);
@@ -1026,7 +1026,7 @@ fn a_filter_never_passes_the_wash_through_neutral_or_another_title() {
     use plx_machine::machine::{EntryId, FocusKey};
     use plx_ui::containers::modal::set_veil;
     set_veil(0.0);
-    let flat = [theme::SURFACE_APP; 4];
+    let flat = [theme::SURFACE_APP(); 4];
     let mut h = Harness::new(coloured(9, &[]));
     h.focus_index(2);
     h.run(120);

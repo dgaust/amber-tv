@@ -5523,7 +5523,7 @@ fn every_value_is_painted_after_every_tile_so_no_shadow_falls_on_it() {
     assert_eq!(bold.len(), 1, "exactly the lifted card's value is bold");
     // (the pop spring settles within a millionth of its target: an alpha well inside one 8-bit step)
     let ink = bold[0].ink;
-    assert_eq!(ink[..3], crate::theme::TEXT_PRIMARY[..3]);
+    assert_eq!(ink[..3], crate::theme::TEXT_PRIMARY()[..3]);
     assert!((ink[3] - 1.0).abs() < 0.5 / 255.0, "{ink:?}");
     // the opener's redraw of the lifted card keeps the same order
     let hold = crate::draw_census::capture(|| {

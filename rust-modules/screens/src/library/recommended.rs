@@ -1322,7 +1322,7 @@ impl RecommendedScreen {
 
     fn draw_page<H: LibraryLike>(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         plx_ui::profile::phase("rc.clear", || {
-            plx_gfx::gfx::frame_clear(plx_ui::theme::CLEAR_RGB.0, plx_ui::theme::CLEAR_RGB.1, plx_ui::theme::CLEAR_RGB.2);
+            plx_gfx::gfx::frame_clear(plx_ui::theme::CLEAR_RGB().0, plx_ui::theme::CLEAR_RGB().1, plx_ui::theme::CLEAR_RGB().2);
         });
         plx_ui::profile::phase("rc.ground", || self.ground.draw(f.painter.alpha(f.page_alpha), Rect::FULL));
         let p = self.shelf_painter(f);

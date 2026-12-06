@@ -328,7 +328,7 @@ fn the_opener_is_painted_as_the_focused_control() {
         "one accent pill, at the focused pill's extent: {rects:?} vs {want:?}");
     let runs = crate::draw_census::capture_runs(|| page.draw_opener(Painter::recording(), &layout, 3, scale));
     assert!(runs.iter().any(|run| run.text == "Collections"), "{runs:?}");
-    assert!(runs.iter().all(|run| run.ink.iter().zip(crate::ACCENT_INK).all(|(a, b)| (a - b).abs() < 0.01)), "the focused ink on every run: {runs:?}");
+    assert!(runs.iter().all(|run| run.ink.iter().zip(crate::ACCENT_INK()).all(|(a, b)| (a - b).abs() < 0.01)), "the focused ink on every run: {runs:?}");
 }
 
 /// **A breadcrumb is a configuration of the row**: the placement is [`Crumb::layout`]'s, so the
@@ -920,10 +920,10 @@ fn a_label_the_focus_capsule_is_half_across_is_two_inks() {
     assert_eq!(runs.len(), spans.regions().len(), "one paint of the label per region");
     let same = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-4);
     for (run, region) in runs.iter().zip(spans.regions()) {
-        let want = if region.focus > 0.5 { crate::ACCENT_INK } else { theme::CONTROL_TEXT_REST };
+        let want = if region.focus > 0.5 { crate::ACCENT_INK() } else { theme::CONTROL_TEXT_REST };
         assert!(same(run.ink, want), "the region {region:?} wears its own ink: {:?} (wanted {want:?})", run.ink);
     }
-    assert!(runs.iter().any(|run| same(run.ink, crate::ACCENT_INK)) && runs.iter().any(|run| same(run.ink, theme::CONTROL_TEXT_REST)),
+    assert!(runs.iter().any(|run| same(run.ink, crate::ACCENT_INK())) && runs.iter().any(|run| same(run.ink, theme::CONTROL_TEXT_REST)),
         "both inks are on the label: the capsule is half across it");
 }
 

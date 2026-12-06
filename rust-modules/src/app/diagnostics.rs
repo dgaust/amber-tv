@@ -1781,13 +1781,13 @@ pub(crate) fn draw(&self) {
     // Its own opaque ground. On the player route the UI plane is cleared fully TRANSPARENT, so a
     // scrim would leave the picture showing through the text — the one condition a photograph of
     // this has to survive.
-    p.rect(frame, 24.0, theme::PANEL_TOP, theme::PANEL_BOT, 0.0);
+    p.rect(frame, 24.0, theme::PANEL_TOP(), theme::PANEL_BOT(), 0.0);
 
     let layout = self.header_layout();
     let inner = frame.x + PAD;
     let iw = frame.w - 2.0 * PAD;
     if let Ok(cs) = CString::new(plx_platform::i18n::msg::browse_diagnostics_title()) {
-        Label::new(cs.as_ptr(), theme::size::BODY, theme::TEXT_PRIMARY)
+        Label::new(cs.as_ptr(), theme::size::BODY, theme::TEXT_PRIMARY())
             .bold()
             .draw(p, Rect::new(inner, frame.y + 10.0, iw, 30.0));
     }
@@ -1795,10 +1795,10 @@ pub(crate) fn draw(&self) {
     let verdict_ink = if self.head[1].starts_with(plx_platform::i18n::msg::browse_diagnostics_error()) {
         theme::DANGER
     } else {
-        theme::TEXT_PRIMARY
+        theme::TEXT_PRIMARY()
     };
     for (lines, y, ink, bold) in [
-        (&self.head_lines[0], HEAD_IDENTITY_Y, theme::TEXT_TERTIARY, false),
+        (&self.head_lines[0], HEAD_IDENTITY_Y, theme::TEXT_TERTIARY(), false),
         (&self.head_lines[1], layout.verdict_y, verdict_ink, true),
     ] {
         for (i, line) in lines.iter().enumerate() {
@@ -1813,7 +1813,7 @@ pub(crate) fn draw(&self) {
     let top = frame.y + layout.fields_y;
     if self.idle {
         if let Ok(cs) = CString::new("DEVICE / SERVER") {
-            Label::new(cs.as_ptr(), theme::size::DIAGNOSTIC, theme::TEXT_SECONDARY)
+            Label::new(cs.as_ptr(), theme::size::DIAGNOSTIC, theme::TEXT_SECONDARY())
                 .bold()
                 .draw(p, Rect::new(inner, frame.y + layout.sections_y, FIELD_COL_W, 24.0));
         }
@@ -1828,7 +1828,7 @@ pub(crate) fn draw(&self) {
     let right_x = inner + FIELD_COL_W + COL_GAP;
     for (title, x) in [("STREAM / OUTPUT", inner), ("DELIVERY / CONTROL", right_x)] {
         if let Ok(cs) = CString::new(title) {
-            Label::new(cs.as_ptr(), theme::size::DIAGNOSTIC, theme::TEXT_SECONDARY)
+            Label::new(cs.as_ptr(), theme::size::DIAGNOSTIC, theme::TEXT_SECONDARY())
                 .bold()
                 .draw(p, Rect::new(x, frame.y + layout.sections_y, FIELD_COL_W, 24.0));
         }
@@ -1910,7 +1910,7 @@ fn draw_chart(&self, p: Painter, r: Rect) {
         let by = r.y + i as f32 * lane_h;
         let band = (lane_h - 4.0).max(8.0);
         if let Ok(cs) = CString::new(label) {
-            Label::new(cs.as_ptr(), theme::size::DIAGNOSTIC, theme::TEXT_TERTIARY)
+            Label::new(cs.as_ptr(), theme::size::DIAGNOSTIC, theme::TEXT_TERTIARY())
                 .draw(p, Rect::new(r.x, by, key_w, lane_h));
         }
         let latest = history.latest().unwrap_or(SweepSample::EMPTY);
@@ -1918,7 +1918,7 @@ fn draw_chart(&self, p: Painter, r: Rect) {
             0 => match link_state(latest.budget_kbps, latest.demand_kbps) {
                 LinkState::Sustains => theme::DIAG_LINK_SUSTAINS,
                 LinkState::Deficit => theme::DIAG_LINK_DEFICIT,
-                LinkState::Unknown => theme::TEXT_TERTIARY,
+                LinkState::Unknown => theme::TEXT_TERTIARY(),
             },
             1 => theme::DIAG_NETWORK_ACTIVITY,
             _ => theme::RESUME_FILL,
@@ -1931,8 +1931,8 @@ fn draw_chart(&self, p: Painter, r: Rect) {
         p.rect(
             Rect::new(bx, by + band - 1.0, bars_w, 1.0),
             0.0,
-            theme::TEXT_TERTIARY,
-            theme::TEXT_TERTIARY,
+            theme::TEXT_TERTIARY(),
+            theme::TEXT_TERTIARY(),
             0.0,
         );
         for k in 0..HIST_N {
@@ -1948,7 +1948,7 @@ fn draw_chart(&self, p: Painter, r: Rect) {
                     match link_state(s.budget_kbps, s.demand_kbps) {
                         LinkState::Sustains => theme::DIAG_LINK_SUSTAINS,
                         LinkState::Deficit => theme::DIAG_LINK_DEFICIT,
-                        LinkState::Unknown => theme::TEXT_TERTIARY,
+                        LinkState::Unknown => theme::TEXT_TERTIARY(),
                     },
                 ),
                 1 => (s.activity_kbps, activity_peak, theme::DIAG_NETWORK_ACTIVITY),

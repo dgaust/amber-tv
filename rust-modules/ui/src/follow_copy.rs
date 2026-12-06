@@ -91,13 +91,13 @@ impl FollowCopy {
     pub fn draw(&self, p: Painter, frame: Rect, size: std::os::raw::c_int) {
         let a = self.arrival();
         if !self.left.is_empty() && a < 1.0 {
-            TextView::new(&self.left, size, theme::TEXT_READING)
+            TextView::new(&self.left, size, theme::TEXT_READING())
                 .leading(size as f32 + theme::space::XS)
                 .max_lines(FOLLOW_LINES)
                 .draw(p.alpha(1.0 - a), frame);
         }
         if !self.shown.is_empty() {
-            TextView::new(&self.shown, size, theme::TEXT_READING)
+            TextView::new(&self.shown, size, theme::TEXT_READING())
                 .leading(size as f32 + theme::space::XS)
                 .max_lines(FOLLOW_LINES)
                 .draw(p.alpha(if self.left.is_empty() { 1.0 } else { a }), frame);

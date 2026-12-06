@@ -49,8 +49,8 @@ pub(crate) fn draw(view: &upload::ToastView, stats: Option<Rect>) {
         return;
     }
     let (title, ink) = match view.phase {
-        upload::PHASE_SENDING => (plx_platform::i18n::msg::widgets_diagnostics_uploading(), theme::TEXT_PRIMARY),
-        upload::PHASE_OK => (plx_platform::i18n::msg::widgets_diagnostics_uploaded(), theme::TEXT_PRIMARY),
+        upload::PHASE_SENDING => (plx_platform::i18n::msg::widgets_diagnostics_uploading(), theme::TEXT_PRIMARY()),
+        upload::PHASE_OK => (plx_platform::i18n::msg::widgets_diagnostics_uploaded(), theme::TEXT_PRIMARY()),
         _ => (plx_platform::i18n::msg::widgets_diagnostics_failed(), theme::DANGER),
     };
     let r = frame_for(stats);
@@ -58,7 +58,7 @@ pub(crate) fn draw(view: &upload::ToastView, stats: Option<Rect>) {
     // Its own opaque ground, like the diagnostics read-out's: on the player route the UI plane is cleared fully
     // transparent, so a scrim would leave the picture showing through the text — and this read-out
     // has to survive being looked at over a bright frame of video.
-    p.rect(r, 20.0, theme::PANEL_TOP, theme::PANEL_BOT, 0.0);
+    p.rect(r, 20.0, theme::PANEL_TOP(), theme::PANEL_BOT(), 0.0);
     if let Ok(cs) = CString::new(title) {
         Label::new(cs.as_ptr(), theme::size::BODY, ink).bold().draw(
             p,
@@ -70,7 +70,7 @@ pub(crate) fn draw(view: &upload::ToastView, stats: Option<Rect>) {
     let detail = &view.detail;
     if !detail.is_empty() {
         if let Ok(cs) = CString::new(detail.as_str()) {
-            Label::new(cs.as_ptr(), theme::size::CAPTION, theme::TEXT_SECONDARY)
+            Label::new(cs.as_ptr(), theme::size::CAPTION, theme::TEXT_SECONDARY())
                 .draw(p, Rect::new(r.x + PAD, r.y + 56.0, r.w - 2.0 * PAD, 28.0));
         }
     }

@@ -385,7 +385,7 @@ impl CatalogScreen {
     }
 
     fn draw_ground(&self, p: Painter) {
-        plx_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
+        plx_gfx::gfx::frame_clear(theme::CLEAR_RGB().0, theme::CLEAR_RGB().1, theme::CLEAR_RGB().2);
         if let (Load::Loaded { art_url, .. }, Some(server)) = (&self.vm.load, self.art_server) {
             if !art_url.is_empty() {
                 let (tex, w, h) = plx_ui::widgets::resolve_tex_wh_on(
@@ -440,7 +440,7 @@ impl CatalogScreen {
             ink.push((x, x + measure.width_str(&line, theme::size::HEADLINE, true)));
         }
         let parts = meta_parts(*kind, genres, *year);
-        let meta = plx_ui::widgets::DottedRun::new(theme::size::BODY, theme::TEXT_SECONDARY, theme::space::SM);
+        let meta = plx_ui::widgets::DottedRun::new(theme::size::BODY, theme::TEXT_SECONDARY(), theme::space::SM);
         ink.push((x, x + meta.width(measure, &parts)));
         if let (Some(_), Some(_), Some(text)) = (stack.status, status_icon(*status, release), status_text(*status, release)) {
             ink.push((x, x + STATUS_ICON_D + theme::space::SM + measure.width_str(text, theme::size::LABEL, false)));
@@ -472,7 +472,7 @@ impl CatalogScreen {
 
         if let (Some(y), Some(line)) = (stack.coming, coming_line(*status, release)) {
             if let Ok(line) = CString::new(line) {
-                Label::new(line.as_ptr(), theme::size::HEADLINE, theme::TEXT_PRIMARY)
+                Label::new(line.as_ptr(), theme::size::HEADLINE, theme::TEXT_PRIMARY())
                     .bold()
                     .v(VAlign::CapTop)
                     .h(HAlign::Left)
@@ -489,7 +489,7 @@ impl CatalogScreen {
             x,
             stack.meta - cap_top,
             theme::size::BODY,
-            theme::TEXT_SECONDARY,
+            theme::TEXT_SECONDARY(),
             theme::space::SM,
         );
 
@@ -500,9 +500,9 @@ impl CatalogScreen {
             let row = [Item::new(STATUS_ICON_D), Item::new(detail_layout::HERO_TEXT_W - STATUS_ICON_D - theme::space::SM)];
             let row = HStack::new(&row, theme::space::SM, Align::Leading(x));
             let (Some((icon_x, icon_w)), Some((text_x, text_w))) = (row.span(0), row.span(1)) else { return };
-            plx_ui::icons::draw(p, icon, Rect::new(icon_x, y, icon_w, STATUS_ICON_D), theme::TEXT_SECONDARY);
+            plx_ui::icons::draw(p, icon, Rect::new(icon_x, y, icon_w, STATUS_ICON_D), theme::TEXT_SECONDARY());
             if let Ok(text) = CString::new(text) {
-                Label::new(text.as_ptr(), theme::size::LABEL, theme::TEXT_SECONDARY)
+                Label::new(text.as_ptr(), theme::size::LABEL, theme::TEXT_SECONDARY())
                     .v(VAlign::Middle)
                     .draw(p, Rect::new(text_x, y, text_w, STATUS_ICON_D));
             }

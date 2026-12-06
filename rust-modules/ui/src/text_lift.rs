@@ -166,7 +166,7 @@ mod tests {
         let s = std::ffi::CString::new("inside").unwrap();
         draw_census::capture(|| {
             draw_focused(Painter::recording(), R, 12.0, lift, CENTRE, |p| {
-                p.text(s.as_ptr(), 120.0, 120.0, theme::size::CAPTION, theme::TEXT_PRIMARY, 0, 0);
+                p.text(s.as_ptr(), 120.0, 120.0, theme::size::CAPTION, theme::TEXT_PRIMARY(), 0, 0);
             });
         })
     }

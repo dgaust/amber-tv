@@ -61,7 +61,7 @@ fn an_unkeyed_control_never_samples_the_ambient_palette() {
     let idle = ControlStyle::Accent.face(false, ControlGround::Unkeyed, palette);
     assert_eq!(
         (focus.top, focus.body, focus.ink),
-        (theme::ACCENT, theme::ACCENT, theme::ACCENT_INK)
+        (theme::ACCENT(), theme::ACCENT(), theme::ACCENT_INK())
     );
     assert_eq!(
         (idle.top, idle.body),
@@ -306,7 +306,7 @@ fn the_danger_face_tints_when_idle_and_takes_the_whole_hue_when_focused() {
     // FOCUSED: the hue is the face, under primary ink — the same substitution `Accent` makes
     // with its near-white, so focus reads identically across the whole control family.
     assert_eq!(foc_fill, theme::DANGER);
-    assert_eq!(foc_ink, theme::TEXT_PRIMARY);
+    assert_eq!(foc_ink, theme::TEXT_PRIMARY());
 
     // IDLE: the neutral plate with the hue leaned into it, and the label in the hue itself —
     // the action is NAMED before the remote reaches it.
@@ -397,7 +397,7 @@ fn the_unkeyed_ground_drops_the_ambient_contract_whole() {
     );
     assert_eq!(
         (video_focus.top, video_focus.body),
-        (theme::ACCENT, theme::ACCENT)
+        (theme::ACCENT(), theme::ACCENT())
     );
     assert_eq!(
         keyed_focus.ink, video_focus.ink,
@@ -425,7 +425,7 @@ fn the_unkeyed_idle_face_is_the_one_whose_polarity_cannot_flip() {
         let frame = i as f32 / 10.0;
         let ground = frame * (1.0 - ramp); // the frame, under the HUD's ramp
         let film = over(theme::CONTROL_IDLE_FILL_UNKEYED, ground);
-        let plate = over(theme::CONTROL_IDLE_FILL, ground);
+        let plate = over(theme::CONTROL_IDLE_FILL(), ground);
         assert!(
             film > ground,
             "frame {frame}: the film has to be the lighter of the two on EVERY frame"
@@ -539,7 +539,7 @@ fn the_ground_reaches_the_standalone_pill_and_stops_at_a_segment() {
     };
     assert_eq!(
         pill(ControlGround::Keyed, false).0,
-        Some(theme::CONTROL_IDLE_FILL)
+        Some(theme::CONTROL_IDLE_FILL())
     );
     assert_eq!(
         pill(ControlGround::Unkeyed, false).0,
@@ -643,10 +643,10 @@ fn a_selected_player_tab_keeps_a_quiet_face_until_it_owns_focus() {
     let pill = || TabPill::new(c"Chapters".as_ptr(), theme::size::BODY, Rect::new(0.0, 0.0, 200.0, 64.0))
         .ground(ControlGround::Unkeyed).selected(true);
     let selected = pill().face();
-    assert_eq!(selected, (Some(theme::TAB_PLATE_SELECTED), theme::TEXT_PRIMARY, 1.0));
-    assert_ne!(selected.0, Some(crate::ACCENT));
+    assert_eq!(selected, (Some(theme::TAB_PLATE_SELECTED), theme::TEXT_PRIMARY(), 1.0));
+    assert_ne!(selected.0, Some(crate::ACCENT()));
     let focused = pill().focused(true).face();
-    assert_eq!(focused, (Some(crate::ACCENT), crate::ACCENT_INK, 1.0));
+    assert_eq!(focused, (Some(crate::ACCENT()), crate::ACCENT_INK(), 1.0));
 }
 
 // ---- a press abandoned by a direction key --------------------------------------------------

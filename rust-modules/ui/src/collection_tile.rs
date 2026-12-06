@@ -452,8 +452,8 @@ pub fn draw(p: Painter, rest: Rect, r: Rect, rad: f32, name: &str) {
     let fit = fitted(name, &NEUTRAL_NAME, rest, neutral_band(rest));
     grown(p, rest, r, |p| {
         let (glyph, column) = layout(rest, fit.column, fit.height());
-        icons::draw(p, Icon::Collection, glyph, theme::TEXT_TERTIARY);
-        draw_lines(p, &fit, column.cx(), column.y + NAME_CAP_DROP * fit.sz as f32, theme::TEXT_SECONDARY);
+        icons::draw(p, Icon::Collection, glyph, theme::TEXT_TERTIARY());
+        draw_lines(p, &fit, column.cx(), column.y + NAME_CAP_DROP * fit.sz as f32, theme::TEXT_SECONDARY());
     });
 }
 
@@ -521,8 +521,8 @@ pub fn draw_smart_mark(p: Painter, r: Rect) {
     p.rrect(d, d.h * 0.5, d.h * 0.5, with_scrim());
     let cross = |cx: f32, cy: f32, len: f32| {
         let t = (len * 0.2).max(2.0);
-        p.rrect(Rect::new(cx - t * 0.5, cy - len * 0.5, t, len), t * 0.5, t * 0.5, theme::TEXT_PRIMARY);
-        p.rrect(Rect::new(cx - len * 0.5, cy - t * 0.5, len, t), t * 0.5, t * 0.5, theme::TEXT_PRIMARY);
+        p.rrect(Rect::new(cx - t * 0.5, cy - len * 0.5, t, len), t * 0.5, t * 0.5, theme::TEXT_PRIMARY());
+        p.rrect(Rect::new(cx - len * 0.5, cy - t * 0.5, len, t), t * 0.5, t * 0.5, theme::TEXT_PRIMARY());
     };
     cross(d.x + d.w * 0.44, d.y + d.h * 0.56, d.w * 0.5);
     cross(d.x + d.w * 0.70, d.y + d.h * 0.30, d.w * 0.26);

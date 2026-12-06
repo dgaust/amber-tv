@@ -95,7 +95,7 @@ pub fn draw_heading(p: Painter, top: f32, lift: f32, focused: bool) {
         plx_ui::consts::MARGIN_X,
         top - lift,
         theme::size::HEADLINE,
-        theme::TEXT_HEADING,
+        theme::TEXT_HEADING(),
         0,
         1,
     );

@@ -74,7 +74,10 @@ const PEOPLE_MAX_LINES: usize = 2;
 /// Names on the hero's Starring line: a summary. The whole cast is the Cast row further down the
 /// page, one headshot per credit with nothing cut (`cards::Cards` counts `Detail::credits_len`).
 const PEOPLE_SUMMARY: usize = 3;
-const PEOPLE_LABEL_INK: [f32; 4] = theme::TEXT_TERTIARY;
+#[allow(non_snake_case)]
+fn PEOPLE_LABEL_INK() -> [f32; 4] {
+    theme::TEXT_TERTIARY()
+}
 const FACTS_SEP_PAD: f32 = theme::space::SM;
 
 /// The Alt pill's trailing mark: drawn by `Button::trailing_icon` and counted by [`alt_pill_w`], so
@@ -609,11 +612,11 @@ fn people_text(names: &[&str]) -> String {
 
 fn people_view<'a>(names: &'a str, label: &'a str, measure: &'a dyn Measure) -> TextView<'a> {
     use plx_ui::detail_layout::{PEOPLE_INK, PEOPLE_LEAD};
-    TextView::new(names, theme::size::CAPTION, PEOPLE_INK).with_measure(measure)
+    TextView::new(names, theme::size::CAPTION, PEOPLE_INK()).with_measure(measure)
         .leading(PEOPLE_LEAD)
         .max_lines(PEOPLE_MAX_LINES)
         .h(HAlign::Right)
-        .lead_quiet(label, PEOPLE_LABEL_INK)
+        .lead_quiet(label, PEOPLE_LABEL_INK())
 }
 
 fn hero_facts(d: &Detail) -> (String, Option<String>) {
@@ -707,15 +710,15 @@ fn play_mode_bits_for(
                 }
                 plx_media::route::Preview::Converts => converts_on_server_c(),
             },
-            plx_ui::detail_layout::FACTS_INK,
+            plx_ui::detail_layout::FACTS_INK(),
             0,
         )),
         PlayNote::Soft => {
-            push(Bit::Word(converts_on_server_c(), plx_ui::detail_layout::FACTS_INK, 0));
+            push(Bit::Word(converts_on_server_c(), plx_ui::detail_layout::FACTS_INK(), 0));
             push(Bit::Sep);
             push(Bit::Word(
                 plx_platform::i18n::msg::browse_detail_hardware_needs_c(),
-                theme::TEXT_SECONDARY,
+                theme::TEXT_SECONDARY(),
                 0,
             ));
             push(Bit::Air(theme::space::SM));
@@ -724,9 +727,9 @@ fn play_mode_bits_for(
         PlayNote::Warn => {
             push(Bit::Glyph);
             push(Bit::Air(theme::space::SM));
-            push(Bit::Word(c"HDR \u{2192} SDR", theme::TEXT_SECONDARY, 1));
+            push(Bit::Word(c"HDR \u{2192} SDR", theme::TEXT_SECONDARY(), 1));
             push(Bit::Sep);
-            push(Bit::Word(plx_platform::i18n::msg::browse_detail_tonemap_needs_c(), theme::TEXT_SECONDARY, 0));
+            push(Bit::Word(plx_platform::i18n::msg::browse_detail_tonemap_needs_c(), theme::TEXT_SECONDARY(), 0));
             push(Bit::Air(theme::space::SM));
             push(Bit::Capsule);
         }
@@ -794,13 +797,13 @@ fn paint_bits(p: Painter, bits: &[Bit], x: f32, y: f32, measure: &dyn plx_machin
             p.text(text.as_ptr(), span.x, y, theme::size::CAPTION, color, 0, bold);
         }
         Bit::Sep => {
-            p.text(c"\u{b7}".as_ptr(), span.x, y, theme::size::CAPTION, theme::TEXT_SEPARATOR, 0, 0);
+            p.text(c"\u{b7}".as_ptr(), span.x, y, theme::size::CAPTION, theme::TEXT_SEPARATOR(), 0, 0);
         }
         Bit::Glyph => plx_ui::icons::draw(
             p,
             plx_ui::icons::Icon::Alert,
             Rect::new(span.x, cy - FACTS_GLYPH_D * 0.5, FACTS_GLYPH_D, FACTS_GLYPH_D),
-            theme::TEXT_SECONDARY,
+            theme::TEXT_SECONDARY(),
         ),
         Bit::Capsule => {
             plx_ui::widgets::pass_capsule(p, span.x, cy, false, measure);
@@ -848,7 +851,7 @@ fn facts_flow(
     // play-mode clause carries its own leading dot (`mode` is told whether something precedes it),
     // so the credit's flow starts at the clause's end with a zero-width item standing for it.
     let dot = |run: &mut dyn FnMut(&str, f32, c_int, [f32; 4]) -> f32, x: f32| {
-        Item::new(run("\u{b7}", x, theme::size::CAPTION, theme::TEXT_SEPARATOR))
+        Item::new(run("\u{b7}", x, theme::size::CAPTION, theme::TEXT_SEPARATOR()))
     };
     let mut flow = Flow::new(0.0, FACTS_SEP_PAD);
     let mut any = false;
@@ -856,7 +859,7 @@ fn facts_flow(
         if any {
             flow.place(|x| dot(&mut run, x));
         }
-        flow.place(|x| Item::new(run(part, x, theme::size::CAPTION, plx_ui::detail_layout::FACTS_INK)));
+        flow.place(|x| Item::new(run(part, x, theme::size::CAPTION, plx_ui::detail_layout::FACTS_INK())));
         any = true;
     }
     // the clause abuts the run before it: it stands its own dot `FACTS_SEP_PAD` out
@@ -868,7 +871,7 @@ fn facts_flow(
             flow.push(Item::new(0.0)); // the run in front (the last run or the clause)
             flow.place(|x| dot(&mut run, x));
         }
-        flow.place(|x| Item::new(run(credit, x, theme::size::CAPTION, plx_ui::detail_layout::FACTS_INK)));
+        flow.place(|x| Item::new(run(credit, x, theme::size::CAPTION, plx_ui::detail_layout::FACTS_INK())));
     }
     flow.end()
 }

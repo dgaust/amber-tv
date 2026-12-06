@@ -506,7 +506,7 @@ impl PageHeader {
         let face = self.face_in(r, swap);
         let lead = face.fade.map_or(0.0, |fade| fade.lead);
         let pill = focus_pill_popped(Rect::new(r.plate.x + lead, r.plate.y, r.plate.w - lead, r.plate.h), pop);
-        face.fade.map_or(p, |fade| p.alpha(fade.face)).rrect(pill, pill.h * 0.5, pill.h * 0.5, crate::ACCENT);
+        face.fade.map_or(p, |fade| p.alpha(fade.face)).rrect(pill, pill.h * 0.5, pill.h * 0.5, crate::ACCENT());
         self.draw_face_at(p, r.text, &face, (0.0, 0.0), (1.0, 0.0));
     }
 
@@ -541,7 +541,7 @@ impl PageHeader {
         } else {
             (theme::CONTROL_TEXT_REST, theme::CONTROL_IDLE_INK)
         };
-        let to_accent = |ink: [f32; 4]| theme::cross(ink, super::ACCENT_INK, focus.clamp(0.0, 1.0));
+        let to_accent = |ink: [f32; 4]| theme::cross(ink, super::ACCENT_INK(), focus.clamp(0.0, 1.0));
         let fade = face.fade;
         let p = fade.map_or(p, |fade| p.alpha(fade.face));
         let look = face.look;

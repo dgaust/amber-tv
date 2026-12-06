@@ -207,7 +207,7 @@ fn every_insecure_only_reason_fits_two_lines_and_names_its_action() {
     use plx_plex::plex::session::PlaintextChoice;
     use plx_ui::text_view::TextView;
     const READOUT_REASON_BUDGET: usize = 125;
-    let fits = |text: &str| !TextView::new(text, plx_ui::theme::size::BODY, plx_ui::theme::TEXT_SECONDARY)
+    let fits = |text: &str| !TextView::new(text, plx_ui::theme::size::BODY, plx_ui::theme::TEXT_SECONDARY())
         .max_lines(2)
         .with_measure(&plx_ui::fixture::FixtureMeasure)
         .truncates(StatusOverlay::REASON_W);
@@ -296,7 +296,7 @@ fn localized_plaintext_copy_preserves_owner_names_and_the_complete_named_action(
                         }
                     }
                     assert!(text.chars().count() <= 125, "reason budget: {preference:?}: {text}");
-                    assert!(!TextView::new(&text, plx_ui::theme::size::BODY, plx_ui::theme::TEXT_SECONDARY)
+                    assert!(!TextView::new(&text, plx_ui::theme::size::BODY, plx_ui::theme::TEXT_SECONDARY())
                         .max_lines(2).with_measure(&ScalarMeasure)
                         .truncates(StatusOverlay::REASON_W), "complete action must fit: {text}");
                 }

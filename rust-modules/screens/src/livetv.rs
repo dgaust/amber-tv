@@ -475,7 +475,7 @@ impl LiveTvScreen {
         let shape = if tex != 0 && iw > 0.0 && ih > 0.0 { (iw / ih).clamp(0.5, 16.0 / 9.0) } else { 2.0 / 3.0 };
         let w = slot.h * shape;
         let r = Rect::new(slot.x + slot.w - w, slot.y, w, slot.h);
-        p.rrect(r, 16.0, 16.0, theme::SURFACE_PANEL);
+        p.rrect(r, 16.0, 16.0, theme::SURFACE_PANEL());
         if tex == 0 || iw <= 0.0 || ih <= 0.0 { return; }
         // cover the card: crop the image to the card's shape
         let (ra, ia) = (r.w / r.h, iw / ih);
@@ -493,10 +493,10 @@ impl LiveTvScreen {
         let Some((row, s)) = self.focused() else { return };
         // the text stops short of the artwork card
         let w = (Self::art_rect().x - 48.0 - LEFT).min(1080.0);
-        Self::text(p, &s.title, LEFT, 104.0 + HEAD_SHIFT, theme::size::TITLE, theme::TEXT_PRIMARY, 1, w);
+        Self::text(p, &s.title, LEFT, 104.0 + HEAD_SHIFT, theme::size::TITLE, theme::TEXT_PRIMARY(), 1, w);
         let mut y = 152.0 + HEAD_SHIFT;
         if !s.subtitle.is_empty() {
-            Self::text(p, &s.subtitle, LEFT, y, theme::size::BODY, theme::TEXT_PRIMARY, 1, w);
+            Self::text(p, &s.subtitle, LEFT, y, theme::size::BODY, theme::TEXT_PRIMARY(), 1, w);
             y += 40.0;
         }
         let mut meta = s.meta.clone();
@@ -510,7 +510,7 @@ impl LiveTvScreen {
             if !meta.is_empty() { meta.push_str("  \u{b7}  "); }
             meta.push_str(&part);
         }
-        Self::text(p, &meta, LEFT, y, theme::size::CAPTION, theme::TEXT_SECONDARY, 0, w);
+        Self::text(p, &meta, LEFT, y, theme::size::CAPTION, theme::TEXT_SECONDARY(), 0, w);
         y += 42.0;
         // the synopsis, wrapped to three lines
         let mut line = String::new();
@@ -521,7 +521,7 @@ impl LiveTvScreen {
             if width(&trial) > w && !line.is_empty() {
                 lines += 1;
                 let last = lines == 3;
-                Self::text(p, &if last { format!("{line} {word}") } else { line.clone() }, LEFT, y, theme::size::LABEL, theme::TEXT_READING, 0, w);
+                Self::text(p, &if last { format!("{line} {word}") } else { line.clone() }, LEFT, y, theme::size::LABEL, theme::TEXT_READING(), 0, w);
                 y += 34.0;
                 line = word.to_owned();
                 if last { line.clear(); break; }
@@ -530,7 +530,7 @@ impl LiveTvScreen {
             }
         }
         if !line.is_empty() && lines < 3 {
-            Self::text(p, &line, LEFT, y, theme::size::LABEL, theme::TEXT_READING, 0, w);
+            Self::text(p, &line, LEFT, y, theme::size::LABEL, theme::TEXT_READING(), 0, w);
         }
         // Amber: recording - its state, a passing note, and the key that changes it
         if !s.record_guid.is_empty() {
@@ -549,7 +549,7 @@ impl LiveTvScreen {
             } else {
                 "Press REC to record this episode".to_string()
             };
-            let ink = if recording { REC_RED } else { theme::TEXT_SECONDARY };
+            let ink = if recording { REC_RED } else { theme::TEXT_SECONDARY() };
             Self::text(p, &hint, LEFT, 352.0 + HEAD_SHIFT, theme::size::CAPTION, ink, if recording { 1 } else { 0 }, w);
         }
     }
@@ -568,7 +568,7 @@ impl LiveTvScreen {
         let recs = &self.model.recs;
         let rules = recs.iter().filter(|r| r.kind != RecKind::Scheduled).count();
         let count = format!("{} rule{} \u{b7} {} scheduled", rules, if rules == 1 { "" } else { "s" }, recs.len() - rules);
-        Self::text(p, &count, LEFT, 104.0 + HEAD_SHIFT, theme::size::TITLE, theme::TEXT_PRIMARY, 1, 1000.0);
+        Self::text(p, &count, LEFT, 104.0 + HEAD_SHIFT, theme::size::TITLE, theme::TEXT_PRIMARY(), 1, 1000.0);
         let hint = if !self.model.note.is_empty() {
             self.model.note.clone()
         } else {
@@ -578,17 +578,17 @@ impl LiveTvScreen {
                 Some(_) => "Press REC to cancel this rule".to_string(),
             }
         };
-        Self::text(p, &hint, LEFT, 352.0 + HEAD_SHIFT, theme::size::CAPTION, theme::TEXT_SECONDARY, 0, 1200.0);
-        let band = theme::with_a(theme::TEXT_PRIMARY, 0.06);
+        Self::text(p, &hint, LEFT, 352.0 + HEAD_SHIFT, theme::size::CAPTION, theme::TEXT_SECONDARY(), 0, 1200.0);
+        let band = theme::with_a(theme::TEXT_PRIMARY(), 0.06);
         p.rrect(Rect::new(LEFT, RULER_Y, CHANNEL_W, RULER_H), 4.0, 4.0, band);
-        Self::text(p, "TYPE", LEFT + 16.0, RULER_Y + RULER_H * 0.5, theme::size::MICRO, theme::TEXT_SECONDARY, 1, CHANNEL_W);
+        Self::text(p, "TYPE", LEFT + 16.0, RULER_Y + RULER_H * 0.5, theme::size::MICRO, theme::TEXT_SECONDARY(), 1, CHANNEL_W);
         p.rrect(Rect::new(X0, RULER_Y, RIGHT - X0, RULER_H), 4.0, 4.0, band);
-        Self::text(p, "RECORDING", X0 + 14.0, RULER_Y + RULER_H * 0.5, theme::size::MICRO, theme::TEXT_SECONDARY, 1, 400.0);
-        let idle = theme::with_a(theme::TEXT_PRIMARY, 0.08);
+        Self::text(p, "RECORDING", X0 + 14.0, RULER_Y + RULER_H * 0.5, theme::size::MICRO, theme::TEXT_SECONDARY(), 1, 400.0);
+        let idle = theme::with_a(theme::TEXT_PRIMARY(), 0.08);
         for i in self.rec_first..(self.rec_first + rows_visible()).min(recs.len()) {
             let r = &recs[i];
             let y = GRID_Y + (i - self.rec_first) as f32 * (ROW_H + ROW_GAP);
-            p.rrect(Rect::new(LEFT, y, CHANNEL_W, ROW_H), 6.0, 6.0, theme::with_a(theme::TEXT_PRIMARY, 0.05));
+            p.rrect(Rect::new(LEFT, y, CHANNEL_W, ROW_H), 6.0, 6.0, theme::with_a(theme::TEXT_PRIMARY(), 0.05));
             let (label, dots) = match r.kind {
                 RecKind::Series => ("SERIES", 3),
                 RecKind::Episode => ("EPISODE", 1),
@@ -601,11 +601,11 @@ impl LiveTvScreen {
                 p.rrect(Rect::new(x + 15.0 * k as f32, y + ROW_H * 0.5 - 6.0, 12.0, 12.0), 6.0, 6.0, c);
             }
             if dots > 0 { x += 15.0 * dots as f32 + 8.0; }
-            Self::text(p, label, x, y + ROW_H * 0.5, theme::size::CAPTION, theme::TEXT_SECONDARY, 1, LEFT + CHANNEL_W - 10.0 - x);
+            Self::text(p, label, x, y + ROW_H * 0.5, theme::size::CAPTION, theme::TEXT_SECONDARY(), 1, LEFT + CHANNEL_W - 10.0 - x);
             let focused = active && i == self.rec_sel;
             let cell = Rect::new(X0, y, RIGHT - X0, ROW_H);
-            p.rrect(cell, 6.0, 6.0, if focused { theme::ACCENT } else { idle });
-            let (ink, sub) = if focused { (theme::ACCENT_INK, theme::ACCENT_INK) } else { (theme::TEXT_PRIMARY, theme::TEXT_SECONDARY) };
+            p.rrect(cell, 6.0, 6.0, if focused { theme::ACCENT() } else { idle });
+            let (ink, sub) = if focused { (theme::ACCENT_INK(), theme::ACCENT_INK()) } else { (theme::TEXT_PRIMARY(), theme::TEXT_SECONDARY()) };
             Self::text(p, &r.title, X0 + 14.0, y + 28.0, theme::size::CAPTION, ink, if focused { 1 } else { 0 }, cell.w - 28.0);
             let line = match r.kind {
                 RecKind::Scheduled => if r.detail.is_empty() { self.when(r.begins) } else { format!("{} \u{b7} {}", self.when(r.begins), r.detail) },
@@ -617,22 +617,22 @@ impl LiveTvScreen {
     }
 
     fn draw_ruler(&self, p: Painter) {
-        let band = theme::with_a(theme::TEXT_PRIMARY, 0.06);
+        let band = theme::with_a(theme::TEXT_PRIMARY(), 0.06);
         p.rrect(Rect::new(LEFT, RULER_Y, CHANNEL_W, RULER_H), 4.0, 4.0, band);
-        Self::text(p, "TODAY", LEFT + 16.0, RULER_Y + RULER_H * 0.5, theme::size::MICRO, theme::TEXT_SECONDARY, 1, CHANNEL_W);
+        Self::text(p, "TODAY", LEFT + 16.0, RULER_Y + RULER_H * 0.5, theme::size::MICRO, theme::TEXT_SECONDARY(), 1, CHANNEL_W);
         let mut t = self.window;
         while t < self.window + WINDOW_S {
             let x = self.x_of(t);
             let w = self.x_of(t + HALF_HOUR) - x - CELL_GAP;
             p.rrect(Rect::new(x, RULER_Y, w.min(RIGHT - x), RULER_H), 4.0, 4.0, band);
-            Self::text(p, &self.clock(t), x + 14.0, RULER_Y + RULER_H * 0.5, theme::size::MICRO, theme::TEXT_SECONDARY, 0, w - 20.0);
+            Self::text(p, &self.clock(t), x + 14.0, RULER_Y + RULER_H * 0.5, theme::size::MICRO, theme::TEXT_SECONDARY(), 0, w - 20.0);
             t += HALF_HOUR;
         }
         // where "now" is
         let xn = self.x_of(self.now);
         if xn > X0 && xn < RIGHT {
             p.rrect(Rect::new(xn - 1.0, RULER_Y, 2.0, plx_ui::consts::SCR_H - RULER_Y - plx_ui::consts::MARGIN_Y), 1.0, 1.0,
-                theme::RAIL_CURRENT);
+                theme::RAIL_CURRENT());
         }
     }
 
@@ -640,13 +640,13 @@ impl LiveTvScreen {
     /// focused plate, so the page never looks as if it still held focus.
     fn draw_grid(&self, p: Painter, active: bool) {
         let visible = rows_visible();
-        let idle = theme::with_a(theme::TEXT_PRIMARY, 0.08);
+        let idle = theme::with_a(theme::TEXT_PRIMARY(), 0.08);
         let aired = theme::scrim(0.35);
         for r in self.first_row..(self.first_row + visible).min(self.model.rows.len()) {
             let row = &self.model.rows[r];
             let y = self.row_y(r);
             let carried = self.moving && r == self.row;
-            p.rrect(Rect::new(LEFT, y, CHANNEL_W, ROW_H), 6.0, 6.0, if carried { theme::with_a(theme::RAIL_CURRENT, 0.45) } else { theme::with_a(theme::TEXT_PRIMARY, 0.05) });
+            p.rrect(Rect::new(LEFT, y, CHANNEL_W, ROW_H), 6.0, 6.0, if carried { theme::with_a(theme::RAIL_CURRENT(), 0.45) } else { theme::with_a(theme::TEXT_PRIMARY(), 0.05) });
             // the logo, fitted into a box on the left; the number (and the name, without a logo) beside it
             let logo = Rect::new(LEFT + 10.0, y + 12.0, 80.0, ROW_H - 24.0);
             let drew = !row.logo.is_empty() && {
@@ -663,10 +663,10 @@ impl LiveTvScreen {
             // the number, then the name over up to two lines (it was cut after five letters)
             let [first, second] = Self::two_lines(&row.title, theme::size::MICRO, tw);
             let name_y = if second.is_empty() { y + 56.0 } else { y + 46.0 };
-            Self::text(p, &row.number, tx, if second.is_empty() { y + 26.0 } else { y + 20.0 }, theme::size::CAPTION, theme::RAIL_CURRENT, 1, tw);
-            Self::text(p, &first, tx, name_y, theme::size::MICRO, theme::TEXT_SECONDARY, 0, tw);
+            Self::text(p, &row.number, tx, if second.is_empty() { y + 26.0 } else { y + 20.0 }, theme::size::CAPTION, theme::RAIL_CURRENT(), 1, tw);
+            Self::text(p, &first, tx, name_y, theme::size::MICRO, theme::TEXT_SECONDARY(), 0, tw);
             if !second.is_empty() {
-                Self::text(p, &second, tx, name_y + 22.0, theme::size::MICRO, theme::TEXT_SECONDARY, 0, tw);
+                Self::text(p, &second, tx, name_y + 22.0, theme::size::MICRO, theme::TEXT_SECONDARY(), 0, tw);
             }
             for (i, s) in row.slots.iter().enumerate() {
                 if s.ends <= self.window || s.begins >= self.window + WINDOW_S { continue; }
@@ -677,7 +677,7 @@ impl LiveTvScreen {
                 let cell = Rect::new(x, y, w, ROW_H);
                 let focused = active && r == self.row && i == self.slot;
                 if focused {
-                    p.rrect(cell, 6.0, 6.0, theme::ACCENT);
+                    p.rrect(cell, 6.0, 6.0, theme::ACCENT());
                 } else {
                     p.rrect(cell, 6.0, 6.0, idle);
                     // what has already aired of it
@@ -686,7 +686,7 @@ impl LiveTvScreen {
                         p.rrect(Rect::new(x, y, (xn - x).min(w), ROW_H), 6.0, 6.0, aired);
                     }
                 }
-                let (ink, sub) = if focused { (theme::ACCENT_INK, theme::ACCENT_INK) } else { (theme::TEXT_PRIMARY, theme::TEXT_SECONDARY) };
+                let (ink, sub) = if focused { (theme::ACCENT_INK(), theme::ACCENT_INK()) } else { (theme::TEXT_PRIMARY(), theme::TEXT_SECONDARY()) };
                 if w > 40.0 && !s.record_guid.is_empty() {
                     let series = self.model.rules.iter().any(|g| *g == s.record_guid);
                     let single = !series && !s.episode_guid.is_empty() && self.model.rules.iter().any(|g| *g == s.episode_guid);
@@ -732,7 +732,7 @@ impl LiveTvScreen {
             LiveStatus::Ready if self.model.rows.is_empty() => "No channels.",
             LiveStatus::Ready => return,
         };
-        Self::text(p, text, LEFT, 540.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, 1200.0);
+        Self::text(p, text, LEFT, 540.0, theme::size::BODY, theme::TEXT_SECONDARY(), 0, 1200.0);
     }
 }
 
@@ -883,28 +883,28 @@ impl<H: ContentLike> Screen<H> for LiveTvScreen {
         if video {
             plx_gfx::gfx::frame_clear_through();
         } else {
-            plx_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
+            plx_gfx::gfx::frame_clear(theme::CLEAR_RGB().0, theme::CLEAR_RGB().1, theme::CLEAR_RGB().2);
         }
         if video {
             // the page is drawn that far right of screen space; the box stands in screen space
             let mut hole = Self::video_box();
             hole.x -= plx_ui::widgets::PAGE_SHIFT_CLOSED;
             let (sw, sh) = (plx_ui::consts::SCR_W, plx_ui::consts::SCR_H);
-            let g = theme::SURFACE_APP;
+            let g = theme::SURFACE_APP();
             p.rrect(Rect::new(-200.0, 0.0, sw + 400.0, hole.y), 0.0, 0.0, g);
             p.rrect(Rect::new(-200.0, hole.y + hole.h, sw + 400.0, sh - hole.y - hole.h), 0.0, 0.0, g);
             p.rrect(Rect::new(-200.0, hole.y, 200.0 + hole.x, hole.h), 0.0, 0.0, g);
             p.rrect(Rect::new(hole.x + hole.w, hole.y, sw - hole.x - hole.w + 200.0, hole.h), 0.0, 0.0, g);
             if self.on_video {
                 // focused: a frame around the picture; OK takes it full screen
-                let (t, a) = (4.0, theme::RAIL_CURRENT);
+                let (t, a) = (4.0, theme::RAIL_CURRENT());
                 p.rrect(Rect::new(hole.x - t, hole.y - t, hole.w + 2.0 * t, t), 0.0, 0.0, a);
                 p.rrect(Rect::new(hole.x - t, hole.y + hole.h, hole.w + 2.0 * t, t), 0.0, 0.0, a);
                 p.rrect(Rect::new(hole.x - t, hole.y, t, hole.h), 0.0, 0.0, a);
                 p.rrect(Rect::new(hole.x + hole.w, hole.y, t, hole.h), 0.0, 0.0, a);
             }
         } else {
-            p.rrect(Rect::new(-200.0, 0.0, plx_ui::consts::SCR_W + 400.0, plx_ui::consts::SCR_H), 0.0, 0.0, theme::SURFACE_APP);
+            p.rrect(Rect::new(-200.0, 0.0, plx_ui::consts::SCR_W + 400.0, plx_ui::consts::SCR_H), 0.0, 0.0, theme::SURFACE_APP());
         }
         if self.model.status != LiveStatus::Ready || self.model.rows.is_empty() {
             self.draw_status(p);
@@ -924,7 +924,7 @@ impl<H: ContentLike> Screen<H> for LiveTvScreen {
         self.draw_ruler(p);
         self.draw_grid(p, holds && !self.tabs);
         if self.moving {
-            Self::text(p, "Moving this channel: Up / Down to place it, OK to drop it", LEFT, RULER_Y - 22.0, theme::size::MICRO, theme::TEXT_SECONDARY, 0, 1200.0);
+            Self::text(p, "Moving this channel: Up / Down to place it, OK to drop it", LEFT, RULER_Y - 22.0, theme::size::MICRO, theme::TEXT_SECONDARY(), 0, 1200.0);
         }
     }
     fn render(&self) -> RenderStrategy {

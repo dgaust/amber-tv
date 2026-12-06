@@ -165,7 +165,7 @@ fn the_restart_hint_fits_the_language_narrative_in_every_language() {
             plx_platform::i18n::msg::settings_language_saving(),
             plx_platform::i18n::msg::settings_language_save_failed(),
         ] {
-            let copy_h = TextView::new(copy, theme::size::LABEL, theme::TEXT_READING)
+            let copy_h = TextView::new(copy, theme::size::LABEL, theme::TEXT_READING())
                 .leading(theme::size::LABEL as f32 + theme::space::XS)
                 .max_lines(12)
                 .with_measure(&ShippedMeasure)

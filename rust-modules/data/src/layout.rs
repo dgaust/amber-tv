@@ -39,6 +39,8 @@ pub struct Layout {
     /// Amber: seconds a paused show or film goes back when it plays again; 0 is off, absent is
     /// [`RESUME_REWIND_DEFAULT_SECS`].
     pub resume_rewind_secs: Option<u8>,
+    /// Amber: the colour theme, an index into `plx_gfx::gfx::tokens::PALETTES`; absent is the first (Graphite).
+    pub theme: Option<u8>,
 }
 
 static CACHE: Mutex<Option<Layout>> = Mutex::new(None);
@@ -145,6 +147,18 @@ pub fn toggle_music_levelling() -> bool {
     let on = !music_levelling();
     update(|l| l.music_levelling = u8::from(on));
     on
+}
+
+/// The colour theme the viewer chose (an index into the renderer's palette list; 0 is Graphite).
+pub fn theme() -> u8 {
+    get().theme.unwrap_or(0)
+}
+
+/// Step to the next of `count` themes and keep it; returns the new index.
+pub fn step_theme(count: u8) -> u8 {
+    let next = if count == 0 { 0 } else { (theme() + 1) % count };
+    update(|l| l.theme = Some(next));
+    next
 }
 
 /// How long Up Next holds before it starts the next episode, unless the viewer chose another.

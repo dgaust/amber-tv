@@ -711,7 +711,7 @@ fn blurred(blur: [[f32; 3]; 4]) -> PmsMovie {
 
 #[test]
 fn the_wash_floors_on_the_app_surface_and_never_dims_toward_black() {
-    let flat = [theme::SURFACE_APP; 4];
+    let flat = [theme::SURFACE_APP(); 4];
     // "no artwork" IS the app's own ground, with no special case
     assert_eq!(
         wash_corners(None, flat, 0.0),
@@ -748,7 +748,8 @@ fn the_wash_floors_on_the_app_surface_and_never_dims_toward_black() {
     // `keyed(blur, W * (1 - sp))` weight ramp, corner for corner — so these are still the same
     // measurements of the same behaviour, not loosened ones. The grid end's own bound is
     // `the_grid_end_of_the_dive_is_the_focused_tiles_ground` below.
-    const FLAT_GRID: [[f32; 4]; 4] = [theme::SURFACE_APP; 4];
+    #[allow(non_snake_case)]
+    let FLAT_GRID: [[f32; 4]; 4] = [theme::SURFACE_APP(); 4];
 
     // The tail of the dive — the exact frames that used to be near-black — for a DARK envelope
     // as much as a bright one. The bound is the one invariant that separates a WEIGHT scale
@@ -764,7 +765,7 @@ fn the_wash_floors_on_the_app_surface_and_never_dims_toward_black() {
         for &sp in &[0.9f32, 0.99, 0.996] {
             for (c, w) in wash_corners(Some(m), FLAT_GRID, sp).iter().zip(HERO_WASH_W) {
                 let lean = w * (1.0 - sp);
-                for (ch, s) in c.iter().zip(theme::SURFACE_APP) {
+                for (ch, s) in c.iter().zip(theme::SURFACE_APP()) {
                     let budget = lean * s.max(1.0 - s);
                     assert!(
                         (ch - s).abs() <= budget + 1e-6,
@@ -802,7 +803,7 @@ fn the_wash_floors_on_the_app_surface_and_never_dims_toward_black() {
     // surface rather than sinking it.
     let lit = wash_corners(Some(&bright), FLAT_GRID, 0.0);
     assert!(
-        lit[1][0] > theme::SURFACE_APP[0],
+        lit[1][0] > theme::SURFACE_APP()[0],
         "a white corner must brighten the ground it keys"
     );
     assert!(
@@ -850,8 +851,8 @@ fn the_grid_end_of_the_dive_is_the_focused_tiles_ground() {
     // flat clear down here exactly as it is up top — and keeps `is_flat` able to skip the pass
     // on a library with no envelopes at all.
     same(
-        wash_corners(Some(&hero), [theme::SURFACE_APP; 4], 1.0),
-        [theme::SURFACE_APP; 4],
+        wash_corners(Some(&hero), [theme::SURFACE_APP(); 4], 1.0),
+        [theme::SURFACE_APP(); 4],
         "an artless shelf is the app's own ground, not a leftover hero tint",
     );
 
@@ -963,7 +964,7 @@ fn the_ground_goes_flat_only_once_the_hero_is_culled() {
         [0.10, 0.10, 0.30, 1.0],
         [0.25, 0.25, 0.05, 1.0],
     ]);
-    assert!(!b.wash.is_flat(theme::SURFACE_APP, AmbientWash::FLAT_EPS), "the premise: a lit wash");
+    assert!(!b.wash.is_flat(theme::SURFACE_APP(), AmbientWash::FLAT_EPS), "the premise: a lit wash");
     // The premise: no host test links GL, so there is no ink program and the layered ground hands
     // the scrim back for the caller to draw as its layer. (With one, a layered frame would carry
     // the scrim in the wash and the scrim cells would not be a tell.)
@@ -1433,7 +1434,7 @@ fn each_heading_run_carries_its_own_size_weight_and_ink() {
     );
     assert_eq!(
         runs[0].ink,
-        theme::TEXT_HEADING,
+        theme::TEXT_HEADING(),
         "…in the shared section-heading ink"
     );
     assert_eq!(runs[1].text, "\u{b7}");
@@ -1444,7 +1445,7 @@ fn each_heading_run_carries_its_own_size_weight_and_ink() {
     );
     assert_eq!(
         runs[1].ink,
-        theme::TEXT_SEPARATOR,
+        theme::TEXT_SEPARATOR(),
         "…at the separator token's own .45"
     );
     assert_eq!(runs[2].text, "friend");
@@ -1453,7 +1454,7 @@ fn each_heading_run_carries_its_own_size_weight_and_ink() {
         (theme::size::BODY, 0),
         "the handle is BODY regular, not the title's"
     );
-    assert_eq!(runs[2].ink, theme::TEXT_TERTIARY);
+    assert_eq!(runs[2].ink, theme::TEXT_TERTIARY());
     assert!(
         (runs[1].sz, runs[1].bold) == (runs[2].sz, runs[2].bold),
         "the dot and the handle are one annotation: same rung, same weight, so they drop onto the title's baseline together"

@@ -159,10 +159,10 @@ fn draw_scroll_hint(p: Painter, x: f32, cy: f32, fy: f32, cw: f32) {
                 p,
                 icon,
                 Rect::new(span.box_x, cy - FOOTER_GLYPH * 0.5, FOOTER_GLYPH, FOOTER_GLYPH),
-                theme::TEXT_TERTIARY,
+                theme::TEXT_TERTIARY(),
             ),
             None => {
-                Label::new(hint.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY)
+                Label::new(hint.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY())
                     .draw(p, Rect::new(span.x, fy, cw, FOOTER_H));
             }
         }
@@ -876,7 +876,7 @@ fn head(f: &mut Flow, text: &str, x: f32, w: f32) {
         HEAD_H,
         theme::size::CAPTION,
         true,
-        theme::TEXT_TERTIARY,
+        theme::TEXT_TERTIARY(),
         theme::alert::TEXT_ALIGN,
     );
 }
@@ -890,7 +890,7 @@ fn pair(f: &mut Flow, pr: &Pair, x: f32, w: f32) {
         LABEL_H,
         theme::size::CAPTION,
         false,
-        theme::TEXT_TERTIARY,
+        theme::TEXT_TERTIARY(),
         theme::alert::TEXT_ALIGN,
     );
     f.advance(PAIR_GAP);
@@ -901,7 +901,7 @@ fn pair(f: &mut Flow, pr: &Pair, x: f32, w: f32) {
         VALUE_H,
         theme::size::LABEL,
         true,
-        theme::TEXT_HEADING,
+        theme::TEXT_HEADING(),
         theme::alert::TEXT_ALIGN,
     );
 }
@@ -922,7 +922,7 @@ fn track_line(f: &mut Flow, row: &TrackRow, x: f32, w: f32) {
             if let Ok(cs) = CString::new(plx_gfx::text::elide_by(&row.name, nw, false, |t| {
                 f.tm.width_str(t, theme::size::LABEL, true)
             })) {
-                Label::new(cs.as_ptr(), theme::size::LABEL, theme::TEXT_HEADING)
+                Label::new(cs.as_ptr(), theme::size::LABEL, theme::TEXT_HEADING())
                     .bold()
                     .v(VAlign::CapTop)
                     .draw(pa, Rect::new(x, f.y, nw, VALUE_H));
@@ -937,7 +937,7 @@ fn track_line(f: &mut Flow, row: &TrackRow, x: f32, w: f32) {
                 if let Ok(cs) = CString::new(plx_gfx::text::elide_by(&row.detail, dw, false, |t| {
                     f.tm.width_str(t, theme::size::CAPTION, false)
                 })) {
-                    Label::new(cs.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY)
+                    Label::new(cs.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY())
                         .h(HAlign::Right)
                         .v(VAlign::CapTop)
                         .draw(
@@ -1066,14 +1066,14 @@ impl TracksPanelScreen {
         let cw = PANEL_W - 2.0 * PAD;
         let hd = header(r.y + PAD);
         let eyebrow = plx_platform::i18n::msg::widgets_tracks_heading_c();
-        Label::new(eyebrow.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY).h(theme::alert::TEXT_ALIGN)
+        Label::new(eyebrow.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY()).h(theme::alert::TEXT_ALIGN)
             .bold()
             .v(VAlign::CapTop)
             .draw(p, Rect::new(cx, hd.head.eyebrow.y, cw, hd.head.eyebrow.h));
         if let Ok(cs) = CString::new(plx_gfx::text::elide_by(&d.title, cw, false, |t| {
             measure.width_str(t, theme::size::TITLE, true)
         })) {
-            Label::new(cs.as_ptr(), theme::size::TITLE, theme::TEXT_PRIMARY).h(theme::alert::TEXT_ALIGN)
+            Label::new(cs.as_ptr(), theme::size::TITLE, theme::TEXT_PRIMARY()).h(theme::alert::TEXT_ALIGN)
                 .bold()
                 .v(VAlign::CapTop)
                 .draw(p, Rect::new(cx, hd.head.title.y, cw, hd.head.title.h));
@@ -1084,7 +1084,7 @@ impl TracksPanelScreen {
             if let Ok(cs) = CString::new(plx_gfx::text::elide_by(&d.file, cw, false, |t| {
                 measure.width_str(t, theme::size::MICRO, false)
             })) {
-                Label::new(cs.as_ptr(), theme::size::MICRO, theme::TEXT_TERTIARY).h(theme::alert::TEXT_ALIGN)
+                Label::new(cs.as_ptr(), theme::size::MICRO, theme::TEXT_TERTIARY()).h(theme::alert::TEXT_ALIGN)
                     .v(VAlign::CapTop)
                     .draw(p, Rect::new(cx, path.y, cw, path.h));
             }
@@ -1377,7 +1377,7 @@ mod tests {
             });
         });
         let label = runs.iter().find(|r| r.text == plx_platform::i18n::msg::widgets_hint_scroll_c().to_str().unwrap()).expect("the label is painted");
-        assert_eq!((label.size, label.ink), (theme::size::CAPTION, theme::TEXT_TERTIARY));
+        assert_eq!((label.size, label.ink), (theme::size::CAPTION, theme::TEXT_TERTIARY()));
         let ink = |icon: Icon| {
             let (_, r) = icons.iter().find(|(i, _)| *i == icon).unwrap_or_else(|| panic!("{icon:?} is painted"));
             assert_eq!((r.w, r.h), (FOOTER_GLYPH, FOOTER_GLYPH));

@@ -137,7 +137,7 @@ fn bare(sid: ServerId, rk: &str) -> DetailScreen {
         watchlist: plx_appkit::watchlist_disc::Disc::new(plx_data::catalog::Membership::Unknown), watchlist_hex: None,
         season_metrics: season::Metrics::new(),
         about_rows: about::Rows::new(),
-        ground: AmbientWash::flat(theme::SURFACE_APP),
+        ground: AmbientWash::flat(theme::SURFACE_APP()),
         selected: {
             // No production `HubsStore`/`PmsState` is ever seeded in this file (fixtures come from
             // `plx_data::metadata::set_current_for_test`, not the hub catalog), so an empty owned

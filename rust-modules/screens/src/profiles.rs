@@ -1238,9 +1238,9 @@ impl ProfilesScreen {
         measure: &dyn plx_machine::machine::Measure,
     ) {
         let col = if focused {
-            theme::TEXT_PRIMARY
+            theme::TEXT_PRIMARY()
         } else {
-            theme::TEXT_SECONDARY
+            theme::TEXT_SECONDARY()
         };
         let name = plx_gfx::text::elide_by(
             &u.title,
@@ -1274,7 +1274,7 @@ impl ProfilesScreen {
                 SCR_W as f32 * 0.5,
                 title_y,
                 theme::size::TITLE,
-                theme::TEXT_PRIMARY,
+                theme::TEXT_PRIMARY(),
                 1,
                 1,
             );
@@ -1285,7 +1285,7 @@ impl ProfilesScreen {
             plx_ui::placeholder::note(p, plx_ui::placeholder::Reason::PageSpinner, "profiles-pin");
             Spinner::new(SCR_W as f32 * 0.5, dots_y + PAD_DOT * 0.5, 22.0)
                 .phase(self.spin_ms as u32)
-                .tint(theme::TEXT_PRIMARY)
+                .tint(theme::TEXT_PRIMARY())
                 .draw(&Env::inert(), p);
         } else {
             let flash = pin_flash(self.pad.error_s);
@@ -1296,7 +1296,7 @@ impl ProfilesScreen {
                 let filled = i < self.pad.entry.len();
                 let col = match flash {
                     Some(lit) => theme::with_a(theme::DANGER, if lit { 1.0 } else { 0.16 }),
-                    None => theme::with_a(theme::TEXT_PRIMARY, if filled { 1.0 } else { 0.28 }),
+                    None => theme::with_a(theme::TEXT_PRIMARY(), if filled { 1.0 } else { 0.28 }),
                 };
                 p.rect(
                     Rect::new(span.x, dots_y, PAD_DOT, PAD_DOT),
@@ -1313,9 +1313,9 @@ impl ProfilesScreen {
                 let rect = pad_key_rect(f.measure, r, c);
                 let foc = cur == Some(pad_elem(r, c));
                 let (fill, ink) = if foc {
-                    (theme::ACCENT, theme::ACCENT_INK)
+                    (theme::ACCENT(), theme::ACCENT_INK())
                 } else {
-                    (theme::CONTROL_IDLE_FILL, theme::CONTROL_IDLE_INK)
+                    (theme::CONTROL_IDLE_FILL(), theme::CONTROL_IDLE_INK)
                 };
                 p.rect(rect, 18.0, fill, fill, 0.0);
                 if *k == b'D' {
@@ -1742,7 +1742,7 @@ impl<H: AuthLike> Screen<H> for ProfilesScreen {
                 SCR_W as f32 * 0.5,
                 168.0,
                 theme::size::HERO,
-                theme::TEXT_PRIMARY,
+                theme::TEXT_PRIMARY(),
                 1,
                 1,
             );
@@ -1865,7 +1865,7 @@ impl<H: AuthLike> Screen<H> for ProfilesScreen {
                 plx_ui::placeholder::note(p, plx_ui::placeholder::Reason::PageSpinner, "profiles-roster");
                 Spinner::new(SCR_W as f32 * 0.5, ROW_Y + AvatarRow::STYLE.h * 0.5, 26.0)
                     .phase(self.spin_ms as u32)
-                    .tint(theme::TEXT_PRIMARY)
+                    .tint(theme::TEXT_PRIMARY())
                     .draw(&Env::inert(), p);
             }
         }
@@ -1879,7 +1879,7 @@ impl<H: AuthLike> Screen<H> for ProfilesScreen {
                     SCR_W as f32 * 0.5,
                     ey,
                     theme::size::BODY,
-                    theme::TEXT_SECONDARY,
+                    theme::TEXT_SECONDARY(),
                     1,
                     0,
                 );
@@ -1897,7 +1897,7 @@ impl<H: AuthLike> Screen<H> for ProfilesScreen {
             plx_ui::placeholder::note(p, plx_ui::placeholder::Reason::PageSpinner, "profiles-switching");
             Spinner::new(SCR_W as f32 * 0.5, 500.0, 26.0)
                 .phase(self.spin_ms as u32)
-                .tint(theme::TEXT_PRIMARY)
+                .tint(theme::TEXT_PRIMARY())
                 .draw(&Env::inert(), p);
         }
     }

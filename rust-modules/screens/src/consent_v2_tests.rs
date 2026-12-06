@@ -173,7 +173,7 @@ fn the_note_and_every_sentence_fit_in_every_language() {
         let mut all: Vec<Option<RowId>> = ids.iter().copied().map(Some).collect();
         all.push(None);
         for id in all {
-            let view = TextView::new(settings_sentence(id), theme::size::LABEL, theme::TEXT_READING)
+            let view = TextView::new(settings_sentence(id), theme::size::LABEL, theme::TEXT_READING())
                 .leading(leading)
                 .max_lines(plx_ui::follow_copy::FOLLOW_LINES + 1)
                 .with_measure(&ShippedMeasure);

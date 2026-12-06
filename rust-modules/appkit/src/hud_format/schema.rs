@@ -608,21 +608,18 @@ pub static CONDITIONS: &[Condition] = &[
 
 /// The theme tokens a package may ink with (D12). Excluded: `PASS_GOLD`/`PASS_GOLD_INK` (another
 /// company's brand), `DIAG_*`, `RATING_*` and the semantic amber, red and green stops.
-pub static INK_TOKENS: &[(&str, [f32; 4])] = &[
-    ("TEXT_PRIMARY", theme::TEXT_PRIMARY),
-    ("TEXT_SECONDARY", theme::TEXT_SECONDARY),
-    ("TEXT_TERTIARY", theme::TEXT_TERTIARY),
-    ("ACCENT", theme::ACCENT),
-    ("ACCENT_INK", theme::ACCENT_INK),
-    ("RAIL_TRACK", theme::RAIL_TRACK),
-    ("HAIRLINE", theme::HAIRLINE),
-    ("RESUME_FILL", theme::RESUME_FILL),
-    ("PANEL_TOP", theme::PANEL_TOP),
-    ("INK_DISABLED", theme::INK_DISABLED),
-    (
-        "CONTROL_RIM_FOCUS_UNKEYED",
-        theme::CONTROL_RIM_FOCUS_UNKEYED,
-    ),
+pub static INK_TOKENS: &[(&str, fn() -> [f32; 4])] = &[
+    ("TEXT_PRIMARY", || theme::TEXT_PRIMARY()),
+    ("TEXT_SECONDARY", || theme::TEXT_SECONDARY()),
+    ("TEXT_TERTIARY", || theme::TEXT_TERTIARY()),
+    ("ACCENT", || theme::ACCENT()),
+    ("ACCENT_INK", || theme::ACCENT_INK()),
+    ("RAIL_TRACK", || theme::RAIL_TRACK),
+    ("HAIRLINE", || theme::HAIRLINE),
+    ("RESUME_FILL", || theme::RESUME_FILL),
+    ("PANEL_TOP", || theme::PANEL_TOP()),
+    ("INK_DISABLED", || theme::INK_DISABLED),
+    ("CONTROL_RIM_FOCUS_UNKEYED", || theme::CONTROL_RIM_FOCUS_UNKEYED),
 ];
 
 /// The type-scale rungs a text cell may name: `theme::size` but for `DIAGNOSTIC` (the diagnostics
@@ -675,7 +672,7 @@ pub const BUILTIN_FACE_PREFIX: &str = "builtin:";
 
 /// An allow-listed theme token's colour (straight, not premultiplied, RGBA: `theme`'s own value), or `None`.
 pub fn ink_token(name: &str) -> Option<[f32; 4]> {
-    INK_TOKENS.iter().find(|(n, _)| *n == name).map(|(_, c)| *c)
+    INK_TOKENS.iter().find(|(n, _)| *n == name).map(|(_, c)| c())
 }
 
 /// A type-scale rung's pixel size (`HUD_TITLE` is 54), or `None`.
@@ -1689,8 +1686,8 @@ mod freeze_tests {
     #[test]
     fn the_resolvers_cover_their_lists_and_follow_the_theme() {
         assert_eq!(INK_TOKENS.len(), 11);
-        assert!(INK_TOKENS.iter().all(|(n, c)| ink_token(n) == Some(*c)));
-        assert_eq!(ink_token("TEXT_PRIMARY"), Some(theme::TEXT_PRIMARY));
+        assert!(INK_TOKENS.iter().all(|(n, c)| ink_token(n) == Some(c())));
+        assert_eq!(ink_token("TEXT_PRIMARY"), Some(theme::TEXT_PRIMARY()));
         assert!(ink_token("PASS_GOLD").is_none() && ink_token("text_primary").is_none());
         assert!(SIZE_RUNGS.iter().all(|(n, px)| size_rung(n) == Some(*px)));
         assert_eq!(size_rung("HUD_TITLE"), Some(54));

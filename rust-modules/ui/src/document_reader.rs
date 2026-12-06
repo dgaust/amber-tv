@@ -106,7 +106,7 @@ impl DocumentReader {
         let heading = !trimmed.is_empty()
             && trimmed.chars().any(char::is_alphabetic)
             && trimmed.chars().all(|c| !c.is_alphabetic() || c.is_uppercase());
-        let mut view = TextView::new(trimmed, self.body_size, theme::TEXT_READING)
+        let mut view = TextView::new(trimmed, self.body_size, theme::TEXT_READING())
             .leading(self.body_leading()).break_long_words();
         if heading { view = view.bold(); }
         if let Some(measure) = measure { view = view.with_measure(measure); }
@@ -198,7 +198,7 @@ impl DocumentReader {
         let mut body_frame = frame;
         let mut flow = VFlow::new(frame.y, theme::space::MD);
         if let Some(title) = title {
-            let title = TextView::new(title, theme::size::HEADLINE, theme::TEXT_HEADING).bold();
+            let title = TextView::new(title, theme::size::HEADLINE, theme::TEXT_HEADING()).bold();
             let h = title.measure_h(frame.w);
             if let Some(span) = flow.push(Item::new(h)) {
                 title.draw(p, Rect::new(frame.x, span.y, frame.w, span.h));
@@ -225,7 +225,7 @@ impl DocumentReader {
             // struct literal over the owned `line.text`, and its own wrap step is memoized
             // separately by content hash (`text_view.rs`'s module doc) — the cost this cache
             // exists to remove is the MEASUREMENT above, done once per rebuild, not this.
-            let mut view = TextView::new(&line.text, self.body_size, theme::TEXT_READING)
+            let mut view = TextView::new(&line.text, self.body_size, theme::TEXT_READING())
                 .leading(self.body_leading()).break_long_words();
             if line.heading {
                 view = view.bold();

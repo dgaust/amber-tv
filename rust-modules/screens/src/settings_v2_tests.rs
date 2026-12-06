@@ -32,7 +32,7 @@ fn the_root_is_four_groups_of_rows_without_sub_lines() {
     assert_eq!(ids(&inputs), vec![
         RootId::Favourites, RootId::UnderPosters,
         RootId::Playback, RootId::AudioSubtitles, RootId::ResumeRewind,
-        RootId::Language, RootId::AutoSignIn, RootId::TrailerAutoplay, RootId::Screensaver, RootId::HomeArrival, RootId::UpNext,
+        RootId::Language, RootId::AutoSignIn, RootId::TrailerAutoplay, RootId::Screensaver, RootId::HomeArrival, RootId::Theme, RootId::UpNext,
         RootId::Privacy, RootId::Diagnostics, RootId::Legal, RootId::About,
     ]);
     let mut form = FormTable::<RootId, Action, SettingsPage>::new(super::super::registry::BAND);
@@ -60,7 +60,7 @@ fn the_signed_out_root_drops_every_signed_in_row() {
 /// metrics, in the Settings layout's own table frame), and how far it may drift before this test
 /// says the row heights or the section break moved. It is a pin of our geometry, not a number
 /// read off the board.
-const ALL_ROWS_SCROLL: f32 = 484.0;
+const ALL_ROWS_SCROLL: f32 = 544.0;
 const ALL_ROWS_SCROLL_TOLERANCE: f32 = 6.0;
 
 /// Sv2s-R2: every conditional row at once is the board's longest root, and it scrolls.
@@ -145,7 +145,7 @@ fn every_followed_sentence_fits_five_lines_in_every_language() {
         all.push(RootId::Plaintext(ServerMachineId("m".into())));
         for id in all {
             let text = sentence_for(Some(&id));
-            let view = TextView::new(&text, theme::size::LABEL, theme::TEXT_READING)
+            let view = TextView::new(&text, theme::size::LABEL, theme::TEXT_READING())
                 .leading(theme::size::LABEL as f32 + theme::space::XS)
                 .max_lines(plx_ui::follow_copy::FOLLOW_LINES + 1)
                 .with_measure(&ShippedMeasure);

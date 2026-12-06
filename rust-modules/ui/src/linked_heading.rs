@@ -265,9 +265,9 @@ impl<'a> LinkedHeading<'a> {
                 p,
                 face,
                 if focused {
-                    ACCENT
+                    ACCENT()
                 } else {
-                    theme::CONTROL_IDLE_FILL
+                    theme::CONTROL_IDLE_FILL()
                 },
                 focused,
                 ControlGround::Keyed,
@@ -289,9 +289,9 @@ impl<'a> LinkedHeading<'a> {
                     theme::size::LABEL,
                     true,
                     if focused {
-                        ACCENT_INK
+                        ACCENT_INK()
                     } else {
-                        theme::TEXT_PRIMARY
+                        theme::TEXT_PRIMARY()
                     },
                 );
                 if m.note.is_some() {
@@ -302,7 +302,7 @@ impl<'a> LinkedHeading<'a> {
                         cy,
                         theme::size::LABEL,
                         false,
-                        theme::TEXT_SEPARATOR,
+                        theme::TEXT_SEPARATOR(),
                     );
                     draw_middle(
                         p,
@@ -314,13 +314,13 @@ impl<'a> LinkedHeading<'a> {
                         if focused {
                             theme::ROW_VALUE_INK_ON
                         } else {
-                            theme::TEXT_TERTIARY
+                            theme::TEXT_TERTIARY()
                         },
                     );
                 }
             }
             Presentation::Heading if !m.runs.is_empty() => {
-                let ink = |own: [f32; 4]| if focused { ACCENT_INK } else { own };
+                let ink = |own: [f32; 4]| if focused { ACCENT_INK() } else { own };
                 for r in &m.runs {
                     draw_cap(p, &r.text, content_x + r.dx, y, r.size, r.bold != 0, ink(r.ink));
                 }
@@ -341,7 +341,7 @@ impl<'a> LinkedHeading<'a> {
                             cap_y,
                             size,
                             bold != 0,
-                            if focused { ACCENT_INK } else { ink },
+                            if focused { ACCENT_INK() } else { ink },
                         )
                     },
                 );
@@ -358,9 +358,9 @@ impl<'a> LinkedHeading<'a> {
                 CHEVRON_SIZE,
             ),
             match (self.presentation, focused) {
-                (_, true) => ACCENT_INK,
-                (Presentation::Entry, false) => theme::TEXT_PRIMARY,
-                (Presentation::Heading, false) => theme::TEXT_TERTIARY,
+                (_, true) => ACCENT_INK(),
+                (Presentation::Entry, false) => theme::TEXT_PRIMARY(),
+                (Presentation::Heading, false) => theme::TEXT_TERTIARY(),
             },
         );
     }
@@ -629,7 +629,7 @@ mod tests {
             let gap = pair[1].at.x - (pair[0].at.x + pair[0].at.w);
             assert!((gap - card_row::HEADING_SOURCE_PAD).abs() < 0.5, "{} -> {}: {gap}", pair[0].text, pair[1].text);
         }
-        assert_eq!((runs[2].size, runs[2].ink), (theme::size::BODY, theme::TEXT_TERTIARY));
+        assert_eq!((runs[2].size, runs[2].ink), (theme::size::BODY, theme::TEXT_TERTIARY()));
         assert_eq!(paint(LinkedHeading::heading("Saga", "").total(0)).len(), 1, "no count, no source, no dot");
     }
 

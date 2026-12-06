@@ -30,7 +30,7 @@ fn focus_disc(pitch: f32) -> f32 { pitch - 2.0 }
 /// The material of the focused element's ground, a letter's disc and a band's pill alike: the app's
 /// white focus fill, fully rounded.
 fn focus_fill(p: plx_ui::Painter, rect: Rect) {
-    p.rect(rect, rect.h * 0.5, plx_ui::ACCENT, plx_ui::ACCENT, 0.0);
+    p.rect(rect, rect.h * 0.5, plx_ui::ACCENT(), plx_ui::ACCENT(), 0.0);
 }
 
 /// The focused band's pill, centred on its row `slot`: the board's 38 high with 12 px each side of the
@@ -341,8 +341,8 @@ impl RailPart {
                     }
                     Some(column) => focus_fill(q, band_pill(slot, column.widths.get(index).copied().unwrap_or(0.0))),
                 }
-                plx_ui::ACCENT_INK
-            } else if current == Some(index) { theme::TEXT_PRIMARY } else { theme::TEXT_SECONDARY };
+                plx_ui::ACCENT_INK()
+            } else if current == Some(index) { theme::TEXT_PRIMARY() } else { theme::TEXT_SECONDARY() };
             plx_ui::label::Label::new(label.as_ptr(), theme::size::MICRO, ink)
                 .h(plx_ui::label::HAlign::Center).draw(q, slot);
         }
@@ -836,12 +836,12 @@ impl LibraryLike for RailHost {
         let ink = |token: [f32; 4], alpha: f32| [token[0], token[1], token[2], token[3] * alpha];
         let near = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.002);
         let want = [
-            ink(theme::TEXT_SECONDARY, 1.0),                    // 95%: present
-            ink(theme::TEXT_PRIMARY, 1.0),                      // 90%: the grid's item is here
-            ink(plx_ui::ACCENT_INK, 1.0),                       // 85%: focused, on its pill
-            ink(theme::TEXT_SECONDARY, EMPTY_LETTER_ALPHA),     // 80%: empty
-            ink(theme::TEXT_SECONDARY, 1.0),
-            ink(theme::TEXT_SECONDARY, 1.0),
+            ink(theme::TEXT_SECONDARY(), 1.0),                    // 95%: present
+            ink(theme::TEXT_PRIMARY(), 1.0),                      // 90%: the grid's item is here
+            ink(plx_ui::ACCENT_INK(), 1.0),                       // 85%: focused, on its pill
+            ink(theme::TEXT_SECONDARY(), EMPTY_LETTER_ALPHA),     // 80%: empty
+            ink(theme::TEXT_SECONDARY(), 1.0),
+            ink(theme::TEXT_SECONDARY(), 1.0),
         ];
         for (index, (run, want)) in runs.iter().zip(want).enumerate() {
             assert!(near(run.ink, want), "band {index} {:?}: ink {:?}, wanted {want:?}", run.text, run.ink);
@@ -868,7 +868,7 @@ impl LibraryLike for RailHost {
         let rig = BandRig::rating(true);
         let rail = rig.rail();
         let current_of = |item| rail.current_for_item(item);
-        let primary = |runs: &[plx_ui::draw_census::Run]| runs.iter().filter(|run| run.ink[..3] == theme::TEXT_PRIMARY[..3])
+        let primary = |runs: &[plx_ui::draw_census::Run]| runs.iter().filter(|run| run.ink[..3] == theme::TEXT_PRIMARY()[..3])
             .map(|run| run.text.clone()).collect::<Vec<_>>();
         let (unrated, _) = drawn(&rig, &rail, None, current_of(37));
         assert!(primary(&unrated).is_empty(), "no band is the current one");

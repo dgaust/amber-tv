@@ -360,7 +360,7 @@ fn signed_in_reason(account: &str, measure: &dyn Measure) -> Option<String> {
 const STATUS_SPINNER_R: f32 = 15.0;
 
 fn waiting_view<'a>(status: &'a CStr, measure: &'a dyn Measure) -> TextView<'a> {
-    TextView::new(status.to_str().unwrap_or_default(), theme::size::BODY, theme::TEXT_SECONDARY)
+    TextView::new(status.to_str().unwrap_or_default(), theme::size::BODY, theme::TEXT_SECONDARY())
         .with_measure(measure)
         .leading(theme::size::BODY as f32 + theme::space::XS)
         .break_long_words()
@@ -1792,7 +1792,7 @@ impl LoginScreen {
         let status = self.waiting_label();
         let right = qr_layout(layout, status, f.measure);
 
-        TextView::new("plex.tv/link", theme::size::TITLE, theme::TEXT_HEADING)
+        TextView::new("plex.tv/link", theme::size::TITLE, theme::TEXT_HEADING())
             .bold()
             .h(HAlign::Center)
             .draw(p, right.url);
@@ -1830,7 +1830,7 @@ impl LoginScreen {
                 right.code.cx(),
                 right.code.y,
                 theme::size::DISPLAY,
-                theme::TEXT_PRIMARY,
+                theme::TEXT_PRIMARY(),
                 1,
                 1,
             );
@@ -1840,7 +1840,7 @@ impl LoginScreen {
         plx_ui::placeholder::note(p, plx_ui::placeholder::Reason::PageSpinner, "login-status");
         Spinner::new(right.status_spinner.cx(), right.status_spinner.cy(), STATUS_SPINNER_R)
             .phase(self.spin_ms as u32)
-            .tint(theme::TEXT_SECONDARY)
+            .tint(theme::TEXT_SECONDARY())
             .draw(&Env::inert(), p);
         waiting_view(status, f.measure).draw(p, right.status_text);
 
@@ -1874,7 +1874,7 @@ impl LoginScreen {
             let (col_x, col_w) = note_column(layout.narrative.x, layout.narrative.w, note.busy);
             let col = Rect::new(col_x, 0.0, col_w, 0.0);
             let line = note.text.to_string_lossy();
-            let view = TextView::new(&line, theme::size::CAPTION, theme::TEXT_TERTIARY).max_lines(2);
+            let view = TextView::new(&line, theme::size::CAPTION, theme::TEXT_TERTIARY()).max_lines(2);
             let h = view.measure_h(col.w);
             let top = bottom - h;
             if note.busy {
@@ -1882,7 +1882,7 @@ impl LoginScreen {
                 // placeholder-exempt: an inline busy NOTE beside one line of sign-in text, not a content stand-in
                 Spinner::leading(layout.narrative.x, top + cap / 2.0)
                     .phase(self.spin_ms as u32)
-                    .tint(theme::TEXT_TERTIARY)
+                    .tint(theme::TEXT_TERTIARY())
                     .draw(&Env::inert(), p);
             }
             view.draw(p, Rect::new(col.x, top, col.w, h));

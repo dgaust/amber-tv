@@ -123,7 +123,7 @@ fn meta_items(title_h: f32, summary_h: Option<f32>, has_row: bool) -> [Item; 3] 
 }
 
 pub fn meta_layout(ep: &Episode, measure: &dyn plx_machine::machine::Measure) -> (f32, f32, f32) {
-    let title_h = TextView::new(&ep.title, theme::size::BODY, theme::TEXT_PRIMARY)
+    let title_h = TextView::new(&ep.title, theme::size::BODY, theme::TEXT_PRIMARY())
         .bold()
         .with_measure(measure)
         .leading(TITLE_LEAD)
@@ -133,7 +133,7 @@ pub fn meta_layout(ep: &Episode, measure: &dyn plx_machine::machine::Measure) ->
     let summary_h = if ep.summary.is_empty() {
         0.0
     } else {
-        TextView::new(&ep.summary, theme::size::CAPTION, theme::TEXT_SECONDARY)
+        TextView::new(&ep.summary, theme::size::CAPTION, theme::TEXT_SECONDARY())
             .with_measure(measure)
             .leading(SUMMARY_LEAD)
             .max_lines(SUMMARY_MAX_LINES)
@@ -499,19 +499,19 @@ fn draw_cell(
                 text_x,
                 text_top,
                 theme::size::CAPTION,
-                theme::EP_META_INK,
+                theme::EP_META_INK(),
                 0,
                 1,
             );
         }
-        TextView::new(&ep.title, theme::size::BODY, theme::EP_TITLE_INK)
+        TextView::new(&ep.title, theme::size::BODY, theme::EP_TITLE_INK())
         .bold()
         .with_measure(measure)
         .leading(TITLE_LEAD)
         .max_lines(2)
         .draw(p, Rect::new(text_x, text_top + TITLE_DY, TEXT_W, 0.0));
         if !ep.summary.is_empty() {
-            TextView::new(&ep.summary, theme::size::CAPTION, theme::EP_SUMMARY_INK)
+            TextView::new(&ep.summary, theme::size::CAPTION, theme::EP_SUMMARY_INK())
             .with_measure(measure)
             .leading(SUMMARY_LEAD)
             .max_lines(SUMMARY_MAX_LINES)
@@ -524,7 +524,7 @@ fn draw_cell(
                 text_x,
                 text_top + date_y,
                 theme::size::MICRO,
-                theme::EP_META_INK,
+                theme::EP_META_INK(),
                 0,
                 0,
             );
@@ -538,7 +538,7 @@ fn draw_cell(
                     chip_x,
                     text_top + date_y + (top + baseline) * 0.5,
                     &ep.rating,
-                    theme::EP_META_INK,
+                    theme::EP_META_INK(),
                     measure,
                 );
             }

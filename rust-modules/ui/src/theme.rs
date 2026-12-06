@@ -23,6 +23,8 @@
 //! `ACCENT`/`ACCENT_INK` live here and are re-exported from `ui` (`mod.rs`) so the existing
 //! `crate::ACCENT` call sites keep compiling unchanged.
 #![allow(dead_code)]
+// The themed roles are functions (they read the palette in force) but keep their constant names.
+#![allow(non_snake_case)]
 
 // ── PRIMITIVES — the palette. PRIVATE: nothing outside this module may name a stop ───────────
 // Families are by hue, stops by lightness (0 = lightest). Every stop is an EXACT 8-bit code, which
@@ -33,7 +35,9 @@
 // `rgb8`, and the two stops the renderer itself paints with (`NEUTRAL_500`, the app ground, and
 // `NEUTRAL_1000`, the scrim ink behind `SCRIM_INK`), are written down in `gfx::tokens` (module-layers
 // step L5) and imported here, so a code still exists in exactly one place.
-use plx_gfx::gfx::tokens::{rgb8, NEUTRAL_500};
+use plx_gfx::gfx::tokens::{palette as P, rgb8};
+/// The colour themes (Settings > Theme) and the one in force.
+pub use plx_gfx::gfx::tokens::{set_theme, theme as theme_index, PALETTES};
 
 // Cool — blue-leaning: everything that is text, and artwork that has not loaded.
 const COOL_0: [f32; 4] = rgb8(0xf7, 0xfa, 0xfc);
@@ -114,19 +118,29 @@ const GREEN_500: [f32; 4] = rgb8(0x2f, 0xae, 0x5b);
 
 // ── Text ────────────────────────────────────────────────────────────────────
 /// Primary reading text / high-emphasis title. Collapses the 3-4 near-whites.
-pub const TEXT_PRIMARY: [f32; 4] = COOL_0;
+pub fn TEXT_PRIMARY() -> [f32; 4] {
+    P().text_0
+}
 /// Section headings ("Related", "Cast & Crew", About headings) — a touch below primary.
-pub const TEXT_HEADING: [f32; 4] = COOL_50;
+pub fn TEXT_HEADING() -> [f32; 4] {
+    P().text_50
+}
 /// Secondary text: metadata lines, idle row titles.
-pub const TEXT_SECONDARY: [f32; 4] = COOL_300;
+pub fn TEXT_SECONDARY() -> [f32; 4] {
+    P().text_300
+}
 /// **Reading copy** — a multi-line paragraph someone actually reads through, one step brighter than
 /// the label grey above it (`#cdd3dd`, `Details Screen.dc.html`). Its one job today is the detail
 /// hero's synopsis, which is the longest run of text on the page and sits over the backdrop scrim;
 /// at [`TEXT_SECONDARY`] it read as fine print rather than as the blurb. A one-line metadata VALUE
 /// stays secondary — the distinction is paragraph-vs-label, not importance.
-pub const TEXT_READING: [f32; 4] = COOL_200;
+pub fn TEXT_READING() -> [f32; 4] {
+    P().text_200
+}
 /// Tertiary text: runtime, kickers, inactive tabs, About labels, dim/empty states.
-pub const TEXT_TERTIARY: [f32; 4] = COOL_400;
+pub fn TEXT_TERTIARY() -> [f32; 4] {
+    P().text_400
+}
 /// A page-header control's label at rest (`PageHeader`): white at 65%. A value segment beside it
 /// stays full white, so "Collections · 24" reads as a label and a value.
 pub const CONTROL_TEXT_REST: [f32; 4] = with_a(WHITE, 0.65);
@@ -159,7 +173,9 @@ pub const SORT_VALUE_MISSING_INK: [f32; 4] = with_a(WHITE, 0.50);
 /// Only reachable where the separator is its OWN draw run. A dot baked into a joined string
 /// (`"a   ·   b"`) is one run at one colour by construction; those are unchanged, and converting
 /// them is a per-site decision about whether the extra draw call is worth it.
-pub const TEXT_SEPARATOR: [f32; 4] = with_a(TEXT_TERTIARY, 0.45);
+pub fn TEXT_SEPARATOR() -> [f32; 4] {
+    with_a(TEXT_TERTIARY(), 0.45)
+}
 
 /// **The ink a control shows when it has reached a hard limit** — the Timing capsule's chevron on
 /// the side already at its range's edge (`appkit::timing_capsule`, plan `subtitle-menu-capsule` §4,
@@ -372,29 +388,47 @@ pub mod logo {
 /// pair collapsed onto this one. Both survivors of that collapse are elsewhere and neither is a
 /// control: the warm off-white is [`WASH_WARM`], a page ground; the cool plate is
 /// [`SURFACE_QR_PLATE`], a scan surface.
-pub const ACCENT: [f32; 4] = COOL_0;
+pub fn ACCENT() -> [f32; 4] {
+    P().accent
+}
 /// Near-black ink/glyphs drawn over [`ACCENT`].
-pub const ACCENT_INK: [f32; 4] = NEUTRAL_950;
+pub fn ACCENT_INK() -> [f32; 4] {
+    P().accent_ink
+}
 /// Alias for [`ACCENT_INK`] read from the "ink over accent" intent. The one legitimate alias in this
 /// file: it is the same ROLE under a second name, not a second role that happens to share a stop.
-pub const INK_ON_ACCENT: [f32; 4] = ACCENT_INK;
+pub fn INK_ON_ACCENT() -> [f32; 4] {
+    ACCENT_INK()
+}
 /// Amber: a focused control's face. Flat amber top to bottom, whatever artwork is behind the page -
 /// the focused thing on screen is always the amber thing.
-pub const CONTROL_FOCUS_TOP: [f32; 4] = COOL_0;
+pub fn CONTROL_FOCUS_TOP() -> [f32; 4] {
+    P().accent
+}
 /// Amber: the lower edge of the same face (one stop, so the face is flat).
-pub const CONTROL_FOCUS_BODY: [f32; 4] = COOL_0;
+pub fn CONTROL_FOCUS_BODY() -> [f32; 4] {
+    P().accent
+}
 /// Amber: the sidebar's open panel, the dark sheet the labels are read on.
-pub const RAIL_PANEL: [f32; 4] = NEUTRAL_950;
+pub fn RAIL_PANEL() -> [f32; 4] {
+    P().deep
+}
 /// Amber: the gutter the closed sidebar's marks stand in, so they read over any artwork.
 pub const RAIL_GUTTER: [f32; 4] = with_a(BLACK, 0.46);
 /// Amber: the sidebar entry whose page is showing - its mark, name and edge bar.
-pub const RAIL_CURRENT: [f32; 4] = AMBER_500;
+pub fn RAIL_CURRENT() -> [f32; 4] {
+    P().current
+}
 /// Amber: the clock at the top right of every page that wears the sidebar.
-pub const CLOCK_INK: [f32; 4] = COOL_300;
+pub fn CLOCK_INK() -> [f32; 4] {
+    P().text_300
+}
 /// Amber: a sidebar mark at rest.
 pub const RAIL_INK: [f32; 4] = with_a(WHITE, 0.86);
 /// Amber: the outline a focused poster, still or tile wears.
-pub const CARD_FOCUS_RING: [f32; 4] = WHITE;
+pub fn CARD_FOCUS_RING() -> [f32; 4] {
+    P().ring
+}
 /// Width of [`CARD_FOCUS_RING`], px.
 pub const CARD_FOCUS_RING_W: f32 = 4.0;
 /// Fixed OKLCH lightness of a keyed focused control's lit top. The rendered ground contributes hue
@@ -421,7 +455,9 @@ pub const CONTROL_SPENT_FOCUS_W: f32 = 0.76;
 /// focus state changing. Deliberately close enough to `ACCENT` that [`ACCENT_INK`] stays legible on
 /// BOTH sides — the first version flipped the ink at the sweep line and cut the label in half
 /// mid-word.
-pub const CONTROL_SPENT_FILL: [f32; 4] = mix(COOL_0, NEUTRAL_500, 1.0 - CONTROL_SPENT_FOCUS_W);
+pub fn CONTROL_SPENT_FILL() -> [f32; 4] {
+    mix(P().accent, P().ground, 1.0 - CONTROL_SPENT_FOCUS_W)
+}
 
 /// The Search query field's **editing** ink — the bright endpoint of the `hot` cross-fade in
 /// `search::field::draw` (idle end: `TEXT_SECONDARY`) while the television's keyboard is up. Its own
@@ -436,7 +472,9 @@ pub const CONTROL_SPENT_FILL: [f32; 4] = mix(COOL_0, NEUTRAL_500, 1.0 - CONTROL_
 /// gone for good and focus is ink-only again, but the two focused states now read apart by ink
 /// alone too: [`FIELD_WAITING_INK`] is the target while waiting for a press, and this token narrowed
 /// to the state that still has the caret to help it — see `field::draw`'s `ink_target`.
-pub const FIELD_EDITING_INK: [f32; 4] = TEXT_PRIMARY;
+pub fn FIELD_EDITING_INK() -> [f32; 4] {
+    TEXT_PRIMARY()
+}
 
 /// The Search query field's **focused-but-not-editing** ink — the `hot` cross-fade's bright
 /// endpoint for the one state that has no caret, no keyboard and (since 2026-09-04) no plate to
@@ -448,7 +486,9 @@ pub const FIELD_EDITING_INK: [f32; 4] = TEXT_PRIMARY;
 pub const FIELD_WAITING_INK: [f32; 4] = WHITE;
 
 /// Idle (unfocused) control disc/pill fill — solid dark, faintly translucent.
-pub const CONTROL_IDLE_FILL: [f32; 4] = with_a(NEUTRAL_650, 0.92);
+pub fn CONTROL_IDLE_FILL() -> [f32; 4] {
+    with_a(P().panel, 0.92)
+}
 /// White glyph/label over an idle control. Both grounds ink it the same: the design system states
 /// one `--control-idle-ink`, and the UNKEYED face below is a white film over a black ramp, which is
 /// still a dark surface — see [`CONTROL_IDLE_FILL_UNKEYED`].
@@ -538,21 +578,33 @@ pub const CONTROL_CAST_FOCUS: [(f32, f32, f32); 2] = [(5.0, 32.0, 0.34), (1.0, 6
 /// Flat shelf/app base (both gradient stops) — Apple TV's shelf gray **#2C2C2E (44,44,46)**. A
 /// MEDIUM gray, deliberately not near-black: the focused-card drop-shadow only reads against a base
 /// this light (on the old near-black 25,25,29 a black shadow had almost nothing to darken).
-pub const SURFACE_APP: [f32; 4] = NEUTRAL_500;
+pub fn SURFACE_APP() -> [f32; 4] {
+    P().ground
+}
 /// Opaque sheet drawn over the hardware video plane when a detail page scrolls the hero away.
 /// Same stop as [`SURFACE_APP`] so the rising page and the cover are one surface. Different role:
 /// this hides the plane. It is not atmosphere, so [`scrim`] is the wrong token.
-pub const PLANE_COVER: [f32; 4] = SURFACE_APP;
+pub fn PLANE_COVER() -> [f32; 4] {
+    SURFACE_APP()
+}
 // GL clear color — 3-float (`frame_clear` takes r,g,b, no alpha): [`SURFACE_APP`] itself (both are
 // the `NEUTRAL_500` stop), defined in `gfx::tokens` because `gfx` clears with it.
-pub use plx_gfx::gfx::tokens::CLEAR_RGB;
+pub fn CLEAR_RGB() -> (f32, f32, f32) {
+    plx_gfx::gfx::tokens::clear_rgb()
+}
 /// Opaque menu panel / fade mask / badge knockout interior.
-pub const SURFACE_PANEL: [f32; 4] = NEUTRAL_650;
+pub fn SURFACE_PANEL() -> [f32; 4] {
+    P().panel
+}
 /// Near-opaque sheet/card gradient — top stop. [`SURFACE_PANEL`]'s own stop at .985, so the sheet
 /// and its opaque twin are one material rather than two greys a hair apart.
-pub const PANEL_TOP: [f32; 4] = with_a(NEUTRAL_650, 0.985);
+pub fn PANEL_TOP() -> [f32; 4] {
+    with_a(P().panel, 0.985)
+}
 /// Near-opaque sheet gradient — bottom stop (kept distinct; the gradient is deliberate).
-pub const PANEL_BOT: [f32; 4] = with_a(NEUTRAL_750, 0.985);
+pub fn PANEL_BOT() -> [f32; 4] {
+    with_a(P().panel_low, 0.985)
+}
 /// The glass menu face's gradient, top stop (design board `WatchlistOptions`: `rgba(58,58,64,.78)`).
 /// A neutral a touch cooler and lighter than the opaque [`PANEL_TOP`] (no existing palette stop is
 /// near it: `NEUTRAL_650` is `#222224`), because it sits over the menu's frozen ground (the latched
@@ -748,9 +800,13 @@ mod material_tests {
 /// The floor is legibility, not taste: the fine print's contrast over the composite at a white and
 /// a black underlay is graded in `underlay_tests.rs`
 /// (`text_contrast_floors_hold_over_a_bright_and_a_dark_underlay`).
-pub const PANEL_FROST_TOP: [f32; 4] = with_a(NEUTRAL_650, 0.72);
+pub fn PANEL_FROST_TOP() -> [f32; 4] {
+    with_a(P().panel, 0.72)
+}
 /// The frosted sheet's bottom stop — see [`PANEL_FROST_TOP`].
-pub const PANEL_FROST_BOT: [f32; 4] = with_a(NEUTRAL_750, 0.72);
+pub fn PANEL_FROST_BOT() -> [f32; 4] {
+    with_a(P().panel_low, 0.72)
+}
 /// The sign-in **QR card's** quiet-zone plate (`login.rs`) — a bright cool-white whose job is SCAN
 /// CONTRAST for a phone camera, not focus. It is a SURFACE, not a control fill, which is the whole
 /// reason it outlived the second control white it used to be (`FILL_PRIMARY`): a plate under a
@@ -993,12 +1049,16 @@ pub const ROW_VALUE_INK_ON: [f32; 4] = with_a(BLACK, 0.60);
 /// The same read-out a further step back — see [`ROW_VALUE_INK_ON`]. Derived from [`ACCENT_INK`]
 /// rather than black: at .38 the ink is thin enough that its HUE starts to show, and the pill's own
 /// near-black is the one this must not look tinted against.
-pub const ROW_VALUE_INK_ON_DIM: [f32; 4] = with_a(ACCENT_INK, 0.38);
+pub fn ROW_VALUE_INK_ON_DIM() -> [f32; 4] {
+    with_a(ACCENT_INK(), 0.38)
+}
 /// An unfocused **dim** row's read-out (`table::Row::dim` — an unavailable step, a limit reached).
 /// The dim row's label is already [`TEXT_TERTIARY`], and the value keeps its one step behind the
 /// label; a read-out at the live row's ink made the row look half-available. That same ink
 /// quietened, as [`TEXT_SEPARATOR`] is, rather than a grey of its own.
-pub const ROW_VALUE_INK_DIM: [f32; 4] = with_a(TEXT_TERTIARY, 0.45);
+pub fn ROW_VALUE_INK_DIM() -> [f32; 4] {
+    with_a(TEXT_TERTIARY(), 0.45)
+}
 
 /// **The DISABLED control state, as one value** — what a table row that is present but cannot be
 /// used wears ([`crate::table::Row::disabled`]):
@@ -1016,7 +1076,9 @@ pub struct Disabled {
 }
 
 /// The one disabled state.
-pub const DISABLED: Disabled = Disabled { label: TEXT_TERTIARY, value: ROW_VALUE_INK_DIM };
+pub fn DISABLED() -> Disabled {
+    Disabled { label: TEXT_TERTIARY(), value: ROW_VALUE_INK_DIM() }
+}
 
 // ── The watched TICK on artwork (the tile's one state mark) ──────────────────
 /// The tick's ink: `COOL_0`, the same near-white a title is set in. **No disc, no plate** — the
@@ -1067,7 +1129,9 @@ pub const DANGER_IDLE_TINT: f32 = 0.16;
 /// named before the remote reaches it; the FILL is still a property of FOCUS
 /// ([`DANGER`] whole, under [`TEXT_PRIMARY`]). That split is what keeps a destructive control a
 /// PlxNative control rather than a red button borrowed from somewhere else.
-pub const CONTROL_DANGER_IDLE_FILL: [f32; 4] = mix(CONTROL_IDLE_FILL, DANGER, DANGER_IDLE_TINT);
+pub fn CONTROL_DANGER_IDLE_FILL() -> [f32; 4] {
+    mix(CONTROL_IDLE_FILL(), DANGER, DANGER_IDLE_TINT)
+}
 /// The label over [`CONTROL_DANGER_IDLE_FILL`] — the danger ink itself. The hue is stated twice on
 /// an idle destructive control (a tinted plate AND a tinted label) because at ten feet the plate
 /// alone is a shade of grey; the label is what names the action.
@@ -1433,13 +1497,19 @@ pub const EP_CARD_FOCUS_LIFT: f32 = 6.0;
 
 /// The episode label block's inks. They never change with focus (Apple dims nothing, and the
 /// dimmed variants were rejected on the TV); focus is marked by the `ui::text_lift` plate instead.
-pub const EP_TITLE_INK: [f32; 4] = TEXT_PRIMARY;
+pub fn EP_TITLE_INK() -> [f32; 4] {
+    TEXT_PRIMARY()
+}
 
 /// The episode summary's ink — [`TEXT_SECONDARY`] mixed slightly toward [`TEXT_PRIMARY`].
-pub const EP_SUMMARY_INK: [f32; 4] = mix(TEXT_SECONDARY, TEXT_PRIMARY, 0.03);
+pub fn EP_SUMMARY_INK() -> [f32; 4] {
+    mix(TEXT_SECONDARY(), TEXT_PRIMARY(), 0.03)
+}
 
 /// The episode number / air date / rating chip's ink.
-pub const EP_META_INK: [f32; 4] = TEXT_TERTIARY;
+pub fn EP_META_INK() -> [f32; 4] {
+    TEXT_TERTIARY()
+}
 
 /// **The ALERT PANEL corner** — the full-frame glass sheet a block opens with OK
 /// (`Alert Views.dc.html`), as opposed to the anchored menus a chip or a button drops. Those keep

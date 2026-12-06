@@ -204,7 +204,7 @@ pub(crate) fn info_chips(
     // only on whether the meta line EXISTS, not on whether it ends up FITTING: a chip only draws once
     // every higher-priority chip already fit.
     if let Some(fact) = now_fact.as_ref() {
-        chips.push(Chip::run_at(std::slice::from_ref(fact), has_meta, shape.size, 0, theme::TEXT_TERTIARY, measure));
+        chips.push(Chip::run_at(std::slice::from_ref(fact), has_meta, shape.size, 0, theme::TEXT_TERTIARY(), measure));
     }
     for badge in shape.badges {
         match *badge {

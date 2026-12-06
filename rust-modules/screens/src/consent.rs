@@ -337,7 +337,7 @@ impl ConsentPage {
     /// on the row that was flipped, and the pill and scroll slide from where they are); `None`
     /// opens afresh on the first row.
     fn rebuild(&mut self, keep: Option<RowId>) {
-        self.form.table.header_ink = theme::TEXT_READING;
+        self.form.table.header_ink = theme::TEXT_READING();
         if matches!(self.mode, Mode::Settings) {
             self.form.table.compact = false;
             self.form.table.board_metrics(true);

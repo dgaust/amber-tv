@@ -1005,7 +1005,7 @@ fn the_jail_help_note_fits_the_note_slot_in_every_language() {
     for language in plx_platform::i18n::SHIPPED {
         let _guard = language_on_this_thread_for_test(language);
         let help = msg::widgets_reason_jail_help();
-        let fits = !TextView::new(help, theme::size::CAPTION, theme::TEXT_TERTIARY)
+        let fits = !TextView::new(help, theme::size::CAPTION, theme::TEXT_TERTIARY())
             .h(plx_ui::label::HAlign::Center)
             .max_lines(2)
             .with_measure(&ShippedMeasure)
@@ -1700,7 +1700,7 @@ mod playbar_options {
         let time = plx_platform::i18n::current().time_of_day([22, 35]).unwrap();
         let combined = with_end.iter().filter(|r| r.align == 0).collect::<Vec<_>>();
         assert_eq!(combined.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["-10:00", "\u{b7}", time.as_str()]);
-        assert_eq!(combined[1].ink, theme::TEXT_SEPARATOR);
+        assert_eq!(combined[1].ink, theme::TEXT_SEPARATOR());
         assert!(combined[0].at.x >= look.end_time_lane.unwrap().rect.x);
     }
 

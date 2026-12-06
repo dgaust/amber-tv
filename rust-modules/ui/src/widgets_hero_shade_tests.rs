@@ -277,10 +277,10 @@ fn home_hero_and_shelf_copy_read_over_white_artwork() {
     let footer_y = crate::still_footer::Place::Below.line_top(
         Rect::new(0.0, SHELF_TOP, SCR_W, crate::card_row::RowStyle::STILL.h));
     for (ink, x, y) in [
-        (theme::TEXT_PRIMARY, MARGIN_X + COL_W, title_bottom - HERO_CAP_H),
-        (theme::TEXT_PRIMARY, MARGIN_X + COL_W, line.y),
-        (theme::TEXT_READING, MARGIN_X + COL_W, line.y),
-        (theme::TEXT_SECONDARY, SCR_W, footer_y),
+        (theme::TEXT_PRIMARY(), MARGIN_X + COL_W, title_bottom - HERO_CAP_H),
+        (theme::TEXT_PRIMARY(), MARGIN_X + COL_W, line.y),
+        (theme::TEXT_READING(), MARGIN_X + COL_W, line.y),
+        (theme::TEXT_SECONDARY(), SCR_W, footer_y),
     ] {
         let alpha = shade.alpha(x, y);
         assert!(contrast_over_art(ink, 0.85, alpha) >= 3.0, "bright artwork at ({x}, {y}), shade {alpha}");

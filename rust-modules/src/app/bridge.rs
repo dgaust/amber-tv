@@ -3558,11 +3558,11 @@ pub(crate) fn draw_tuning_screen() {
                     q.text(c.as_ptr(), w * 0.5, y, size, ink, 1, bold);
                 }
             };
-            line(format!("Tuning {channel}\u{2026}"), h * 0.5 - 40.0, plx_ui::theme::size::TITLE, plx_ui::theme::TEXT_PRIMARY, 1);
+            line(format!("Tuning {channel}\u{2026}"), h * 0.5 - 40.0, plx_ui::theme::size::TITLE, plx_ui::theme::TEXT_PRIMARY(), 1);
             if !programme.is_empty() {
-                line(programme, h * 0.5 + 20.0, plx_ui::theme::size::BODY, plx_ui::theme::TEXT_SECONDARY, 0);
+                line(programme, h * 0.5 + 20.0, plx_ui::theme::size::BODY, plx_ui::theme::TEXT_SECONDARY(), 0);
             }
-            line("Live TV".to_owned(), h * 0.5 - 100.0, plx_ui::theme::size::CAPTION, plx_ui::theme::RAIL_CURRENT, 1);
+            line("Live TV".to_owned(), h * 0.5 - 100.0, plx_ui::theme::size::CAPTION, plx_ui::theme::RAIL_CURRENT(), 1);
         }
 }
 
@@ -3588,7 +3588,7 @@ impl Rig<AppHost> for Bridge {
             let sz = plx_ui::theme::size::BODY;
             let y = plx_gfx::text::text_vcenter_y(sz, 0, chip.y + chip.h * 0.5);
             p.alpha(open).text(chrome.profile.name.as_ptr(), chip.x + chip.w + plx_ui::theme::space::SM, y, sz,
-                plx_ui::theme::TEXT_PRIMARY, 0, 0);
+                plx_ui::theme::TEXT_PRIMARY(), 0, 0);
         }
         // Amber: the clock, top right, on every page that wears the sidebar.
         let clock = crate::app::clock::unix_ms()
@@ -3613,7 +3613,7 @@ impl Rig<AppHost> for Bridge {
             let cap = plx_ui::Rect::new(right - w, cy - h * 0.5, w, h);
             p.rrect(cap, h * 0.5, h * 0.5, plx_ui::theme::scrim(0.72));
             let y = plx_gfx::text::text_vcenter_y(sz, 0, cy);
-            p.text(clock.as_ptr(), cap.x + cap.w * 0.5, y, sz, plx_ui::theme::CLOCK_INK, 1, 0);
+            p.text(clock.as_ptr(), cap.x + cap.w * 0.5, y, sz, plx_ui::theme::CLOCK_INK(), 1, 0);
             pill_right = cap.x - 14.0;
         }
         // Amber: music is playing and its page is not up: what is playing, beside the clock. Blue opens it.
@@ -3631,9 +3631,9 @@ impl Rig<AppHost> for Bridge {
                     p.rrect(cap, h * 0.5, h * 0.5, plx_ui::theme::scrim(0.72));
                     let ix = cap.x + plx_ui::theme::space::MD;
                     let icon = if playing { plx_ui::icons::Icon::Music } else { plx_ui::icons::Icon::Pause };
-                    plx_ui::icons::draw(p, icon, plx_ui::Rect::new(ix, cy - icon_d * 0.5, icon_d, icon_d), plx_ui::theme::RAIL_CURRENT);
+                    plx_ui::icons::draw(p, icon, plx_ui::Rect::new(ix, cy - icon_d * 0.5, icon_d, icon_d), plx_ui::theme::RAIL_CURRENT());
                     let y = plx_gfx::text::text_vcenter_y(sz, 0, cy);
-                    p.text(c.as_ptr(), ix + icon_d + plx_ui::theme::space::SM, y, sz, plx_ui::theme::CLOCK_INK, 0, 0);
+                    p.text(c.as_ptr(), ix + icon_d + plx_ui::theme::space::SM, y, sz, plx_ui::theme::CLOCK_INK(), 0, 0);
                     // the blue key's mark
                     p.rrect(plx_ui::Rect::new(cap.x + cap.w - plx_ui::theme::space::MD - 12.0, cy - 6.0, 12.0, 12.0), 6.0, 6.0, [0.25, 0.55, 1.0, 1.0]);
                 }
@@ -3650,7 +3650,7 @@ impl Rig<AppHost> for Bridge {
                 let r = plx_ui::Rect::new((plx_ui::consts::SCR_W - w) * 0.5, plx_ui::consts::SCR_H - plx_ui::consts::MARGIN_Y - h, w, h);
                 q.rrect(r, h * 0.5, h * 0.5, plx_ui::theme::scrim(0.88));
                 let y = plx_gfx::text::text_vcenter_y(sz, 1, r.y + h * 0.5);
-                q.text(c.as_ptr(), r.x + w * 0.5, y, sz, plx_ui::theme::TEXT_PRIMARY, 1, 1);
+                q.text(c.as_ptr(), r.x + w * 0.5, y, sz, plx_ui::theme::TEXT_PRIMARY(), 1, 1);
             }
         }
         draw_tuning_screen();

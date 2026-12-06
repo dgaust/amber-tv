@@ -28,9 +28,9 @@ pub fn meta_badge(
         text,
         None,
         BadgeStyle::Outlined {
-            col: theme::TEXT_HEADING,
+            col: theme::TEXT_HEADING(),
             border: theme::OVERLAY_BORDER,
-            bg: theme::SURFACE_PANEL,
+            bg: theme::SURFACE_PANEL(),
         },
         measure,
     )
@@ -197,7 +197,7 @@ mod tests {
 
     /// A text chip / badge chip of a given width, to grade the row's spacing and cut without a font.
     fn text(w: f32) -> Chip {
-        Chip { kind: ChipKind::Run { parts: vec![], lead_dot: false, size: plx_ui::theme::size::CAPTION, bold: 0, col: plx_ui::theme::TEXT_PRIMARY }, w }
+        Chip { kind: ChipKind::Run { parts: vec![], lead_dot: false, size: plx_ui::theme::size::CAPTION, bold: 0, col: plx_ui::theme::TEXT_PRIMARY() }, w }
     }
     fn badge(w: f32) -> Chip {
         Chip { kind: ChipKind::Badge(String::new()), w }
@@ -312,9 +312,9 @@ mod tests {
         let m = FixtureMeasure;
         let sz = plx_ui::theme::size::CAPTION;
         let w = |s: &str, bold: i32| m.width_str(s, sz, bold != 0);
-        let ink = plx_ui::theme::TEXT_PRIMARY;
+        let ink = plx_ui::theme::TEXT_PRIMARY();
         let meta = Chip::run(&["Action".into(), "2019".into(), "1h 32m".into()], false, 1, ink, &m);
-        let fact = Chip::run(&["Direct Play".into()], true, 0, plx_ui::theme::TEXT_TERTIARY, &m);
+        let fact = Chip::run(&["Direct Play".into()], true, 0, plx_ui::theme::TEXT_TERTIARY(), &m);
         let chips = row_of([meta, fact, Chip::badge("PG-13".into(), &m), Chip::badge("CC".into(), &m)]);
         let row = chips.row(462.0);
         let draw = || draw_chip_row(plx_ui::Painter::recording(), &chips, row, 600.0, &m);
@@ -333,7 +333,7 @@ mod tests {
         // the dots are regular weight in the separator ink; the meta parts are bold
         for (text, _, bold, ink) in &texts[..7] {
             if text == DOT {
-                assert!(!bold && *ink == plx_ui::theme::TEXT_SEPARATOR, "the dot idiom");
+                assert!(!bold && *ink == plx_ui::theme::TEXT_SEPARATOR(), "the dot idiom");
             }
         }
         assert!(texts[0].2 && !texts[6].2, "the item's facts are bold, the playback fact regular");
@@ -353,7 +353,7 @@ mod tests {
         use plx_machine::machine::Measure as _;
         let m = FixtureMeasure;
         let sz = plx_ui::theme::size::CAPTION;
-        let ink = plx_ui::theme::TEXT_PRIMARY;
+        let ink = plx_ui::theme::TEXT_PRIMARY();
         let lone = Chip::run(&["2019".into()], false, 1, ink, &m);
         assert_eq!(lone.w, m.width_str("2019", sz, true), "one part: its width, no dot, no gap");
         let chips = row_of([lone, Chip::run(&["Direct Play".into()], false, 0, ink, &m)]);

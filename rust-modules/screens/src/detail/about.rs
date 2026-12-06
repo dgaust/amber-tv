@@ -66,7 +66,7 @@ const SYNOPSIS_W: f32 = CARD_W - 2.0 * CARD_PAD;
 /// The About card's synopsis: ONE builder for the height `card_rect` reserves and the block
 /// `draw` paints, so the two cannot disagree about the wrap.
 fn synopsis<'a>(summary: &'a str, measure: &'a dyn Measure) -> TextView<'a> {
-    TextView::new(summary, theme::size::CAPTION, theme::TEXT_HEADING)
+    TextView::new(summary, theme::size::CAPTION, theme::TEXT_HEADING())
         .with_measure(measure)
         .leading(30.0)
         .max_lines(5)
@@ -79,7 +79,7 @@ fn synopsis<'a>(summary: &'a str, measure: &'a dyn Measure) -> TextView<'a> {
 /// row [`LANG_MORE_LEAD`] below the block — so the fade here only marks a TRUNCATED list and the
 /// view deliberately does not declare `mark_always`: a complete last line has nothing to run under.
 fn audio_view<'a>(list: &'a str, measure: &'a dyn Measure) -> TextView<'a> {
-    TextView::new(list, theme::size::LABEL, theme::TEXT_HEADING)
+    TextView::new(list, theme::size::LABEL, theme::TEXT_HEADING())
         .with_measure(measure)
         .leading(32.0)
         .max_lines(6)
@@ -274,7 +274,7 @@ impl Rows {
             x,
             top,
             theme::size::HEADLINE,
-            theme::TEXT_PRIMARY,
+            theme::TEXT_PRIMARY(),
             0,
             1,
         );
@@ -288,7 +288,7 @@ impl Rows {
                 card,
                 card.y + CARD_PAD,
                 theme::size::HEADLINE,
-                theme::TEXT_PRIMARY,
+                theme::TEXT_PRIMARY(),
                 1,
                 &plx_gfx::text::elide_by(&d.title, card.w - 2.0 * CARD_PAD, false, |t| {
                     measure.width_str(t, theme::size::HEADLINE, true)
@@ -300,7 +300,7 @@ impl Rows {
                     card,
                     card.y + CARD_PAD + 44.0,
                     theme::size::CAPTION,
-                    theme::TEXT_TERTIARY,
+                    theme::TEXT_TERTIARY(),
                     0,
                     &plx_gfx::text::elide_by(&d.genres.join(", "), card.w - 2.0 * CARD_PAD, false, |t| {
                         measure.width_str(t, theme::size::CAPTION, false)
@@ -318,7 +318,7 @@ impl Rows {
                 more_x,
                 card.y + card.h - CARD_PAD - theme::size::CAPTION as f32,
                 theme::size::CAPTION,
-                theme::TEXT_TERTIARY,
+                theme::TEXT_TERTIARY(),
                 more_align,
                 1,
             );
@@ -335,7 +335,7 @@ impl Rows {
             x,
             y,
             theme::size::HEADLINE,
-            theme::TEXT_PRIMARY,
+            theme::TEXT_PRIMARY(),
             1,
             plx_platform::i18n::msg::browse_detail_information(),
         );
@@ -361,7 +361,7 @@ impl Rows {
                 LANG_X,
                 y,
                 theme::size::HEADLINE,
-                theme::TEXT_PRIMARY,
+                theme::TEXT_PRIMARY(),
                 1,
                 plx_platform::i18n::msg::browse_detail_languages(),
             );
@@ -376,7 +376,7 @@ impl Rows {
                     LANG_X,
                     yy,
                     theme::size::CAPTION,
-                    theme::TEXT_TERTIARY,
+                    theme::TEXT_TERTIARY(),
                     0,
                     plx_platform::i18n::msg::browse_detail_audio(),
                 );
@@ -389,7 +389,7 @@ impl Rows {
                     plate.x + plate.w - CARD_PAD,
                     languages_more_y(plate),
                     theme::size::CAPTION,
-                    theme::TEXT_TERTIARY,
+                    theme::TEXT_TERTIARY(),
                     2,
                     1,
                 );
@@ -409,7 +409,7 @@ impl Rows {
             x,
             y,
             theme::size::HEADLINE,
-            theme::TEXT_PRIMARY,
+            theme::TEXT_PRIMARY(),
             1,
             plx_platform::i18n::msg::browse_detail_accessibility(),
         );
@@ -419,7 +419,7 @@ impl Rows {
                 x,
                 y + HEAD_TO_ROWS,
                 theme::size::CAPTION,
-                theme::TEXT_TERTIARY,
+                theme::TEXT_TERTIARY(),
                 0,
                 "\u{2014}",
             );
@@ -438,7 +438,7 @@ impl Rows {
                     plx_ui::widgets::BadgeStyle::Filled,
                     measure,
                 );
-                let h = TextView::new(desc, theme::size::CAPTION, theme::TEXT_HEADING)
+                let h = TextView::new(desc, theme::size::CAPTION, theme::TEXT_HEADING())
                     .with_measure(measure)
                     .leading(30.0)
                     .max_lines(4)
@@ -452,7 +452,7 @@ impl Rows {
 /// A pair's height without the air under it: the label line, then the value (two lines at most).
 fn pair_body_h(value: &str, measure: &dyn Measure) -> f32 {
     PAIR_VALUE_DY
-        + TextView::new(value, theme::size::LABEL, theme::TEXT_HEADING)
+        + TextView::new(value, theme::size::LABEL, theme::TEXT_HEADING())
             .bold()
             .with_measure(measure)
             .leading(30.0)
@@ -468,11 +468,11 @@ fn draw_pair(p: Painter, x: f32, y: f32, label: &str, value: &str, measure: &dyn
         x,
         y,
         theme::size::CAPTION,
-        theme::TEXT_TERTIARY,
+        theme::TEXT_TERTIARY(),
         0,
         label,
     );
-    let h = TextView::new(value, theme::size::LABEL, theme::TEXT_HEADING)
+    let h = TextView::new(value, theme::size::LABEL, theme::TEXT_HEADING())
         .bold()
         .with_measure(measure)
         .leading(30.0)
@@ -790,7 +790,7 @@ mod tests {
         assert!((head - COL_Y).abs() < 0.5, "the heading stands at the column top");
         // The same description drawn where Information's first row would stand its own body.
         let want = plx_ui::draw_census::capture_runs(|| {
-            TextView::new(plx_platform::i18n::msg::browse_detail_closed_captions(), theme::size::CAPTION, theme::TEXT_HEADING)
+            TextView::new(plx_platform::i18n::msg::browse_detail_closed_captions(), theme::size::CAPTION, theme::TEXT_HEADING())
                 .with_measure(&measure)
                 .leading(30.0)
                 .max_lines(4)

@@ -263,7 +263,7 @@ const SYN_STEP: f32 = prose_scroll::step_for(SYN_LEAD);
 /// The synopsis view, built in ONE place so the fit test, the static draw and the budget cannot
 /// disagree about the rung, the ink or the leading.
 fn syn_view(summary: &str) -> TextView<'_> {
-    TextView::new(summary, theme::size::BODY, theme::TEXT_READING).h(theme::alert::TEXT_ALIGN).leading(SYN_LEAD)
+    TextView::new(summary, theme::size::BODY, theme::TEXT_READING()).h(theme::alert::TEXT_ALIGN).leading(SYN_LEAD)
 }
 
 /// Whether the synopsis overflows the room [`syn_lines`] gives it, and if so how it pages.
@@ -396,7 +396,7 @@ impl AboutPanelScreen {
             s.eyebrow,
             theme::size::CAPTION,
             EYEBROW_LEAD,
-            theme::TEXT_TERTIARY,
+            theme::TEXT_TERTIARY(),
             true,
         );
         if let Some(f) = flow {
@@ -414,7 +414,7 @@ impl AboutPanelScreen {
                 s.tagline,
                 theme::size::CAPTION,
                 FINE_LEAD,
-                theme::TEXT_TERTIARY,
+                theme::TEXT_TERTIARY(),
                 false,
             );
         }

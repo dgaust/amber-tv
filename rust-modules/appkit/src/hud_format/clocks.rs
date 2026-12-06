@@ -51,7 +51,7 @@ pub struct EndTimeLane {
 /// Shared spacing, ink and weight for the combined clock in the renderer and text lint.
 pub(crate) fn end_time_run(size: i32) -> plx_ui::widgets::DottedRun<'static> {
     use plx_ui::theme;
-    plx_ui::widgets::DottedRun::new(size, theme::TEXT_SECONDARY, theme::space::XS)
+    plx_ui::widgets::DottedRun::new(size, theme::TEXT_SECONDARY(), theme::space::XS)
 }
 
 /// The weight each clock is drawn in (`draw_playbar_look`: `draw_clock` is bold, the remaining label is not).

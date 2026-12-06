@@ -364,8 +364,8 @@ const WASH_DWELL_MS: u32 = 200;
 impl Backdrop {
     fn new() -> Self {
         Self {
-            wash: AmbientWash::flat(theme::SURFACE_APP),
-            grid_target: [theme::SURFACE_APP; 4],
+            wash: AmbientWash::flat(theme::SURFACE_APP()),
+            grid_target: [theme::SURFACE_APP(); 4],
             art: Spring::at(0.0),
             outgoing_art: Spring::at(0.0),
             tex: (0, 0.0, 0.0),
@@ -645,7 +645,7 @@ impl Backdrop {
         let held = slide.is_none() && self.outgoing_tex.0 != 0;
         let art_a = if held { incoming_a.max(outgoing_a) } else { incoming_a };
         let wash = !wash_hidden(env.sp, art_a, slide.map(|_| outgoing_a))
-            && !self.wash.is_flat(theme::SURFACE_APP, AmbientWash::FLAT_EPS);
+            && !self.wash.is_flat(theme::SURFACE_APP(), AmbientWash::FLAT_EPS);
         let art_in_ground = wash && slide.is_none() && !held && env.sp < HERO_ART_CULL;
         // Once the hero is culled the grid stands on a flat wash alone.
         let ink_in_ground = wash
@@ -2446,7 +2446,7 @@ impl HomeScreen {
     }
 
     fn draw_page<H: HomeLike>(&mut self, f: &mut DrawFrame<'_, '_, H>) {
-        plx_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
+        plx_gfx::gfx::frame_clear(theme::CLEAR_RGB().0, theme::CLEAR_RGB().1, theme::CLEAR_RGB().2);
         let view = H::hubs(f.cx);
         let visible_focus = self.visible_focus(f.focus.current);
         let env = self.env(0.0);
@@ -2556,7 +2556,7 @@ impl HomeScreen {
         let draw = |hero: &PmsMovie, index: usize, p: Painter| {
             if let Some((dots, pager)) = self.pager(view, hero, index, measure) {
                 dots.centered_y(pager.dots_x, HERO_PAGER_CY).draw(env, p);
-                plx_ui::icons::draw(p, Icon::Chevron, pager.chevron, theme::TEXT_SECONDARY);
+                plx_ui::icons::draw(p, Icon::Chevron, pager.chevron, theme::TEXT_SECONDARY());
             }
         };
         if let Some((out_x, in_x)) = self.slide_offsets() {
@@ -4207,7 +4207,7 @@ fn wash_corners(hero: Option<&PmsMovie>, grid: [[f32; 4]; 4], snap: f32) -> [[f3
     let hero = hero
         .filter(|m| m.has_blur)
         .map(|m| AmbientWash::keyed(m.blur, HERO_WASH_W))
-        .unwrap_or([theme::SURFACE_APP; 4]);
+        .unwrap_or([theme::SURFACE_APP(); 4]);
     let t = snap.clamp(0.0, 1.0);
     std::array::from_fn(|i| theme::mix(hero[i], grid[i], t))
 }

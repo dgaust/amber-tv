@@ -22,7 +22,7 @@ pub struct QrLinkLayout {
 }
 
 fn link_text<'a>(text: &'a str, measure: &'a dyn Measure) -> TextView<'a> {
-    TextView::new(text, theme::size::CAPTION, theme::TEXT_READING)
+    TextView::new(text, theme::size::CAPTION, theme::TEXT_READING())
         .with_measure(measure)
         .h(HAlign::Center)
         .leading(LINK_LINE_H)

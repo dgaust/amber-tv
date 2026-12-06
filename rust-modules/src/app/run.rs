@@ -3302,7 +3302,7 @@ pub(crate) unsafe fn draw(app: &mut App, fr: &mut Frame) -> (i32, i32, i32, i32)
                                 if live_box_up {
                                     plx_gfx::gfx::frame_clear_through();
                                 } else {
-                                    plx_gfx::gfx::frame_clear(plx_ui::theme::CLEAR_RGB.0, plx_ui::theme::CLEAR_RGB.1, plx_ui::theme::CLEAR_RGB.2);
+                                    plx_gfx::gfx::frame_clear(plx_ui::theme::CLEAR_RGB().0, plx_ui::theme::CLEAR_RGB().1, plx_ui::theme::CLEAR_RGB().2);
                                 }
                             }
                         };

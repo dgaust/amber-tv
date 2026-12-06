@@ -363,7 +363,7 @@ fn the_readout_paints_the_same_runs_for_a_one_line_and_a_two_line_reason() {
     assert_eq!(reason.y, 540.0 + cap.h + theme::space::SM, "the reason hangs SM under the verdict's box");
     // The reserved slot: one line pitch plus the last line's box, whatever the reason says.
     let (reason_sz, _) = StatusOverlay::reason_face(StatusKind::Failed);
-    let pitch = plx_ui::text_view::TextView::new("", reason_sz, theme::TEXT_SECONDARY).line_h();
+    let pitch = plx_ui::text_view::TextView::new("", reason_sz, theme::TEXT_SECONDARY()).line_h();
     assert_eq!(reason.h, pitch + measure.line_h(reason_sz));
     // Painted (the read-out draws with the device's `LegacyMeasure`): the reason's first run starts
     // at the reason band's top, one-line body or two.
@@ -390,9 +390,9 @@ fn the_readout_paints_the_same_runs_for_a_one_line_and_a_two_line_reason() {
 #[test]
 fn the_readout_wears_the_bright_verdict_faces() {
     let (sz, bold, ink) = StatusOverlay::verdict_face(StatusKind::Failed);
-    assert_eq!((sz, bold, ink), (theme::size::TITLE, true, theme::TEXT_PRIMARY));
+    assert_eq!((sz, bold, ink), (theme::size::TITLE, true, theme::TEXT_PRIMARY()));
     let (rsz, rink) = StatusOverlay::reason_face(StatusKind::Failed);
-    assert_eq!((rsz, rink), (theme::size::BODY, theme::TEXT_SECONDARY));
+    assert_eq!((rsz, rink), (theme::size::BODY, theme::TEXT_SECONDARY()));
 }
 
 #[test]

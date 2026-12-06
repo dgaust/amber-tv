@@ -618,7 +618,7 @@ fn every_header_opener_is_lit_by_the_lift_while_its_menu_is_open() {
         assert!(rects.len() == 1 && (rects[0].x - pill.x).abs() < 0.5 && (rects[0].w - pill.w).abs() < 0.5 && (rects[0].h - pill.h).abs() < 0.5,
             "elem {elem}: one accent pill at {pill:?}, got {rects:?}");
         assert!((elem == MORE || !runs.is_empty()) && runs.iter().all(|run| words(run.at)
-            && run.ink.iter().zip(plx_ui::ACCENT_INK).all(|(a, b)| (a - b).abs() < 0.01)),
+            && run.ink.iter().zip(plx_ui::ACCENT_INK()).all(|(a, b)| (a - b).abs() < 0.01)),
             "elem {elem}: the face is on the pill, in the focused ink: {runs:?}");
     }
 }

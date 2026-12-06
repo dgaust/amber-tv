@@ -548,7 +548,7 @@ impl DetailScreen {
 
     pub fn new(entry: EntryId, sid: ServerId, rk: String, hubs: plx_data::pms::HubsView<'_>) -> Self {
         let selected = hubs.find(sid, &rk).cloned();
-        let mut ground = AmbientWash::flat(theme::SURFACE_APP);
+        let mut ground = AmbientWash::flat(theme::SURFACE_APP());
         if let Some(m) = selected.as_ref().filter(|m| m.has_blur) {
             ground.jump(AmbientWash::keyed(m.blur, [AmbientWash::GROUND_W; 4]));
         }
@@ -2601,7 +2601,7 @@ impl<H: ContentLike + crate::registry::MetadataLike + PlayerLike> Screen<H> for 
         if preview_punch_through(preview.picture) {
             plx_gfx::gfx::frame_clear_through();
         } else {
-            plx_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
+            plx_gfx::gfx::frame_clear(theme::CLEAR_RGB().0, theme::CLEAR_RGB().1, theme::CLEAR_RGB().2);
         }
         let p = f.painter;
         let nav_page_alpha = f.nav_page_alpha;
@@ -2673,7 +2673,7 @@ impl<H: ContentLike + crate::registry::MetadataLike + PlayerLike> Screen<H> for 
                                 26.0,
                             )
                             .phase(self.spin_ms as u32)
-                            .tint(theme::TEXT_PRIMARY)
+                            .tint(theme::TEXT_PRIMARY())
                             .draw(&Env::inert(), below_hero);
                         }
                     }
@@ -2746,7 +2746,7 @@ impl<H: ContentLike + crate::registry::MetadataLike + PlayerLike> Screen<H> for 
                 26.0,
             )
             .phase(self.spin_ms as u32)
-            .tint(theme::TEXT_SECONDARY)
+            .tint(theme::TEXT_SECONDARY())
             .draw(&Env::inert(), p);
         }
 
@@ -2885,7 +2885,7 @@ impl DetailScreen {
         }
         let ground_flat = self
             .ground
-            .is_flat(theme::SURFACE_APP, AmbientWash::FLAT_EPS);
+            .is_flat(theme::SURFACE_APP(), AmbientWash::FLAT_EPS);
         let art = plx_ui::widgets::WashArt {
             tex: texture,
             rect: Rect::FULL.cover(width, height),
@@ -2907,7 +2907,7 @@ impl DetailScreen {
         }
         if self.scroll.pos > 0.0 && preview.picture {
             let a = (self.scroll.pos / plx_media::player::preview::COVER_SCROLL).clamp(0.0, 1.0);
-            let cover = theme::with_a(theme::PLANE_COVER, a);
+            let cover = theme::with_a(theme::PLANE_COVER(), a);
             p.rect(Rect::FULL, 0.0, cover, cover, 0.0);
         }
     }
@@ -3966,7 +3966,7 @@ impl DetailScreen {
             let target = if d.has_blur {
                 AmbientWash::keyed(d.blur, [AmbientWash::GROUND_W; 4])
             } else {
-                [theme::SURFACE_APP; 4]
+                [theme::SURFACE_APP(); 4]
             };
             self.ground.step(target, AmbientWash::K, dt);
         }

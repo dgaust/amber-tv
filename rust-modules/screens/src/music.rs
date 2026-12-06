@@ -746,14 +746,14 @@ impl MusicScreen {
             let y = GRID_TOP + i as f32 * 130.0;
             let f = active && !self.tabs && self.cur == i;
             if f {
-                p.rrect(Rect::new(LEFT - 12.0, y - 10.0, RIGHT - LEFT + 24.0, 110.0), 12.0, 12.0, theme::ACCENT);
+                p.rrect(Rect::new(LEFT - 12.0, y - 10.0, RIGHT - LEFT + 24.0, 110.0), 12.0, 12.0, theme::ACCENT());
             }
-            let (ink, sub) = if f { (theme::ACCENT_INK, theme::ACCENT_INK) } else { (theme::TEXT_PRIMARY, theme::TEXT_SECONDARY) };
+            let (ink, sub) = if f { (theme::ACCENT_INK(), theme::ACCENT_INK()) } else { (theme::TEXT_PRIMARY(), theme::TEXT_SECONDARY()) };
             Self::text(p, name, LEFT + 12.0, y + 26.0, theme::size::BODY, ink, 1, 800.0);
             Self::text(p, help, LEFT + 12.0, y + 66.0, theme::size::MICRO, sub, 0, 1100.0);
-            Self::text(p, &format!("{value} \u{203a}"), RIGHT - 460.0, y + 26.0, theme::size::BODY, if f { theme::ACCENT_INK } else { theme::RAIL_CURRENT }, 1, 440.0);
+            Self::text(p, &format!("{value} \u{203a}"), RIGHT - 460.0, y + 26.0, theme::size::BODY, if f { theme::ACCENT_INK() } else { theme::RAIL_CURRENT() }, 1, 440.0);
         }
-        Self::text(p, "Music is decoded on the TV, so surround mixes play as stereo and hi-res files play at 48 kHz.", LEFT, GRID_TOP + 300.0, theme::size::MICRO, theme::TEXT_TERTIARY, 0, 1300.0);
+        Self::text(p, "Music is decoded on the TV, so surround mixes play as stereo and hi-res files play at 48 kHz.", LEFT, GRID_TOP + 300.0, theme::size::MICRO, theme::TEXT_TERTIARY(), 0, 1300.0);
     }
 
     /// This TV, each speaker (with its box), and, when two or more play together, the group's volume.
@@ -971,7 +971,7 @@ impl MusicScreen {
 
     /// A cover, cropped to fill `r`, with rounded corners (a circle for an artist).
     fn art(&self, p: Painter, path: &str, r: Rect, rad: f32) {
-        p.rrect(r, rad, rad, theme::SURFACE_PANEL);
+        p.rrect(r, rad, rad, theme::SURFACE_PANEL());
         if path.is_empty() {
             return;
         }
@@ -1036,23 +1036,23 @@ impl MusicScreen {
         let rad = if circle { w * 0.5 } else { 10.0 };
         if focused {
             let pad = 7.0;
-            p.rrect(Rect::new(x - pad, y - pad, w + 2.0 * pad, w + 2.0 * pad), rad + pad, rad + pad, theme::ACCENT);
+            p.rrect(Rect::new(x - pad, y - pad, w + 2.0 * pad, w + 2.0 * pad), rad + pad, rad + pad, theme::ACCENT());
         }
         self.art(p, item.cover(), Rect::new(x, y, w, w), rad);
         let top = y + w + 14.0;
-        Self::text(p, &item.title, x + 4.0, top + 20.0, theme::size::CAPTION, theme::TEXT_PRIMARY, 1, w - 8.0);
-        Self::text(p, line2, x + 4.0, top + 48.0, theme::size::MICRO, theme::TEXT_SECONDARY, 0, w - 8.0);
+        Self::text(p, &item.title, x + 4.0, top + 20.0, theme::size::CAPTION, theme::TEXT_PRIMARY(), 1, w - 8.0);
+        Self::text(p, line2, x + 4.0, top + 48.0, theme::size::MICRO, theme::TEXT_SECONDARY(), 0, w - 8.0);
     }
 
     fn draw_home(&self, p: Painter, active: bool) {
         let w = card_w();
         if self.model.hubs.is_empty() {
-            Self::text(p, "Nothing to show yet.", LEFT, GRID_TOP + 60.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, 800.0);
+            Self::text(p, "Nothing to show yet.", LEFT, GRID_TOP + 60.0, theme::size::BODY, theme::TEXT_SECONDARY(), 0, 800.0);
             return;
         }
         for (hi, hub) in self.model.hubs.iter().enumerate().skip(self.hub_first).take(2) {
             let y0 = GRID_TOP + (hi - self.hub_first) as f32 * 380.0;
-            Self::text(p, &hub.title, LEFT, y0, theme::size::BODY, theme::TEXT_PRIMARY, 1, 900.0);
+            Self::text(p, &hub.title, LEFT, y0, theme::size::BODY, theme::TEXT_PRIMARY(), 1, 900.0);
             // the row scrolls so the focused card is in view
             let first = if hi == self.hub_row { self.hub_col.saturating_sub(COLS - 1) } else { 0 };
             for (ci, item) in hub.items.iter().enumerate().skip(first).take(COLS) {
@@ -1090,7 +1090,7 @@ impl MusicScreen {
             Some(l) if l.loaded => "Nothing here.",
             _ => "Loading\u{2026}",
         };
-        Self::text(p, text, LEFT, self.top() + 60.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, 800.0);
+        Self::text(p, text, LEFT, self.top() + 60.0, theme::size::BODY, theme::TEXT_SECONDARY(), 0, 800.0);
     }
 
     fn fmt_time(ms: i64) -> String {
@@ -1103,16 +1103,16 @@ impl MusicScreen {
     fn track_row(&self, p: Painter, x: f32, y: f32, w: f32, i: usize, t: &MusicItem, focused: bool, with_artist: bool) {
         let playing = self.model.now.as_ref().is_some_and(|n| n.item.rk == t.rk);
         if focused {
-            p.rrect(Rect::new(x, y, w, 60.0), 8.0, 8.0, theme::ACCENT);
+            p.rrect(Rect::new(x, y, w, 60.0), 8.0, 8.0, theme::ACCENT());
         }
-        let (ink, sub) = if focused { (theme::ACCENT_INK, theme::ACCENT_INK) } else { (theme::TEXT_PRIMARY, theme::TEXT_SECONDARY) };
+        let (ink, sub) = if focused { (theme::ACCENT_INK(), theme::ACCENT_INK()) } else { (theme::TEXT_PRIMARY(), theme::TEXT_SECONDARY()) };
         let mark = if playing { ">".to_string() } else if t.index > 0 { t.index.to_string() } else { (i + 1).to_string() };
-        let mark_ink = if playing && !focused { theme::RAIL_CURRENT } else { sub };
+        let mark_ink = if playing && !focused { theme::RAIL_CURRENT() } else { sub };
         Self::text(p, &mark, x + 16.0, y + 30.0, theme::size::CAPTION, mark_ink, 0, 50.0);
         let words = self.model.lyric_known.get(&t.rk).copied().unwrap_or(false);
         let title_w = w - if words { 460.0 } else { 330.0 };
         if words {
-            let ink = if focused { theme::ACCENT_INK } else { theme::RAIL_CURRENT };
+            let ink = if focused { theme::ACCENT_INK() } else { theme::RAIL_CURRENT() };
             Self::text(p, "Lyrics", x + w - 440.0, y + 30.0, theme::size::MICRO, ink, 0, 120.0);
         }
         if with_artist {
@@ -1124,7 +1124,7 @@ impl MusicScreen {
         }
         if t.user_rating > 0.0 {
             let stars = format!("{:.1} stars", t.user_rating / 2.0);
-            Self::text(p, &stars, x + w - 300.0, y + 30.0, theme::size::MICRO, if focused { theme::ACCENT_INK } else { theme::RAIL_CURRENT }, 0, 150.0);
+            Self::text(p, &stars, x + w - 300.0, y + 30.0, theme::size::MICRO, if focused { theme::ACCENT_INK() } else { theme::RAIL_CURRENT() }, 0, 150.0);
         }
         Self::text(p, &Self::fmt_time(t.duration_ms), x + w - 120.0, y + 30.0, theme::size::MICRO, sub, 0, 100.0);
     }
@@ -1144,16 +1144,16 @@ impl MusicScreen {
 
     fn button(p: Painter, x: f32, y: f32, w: f32, label: &str, focused: bool) {
         let r = Rect::new(x, y, w, 56.0);
-        p.rrect(r, 28.0, 28.0, if focused { theme::ACCENT } else { theme::with_a(theme::TEXT_PRIMARY, 0.14) });
-        Self::centred(p, label, r, theme::size::CAPTION, if focused { theme::ACCENT_INK } else { theme::TEXT_PRIMARY }, 1);
+        p.rrect(r, 28.0, 28.0, if focused { theme::ACCENT() } else { theme::with_a(theme::TEXT_PRIMARY(), 0.14) });
+        Self::centred(p, label, r, theme::size::CAPTION, if focused { theme::ACCENT_INK() } else { theme::TEXT_PRIMARY() }, 1);
     }
 
     /// A round button wearing an icon: Play and Shuffle on an artist or album page.
     fn icon_button(p: Painter, x: f32, y: f32, icon: plx_ui::icons::Icon, focused: bool) {
         let r = Rect::new(x, y, 72.0, 72.0);
-        p.rrect(r, 36.0, 36.0, if focused { theme::ACCENT } else { theme::with_a(theme::TEXT_PRIMARY, 0.14) });
+        p.rrect(r, 36.0, 36.0, if focused { theme::ACCENT() } else { theme::with_a(theme::TEXT_PRIMARY(), 0.14) });
         let d = 34.0;
-        plx_ui::icons::draw(p, icon, Rect::new(r.x + (r.w - d) * 0.5, r.y + (r.h - d) * 0.5, d, d), if focused { theme::ACCENT_INK } else { theme::TEXT_PRIMARY });
+        plx_ui::icons::draw(p, icon, Rect::new(r.x + (r.w - d) * 0.5, r.y + (r.h - d) * 0.5, d, d), if focused { theme::ACCENT_INK() } else { theme::TEXT_PRIMARY() });
     }
 
     /// Play and Shuffle side by side (Left / Right moves between them).
@@ -1191,8 +1191,8 @@ impl MusicScreen {
         self.art(p, album.cover(), cover, 14.0);
         let tracks = self.list();
         let x = LEFT + 520.0;
-        Self::text(p, &album.title, x, TOP + 20.0, 56, theme::TEXT_PRIMARY, 1, RIGHT - x);
-        Self::text(p, if album.kind == MusicKind::Playlist { "Playlist" } else { &album.parent_title }, x, TOP + 78.0, theme::size::BODY, theme::RAIL_CURRENT, 0, RIGHT - x);
+        Self::text(p, &album.title, x, TOP + 20.0, 56, theme::TEXT_PRIMARY(), 1, RIGHT - x);
+        Self::text(p, if album.kind == MusicKind::Playlist { "Playlist" } else { &album.parent_title }, x, TOP + 78.0, theme::size::BODY, theme::RAIL_CURRENT(), 0, RIGHT - x);
         let mut meta = Vec::new();
         if album.year > 0 {
             meta.push(album.year.to_string());
@@ -1209,10 +1209,10 @@ impl MusicScreen {
                 }
             }
         }
-        Self::text(p, &meta.join("  \u{b7}  "), x, TOP + 120.0, theme::size::CAPTION, theme::TEXT_SECONDARY, 0, RIGHT - x);
+        Self::text(p, &meta.join("  \u{b7}  "), x, TOP + 120.0, theme::size::CAPTION, theme::TEXT_SECONDARY(), 0, RIGHT - x);
         Self::play_shuffle(p, x, TOP + 152.0, self.cur, active);
         if tracks.is_empty() {
-            Self::text(p, if self.model.lists.contains_key(&format!("album:{}", album.rk)) { "No tracks." } else { "Loading\u{2026}" }, x, TOP + 280.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, 600.0);
+            Self::text(p, if self.model.lists.contains_key(&format!("album:{}", album.rk)) { "No tracks." } else { "Loading\u{2026}" }, x, TOP + 280.0, theme::size::BODY, theme::TEXT_SECONDARY(), 0, 600.0);
             return;
         }
         let rows = 7usize;
@@ -1234,7 +1234,7 @@ impl MusicScreen {
             let portrait = Rect::new(LEFT, TOP - 10.0 + dy, 200.0, 200.0);
             self.art(p, artist.cover(), portrait, 100.0);
             let x = LEFT + 250.0;
-            Self::text(p, &artist.title, x, TOP + 36.0 + dy, 64, theme::TEXT_PRIMARY, 1, RIGHT - x);
+            Self::text(p, &artist.title, x, TOP + 36.0 + dy, 64, theme::TEXT_PRIMARY(), 1, RIGHT - x);
             let mut meta = Vec::new();
             if let Some(g) = artist.genres.first() {
                 meta.push(g.clone());
@@ -1242,12 +1242,12 @@ impl MusicScreen {
             if !albums.is_empty() {
                 meta.push(format!("{} albums", albums.len()));
             }
-            Self::text(p, &meta.join("  \u{b7}  "), x, TOP + 88.0 + dy, theme::size::CAPTION, theme::TEXT_SECONDARY, 0, RIGHT - x);
+            Self::text(p, &meta.join("  \u{b7}  "), x, TOP + 88.0 + dy, theme::size::CAPTION, theme::TEXT_SECONDARY(), 0, RIGHT - x);
             Self::play_shuffle(p, x, TOP + 120.0 + dy, self.cur, active);
         }
         if albums.is_empty() {
             let msg = if self.model.lists.contains_key(&format!("artist:{}", artist.rk)) { "No albums." } else { "Loading\u{2026}" };
-            Self::text(p, msg, LEFT, TOP + 300.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, 600.0);
+            Self::text(p, msg, LEFT, TOP + 300.0, theme::size::BODY, theme::TEXT_SECONDARY(), 0, 600.0);
             return;
         }
         let first = ((s0 - ARTIST_HEADER) / CARD_PITCH_Y).floor().max(0.0) as usize;
@@ -1279,14 +1279,14 @@ impl MusicScreen {
             let y = GRID_TOP + (k - self.first) as f32 * 64.0;
             let f = active && k == self.cur;
             if f {
-                p.rrect(Rect::new(LEFT, y, RIGHT - LEFT, 60.0), 8.0, 8.0, theme::ACCENT);
+                p.rrect(Rect::new(LEFT, y, RIGHT - LEFT, 60.0), 8.0, 8.0, theme::ACCENT());
             }
-            let ink = if f { theme::ACCENT_INK } else { theme::TEXT_PRIMARY };
-            let sub = if f { theme::ACCENT_INK } else { theme::TEXT_SECONDARY };
+            let ink = if f { theme::ACCENT_INK() } else { theme::TEXT_PRIMARY() };
+            let sub = if f { theme::ACCENT_INK() } else { theme::TEXT_SECONDARY() };
             // where the music plays is marked with a bare check, as a picker marks the current choice
             let mark = |on: bool| {
                 if on {
-                    plx_ui::icons::draw(p, plx_ui::icons::Icon::Check, Rect::new(LEFT + 16.0, y + 14.0, 32.0, 32.0), if f { theme::ACCENT_INK } else { theme::RAIL_CURRENT });
+                    plx_ui::icons::draw(p, plx_ui::icons::Icon::Check, Rect::new(LEFT + 16.0, y + 14.0, 32.0, 32.0), if f { theme::ACCENT_INK() } else { theme::RAIL_CURRENT() });
                 }
             };
             let volume = |v: i32, busy: bool| {
@@ -1320,20 +1320,20 @@ impl MusicScreen {
         }
         let y = GRID_TOP + shown as f32 * 64.0 + 20.0;
         if self.model.scanning {
-            Self::text(p, "Looking for speakers\u{2026}", LEFT, y, theme::size::CAPTION, theme::TEXT_TERTIARY, 0, 800.0);
+            Self::text(p, "Looking for speakers\u{2026}", LEFT, y, theme::size::CAPTION, theme::TEXT_TERTIARY(), 0, 800.0);
         } else if self.model.speakers.is_empty() {
-            Self::text(p, "No Sonos speakers were found on this network.", LEFT, y, theme::size::CAPTION, theme::TEXT_TERTIARY, 0, 1000.0);
+            Self::text(p, "No Sonos speakers were found on this network.", LEFT, y, theme::size::CAPTION, theme::TEXT_TERTIARY(), 0, 1000.0);
         } else if self.adjust {
-            Self::text(p, "Left / Right to change the volume, OK when done", LEFT, y, theme::size::MICRO, theme::TEXT_TERTIARY, 0, 1500.0);
+            Self::text(p, "Left / Right to change the volume, OK when done", LEFT, y, theme::size::MICRO, theme::TEXT_TERTIARY(), 0, 1500.0);
         } else {
-            Self::text(p, "OK to add or remove a speaker, Right to change its volume", LEFT, y, theme::size::MICRO, theme::TEXT_TERTIARY, 0, 1500.0);
+            Self::text(p, "OK to add or remove a speaker, Right to change its volume", LEFT, y, theme::size::MICRO, theme::TEXT_TERTIARY(), 0, 1500.0);
         }
     }
 
     fn draw_queue(&self, p: Painter, active: bool) {
         let q = &self.model.queue;
         if q.is_empty() {
-            Self::text(p, "The queue is empty.", LEFT, GRID_TOP + 60.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, 800.0);
+            Self::text(p, "The queue is empty.", LEFT, GRID_TOP + 60.0, theme::size::BODY, theme::TEXT_SECONDARY(), 0, 800.0);
             return;
         }
         let rows = Self::rows_from(GRID_TOP, 64.0) - 1;
@@ -1345,7 +1345,7 @@ impl MusicScreen {
 
     fn draw_now_playing(&self, p: Painter, active: bool) {
         let Some(now) = self.model.now.as_ref() else {
-            Self::text(p, "Nothing is playing.", LEFT, 400.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, 800.0);
+            Self::text(p, "Nothing is playing.", LEFT, 400.0, theme::size::BODY, theme::TEXT_SECONDARY(), 0, 800.0);
             return;
         };
         let it = &now.item;
@@ -1356,48 +1356,48 @@ impl MusicScreen {
         }
         let x = LEFT + 780.0;
         let w = RIGHT - x;
-        Self::text(p, &it.title, x, 220.0, 60, theme::TEXT_PRIMARY, 1, w);
-        Self::text(p, it.artist(), x, 290.0, 34, theme::RAIL_CURRENT, 0, w);
-        Self::text(p, &it.parent_title, x, 336.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, w);
+        Self::text(p, &it.title, x, 220.0, 60, theme::TEXT_PRIMARY(), 1, w);
+        Self::text(p, it.artist(), x, 290.0, 34, theme::RAIL_CURRENT(), 0, w);
+        Self::text(p, &it.parent_title, x, 336.0, theme::size::BODY, theme::TEXT_SECONDARY(), 0, w);
         if !it.codec.is_empty() {
-            Self::text(p, &it.quality_label(), x, 378.0, theme::size::MICRO, theme::TEXT_TERTIARY, 0, w);
+            Self::text(p, &it.quality_label(), x, 378.0, theme::size::MICRO, theme::TEXT_TERTIARY(), 0, w);
         }
         // the words are there to be shown
         if now.lyrics.is_some() {
             let hint = if self.lyrics_on { "Green: the cover" } else { "Lyrics: Green, or the button below" };
             let hw = CString::new(hint).map_or(0.0, |c| plx_gfx::text::text_width(c.as_ptr(), theme::size::MICRO, 0));
-            Self::text(p, hint, x + w - hw, 378.0, theme::size::MICRO, theme::RAIL_CURRENT, 0, 300.0);
+            Self::text(p, hint, x + w - hw, 378.0, theme::size::MICRO, theme::RAIL_CURRENT(), 0, 300.0);
         }
         // where it plays: every speaker by name (nothing is said for this TV)
         if !self.model.output.is_empty() {
-            Self::text(p, &format!("Playing on {}", self.model.output), x, 410.0, theme::size::MICRO, theme::RAIL_CURRENT, 1, w);
+            Self::text(p, &format!("Playing on {}", self.model.output), x, 410.0, theme::size::MICRO, theme::RAIL_CURRENT(), 1, w);
         }
         // the progress bar, or what is being waited for
         let by = 440.0;
         let focused = active && self.np_row == 0;
-        p.rrect(Rect::new(x, by, w, 8.0), 4.0, 4.0, theme::with_a(theme::TEXT_PRIMARY, 0.22));
+        p.rrect(Rect::new(x, by, w, 8.0), 4.0, 4.0, theme::with_a(theme::TEXT_PRIMARY(), 0.22));
         if !now.status.is_empty() {
             if now.progress >= 0.0 {
-                p.rrect(Rect::new(x, by, (w * now.progress.clamp(0.0, 1.0)).max(8.0), 8.0), 4.0, 4.0, theme::RAIL_CURRENT);
+                p.rrect(Rect::new(x, by, (w * now.progress.clamp(0.0, 1.0)).max(8.0), 8.0), 4.0, 4.0, theme::RAIL_CURRENT());
             } else {
                 // not known how long: a mark that travels along the bar
                 let travel = (now.anim % 16) as f32 / 16.0;
                 let seg = 180.0;
-                p.rrect(Rect::new(x + (w - seg) * travel, by, seg, 8.0), 4.0, 4.0, theme::RAIL_CURRENT);
+                p.rrect(Rect::new(x + (w - seg) * travel, by, seg, 8.0), 4.0, 4.0, theme::RAIL_CURRENT());
             }
             let dots = ".".repeat((now.anim % 4) as usize);
-            Self::text(p, &format!("{}{}", now.status, dots), x, by + 40.0, theme::size::CAPTION, theme::RAIL_CURRENT, 1, w);
+            Self::text(p, &format!("{}{}", now.status, dots), x, by + 40.0, theme::size::CAPTION, theme::RAIL_CURRENT(), 1, w);
         } else {
             let frac = if now.duration_ms > 0 { (now.pos_ms as f32 / now.duration_ms as f32).clamp(0.0, 1.0) } else { 0.0 };
-            p.rrect(Rect::new(x, by, (w * frac).max(8.0), 8.0), 4.0, 4.0, theme::RAIL_CURRENT);
+            p.rrect(Rect::new(x, by, (w * frac).max(8.0), 8.0), 4.0, 4.0, theme::RAIL_CURRENT());
             if focused {
-                p.rrect(Rect::new(x + w * frac - 12.0, by - 8.0, 24.0, 24.0), 12.0, 12.0, theme::ACCENT);
+                p.rrect(Rect::new(x + w * frac - 12.0, by - 8.0, 24.0, 24.0), 12.0, 12.0, theme::ACCENT());
             }
-            Self::text(p, &Self::fmt_time(now.pos_ms), x, by + 38.0, theme::size::MICRO, theme::TEXT_SECONDARY, 0, 200.0);
+            Self::text(p, &Self::fmt_time(now.pos_ms), x, by + 38.0, theme::size::MICRO, theme::TEXT_SECONDARY(), 0, 200.0);
             let left = format!("-{}", Self::fmt_time((now.duration_ms - now.pos_ms).max(0)));
             // right-aligned to the end of the bar
             let lw = CString::new(left.as_str()).map_or(0.0, |c| plx_gfx::text::text_width(c.as_ptr(), theme::size::MICRO, 0));
-            Self::text(p, &left, x + w - lw, by + 38.0, theme::size::MICRO, theme::TEXT_SECONDARY, 0, 200.0);
+            Self::text(p, &left, x + w - lw, by + 38.0, theme::size::MICRO, theme::TEXT_SECONDARY(), 0, 200.0);
         }
         // the transport: shuffle, previous, play/pause, next, repeat, all as icons
         use plx_ui::icons::Icon;
@@ -1413,8 +1413,8 @@ impl MusicScreen {
             let d = sizes[i];
             let r = Rect::new(cx, ty + if big { 0.0 } else { 12.0 }, d, d);
             let f = active && self.np_row == 1 && self.np_col == i;
-            p.rrect(r, d * 0.5, d * 0.5, if f { theme::ACCENT } else if *on { theme::with_a(theme::RAIL_CURRENT, 0.45) } else { theme::with_a(theme::TEXT_PRIMARY, 0.14) });
-            let ink = if f { theme::ACCENT_INK } else { theme::TEXT_PRIMARY };
+            p.rrect(r, d * 0.5, d * 0.5, if f { theme::ACCENT() } else if *on { theme::with_a(theme::RAIL_CURRENT(), 0.45) } else { theme::with_a(theme::TEXT_PRIMARY(), 0.14) });
+            let ink = if f { theme::ACCENT_INK() } else { theme::TEXT_PRIMARY() };
             let icon = match i {
                 0 => Icon::Shuffle,
                 1 => Icon::Previous,
@@ -1427,8 +1427,8 @@ impl MusicScreen {
             // repeat one track: a small 1 on the icon
             if i == 4 && repeat == crate::music::Repeat::One {
                 let badge = Rect::new(r.x + d - 30.0, r.y + d - 30.0, 24.0, 24.0);
-                p.rrect(badge, 12.0, 12.0, theme::RAIL_CURRENT);
-                Self::centred(p, "1", badge, theme::size::MICRO, theme::ACCENT_INK, 1);
+                p.rrect(badge, 12.0, 12.0, theme::RAIL_CURRENT());
+                Self::centred(p, "1", badge, theme::size::MICRO, theme::ACCENT_INK(), 1);
             }
             cx += d + gap;
         }
@@ -1437,18 +1437,18 @@ impl MusicScreen {
         let rf = active && self.np_row == 3;
         let shown = if rf { self.stars } else if it.user_rating > 0.0 { it.user_rating as i32 } else { 0 };
         if rf {
-            p.rrect(Rect::new(x - 12.0, ry - 12.0, 400.0, 60.0), 14.0, 14.0, theme::with_a(theme::TEXT_PRIMARY, 0.14));
+            p.rrect(Rect::new(x - 12.0, ry - 12.0, 400.0, 60.0), 14.0, 14.0, theme::with_a(theme::TEXT_PRIMARY(), 0.14));
         }
         for k in 0..5i32 {
             let sx = x + 8.0 + k as f32 * 70.0;
-            p.rrect(Rect::new(sx, ry, 36.0, 36.0), 18.0, 18.0, theme::with_a(theme::TEXT_PRIMARY, 0.25));
+            p.rrect(Rect::new(sx, ry, 36.0, 36.0), 18.0, 18.0, theme::with_a(theme::TEXT_PRIMARY(), 0.25));
             if shown >= 2 * (k + 1) {
-                p.rrect(Rect::new(sx, ry, 36.0, 36.0), 18.0, 18.0, theme::RAIL_CURRENT);
+                p.rrect(Rect::new(sx, ry, 36.0, 36.0), 18.0, 18.0, theme::RAIL_CURRENT());
             } else if shown == 2 * k + 1 {
-                p.rrect(Rect::new(sx, ry, 18.0, 36.0), 9.0, 9.0, theme::RAIL_CURRENT);
+                p.rrect(Rect::new(sx, ry, 18.0, 36.0), 9.0, 9.0, theme::RAIL_CURRENT());
             }
         }
-        Self::text(p, if rf { "Left / Right to rate, OK to save" } else { "Your rating" }, x + 420.0, ry + 18.0, theme::size::MICRO, theme::TEXT_TERTIARY, 0, 360.0);
+        Self::text(p, if rf { "Left / Right to rate, OK to save" } else { "Your rating" }, x + 420.0, ry + 18.0, theme::size::MICRO, theme::TEXT_TERTIARY(), 0, 360.0);
         // queue and stop
         let bgap = 8.0;
         let bw = ((w - 5.0 * bgap) / 6.0).min(164.0);
@@ -1465,8 +1465,8 @@ impl MusicScreen {
         }
         // what comes next
         if let Some(next) = self.model.queue.get(self.model.qpos + 1) {
-            Self::text(p, "NEXT", x, 880.0, theme::size::MICRO, theme::TEXT_TERTIARY, 1, 200.0);
-            Self::text(p, &format!("{}  \u{b7}  {}", next.title, next.artist()), x, 912.0, theme::size::CAPTION, theme::TEXT_SECONDARY, 0, w);
+            Self::text(p, "NEXT", x, 880.0, theme::size::MICRO, theme::TEXT_TERTIARY(), 1, 200.0);
+            Self::text(p, &format!("{}  \u{b7}  {}", next.title, next.artist()), x, 912.0, theme::size::CAPTION, theme::TEXT_SECONDARY(), 0, w);
         }
     }
 
@@ -1522,13 +1522,13 @@ impl MusicScreen {
                 continue;
             }
             let (ink, bold) = if !words.timed {
-                (theme::TEXT_PRIMARY, 0)
+                (theme::TEXT_PRIMARY(), 0)
             } else if *i == cur {
-                (theme::RAIL_CURRENT, 1)
+                (theme::RAIL_CURRENT(), 1)
             } else if *i < cur {
-                (theme::with_a(theme::TEXT_PRIMARY, 0.38), 0)
+                (theme::with_a(theme::TEXT_PRIMARY(), 0.38), 0)
             } else {
-                (theme::with_a(theme::TEXT_PRIMARY, 0.78), 0)
+                (theme::with_a(theme::TEXT_PRIMARY(), 0.78), 0)
             };
             Self::text(p, text, r.x + pad, cy, sz, ink, bold, width);
         }
@@ -1540,12 +1540,12 @@ impl MusicScreen {
         let r = Rect::new(LEFT, SCR_H - 112.0, RIGHT - LEFT, 84.0);
         p.rrect(r, 42.0, 42.0, theme::scrim(0.82));
         self.art(p, now.item.cover(), Rect::new(r.x + 14.0, r.y + 12.0, 60.0, 60.0), 8.0);
-        Self::text(p, &now.item.title, r.x + 92.0, r.y + 28.0, theme::size::CAPTION, theme::TEXT_PRIMARY, 1, 700.0);
-        Self::text(p, now.item.artist(), r.x + 92.0, r.y + 58.0, theme::size::MICRO, theme::TEXT_SECONDARY, 0, 700.0);
+        Self::text(p, &now.item.title, r.x + 92.0, r.y + 28.0, theme::size::CAPTION, theme::TEXT_PRIMARY(), 1, 700.0);
+        Self::text(p, now.item.artist(), r.x + 92.0, r.y + 58.0, theme::size::MICRO, theme::TEXT_SECONDARY(), 0, 700.0);
         let frac = if now.duration_ms > 0 { (now.pos_ms as f32 / now.duration_ms as f32).clamp(0.0, 1.0) } else { 0.0 };
-        p.rrect(Rect::new(r.x + 840.0, r.y + 40.0, 640.0, 4.0), 2.0, 2.0, theme::with_a(theme::TEXT_PRIMARY, 0.22));
-        p.rrect(Rect::new(r.x + 840.0, r.y + 40.0, (640.0 * frac).max(4.0), 4.0), 2.0, 2.0, theme::RAIL_CURRENT);
-        Self::text(p, if !now.status.is_empty() { "Starting" } else if now.playing { "Playing" } else { "Paused" }, r.x + 1500.0, r.y + 42.0, theme::size::MICRO, theme::TEXT_SECONDARY, 0, 120.0);
+        p.rrect(Rect::new(r.x + 840.0, r.y + 40.0, 640.0, 4.0), 2.0, 2.0, theme::with_a(theme::TEXT_PRIMARY(), 0.22));
+        p.rrect(Rect::new(r.x + 840.0, r.y + 40.0, (640.0 * frac).max(4.0), 4.0), 2.0, 2.0, theme::RAIL_CURRENT());
+        Self::text(p, if !now.status.is_empty() { "Starting" } else if now.playing { "Playing" } else { "Paused" }, r.x + 1500.0, r.y + 42.0, theme::size::MICRO, theme::TEXT_SECONDARY(), 0, 120.0);
     }
 
     fn draw_status(&self, p: Painter) {
@@ -1555,7 +1555,7 @@ impl MusicScreen {
             MusicStatus::Failed => "The music library could not be loaded.",
             MusicStatus::Ready => return,
         };
-        Self::text(p, text, LEFT, 540.0, theme::size::BODY, theme::TEXT_SECONDARY, 0, 1200.0);
+        Self::text(p, text, LEFT, 540.0, theme::size::BODY, theme::TEXT_SECONDARY(), 0, 1200.0);
     }
 
     fn focus_rect(&self) -> Rect {
@@ -1729,7 +1729,7 @@ impl<H: ContentLike> Screen<H> for MusicScreen {
     fn prepare(&mut self, _: &mut plx_ui::frame::Budget, _: &Cx<'_, H>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter.alpha(f.page_alpha);
-        p.rrect(Rect::new(-200.0, 0.0, plx_ui::consts::SCR_W + 400.0, SCR_H), 0.0, 0.0, theme::SURFACE_APP);
+        p.rrect(Rect::new(-200.0, 0.0, plx_ui::consts::SCR_W + 400.0, SCR_H), 0.0, 0.0, theme::SURFACE_APP());
         if self.model.status != MusicStatus::Ready {
             self.draw_status(p);
             return;
@@ -1748,7 +1748,7 @@ impl<H: ContentLike> Screen<H> for MusicScreen {
         }
         if self.top_level() {
             // the rows of a grid glide up under the tab row: a band of the page's own ground keeps them clear
-            p.rrect(Rect::new(-200.0, 0.0, plx_ui::consts::SCR_W + 400.0, GRID_TOP - 12.0), 0.0, 0.0, theme::SURFACE_APP);
+            p.rrect(Rect::new(-200.0, 0.0, plx_ui::consts::SCR_W + 400.0, GRID_TOP - 12.0), 0.0, 0.0, theme::SURFACE_APP());
             let (page, layout) = self.header(f.measure);
             page.draw_with(p, &layout, &self.hcaps, self.hpop.scale_with(0, f.press), None, &HeaderSwap::new());
         }
@@ -1761,7 +1761,7 @@ impl<H: ContentLike> Screen<H> for MusicScreen {
             self.draw_strip(p);
         }
         if !self.model.note.is_empty() {
-            Self::text(p, &self.model.note, LEFT, SCR_H - 150.0, theme::size::CAPTION, theme::TEXT_PRIMARY, 1, 1200.0);
+            Self::text(p, &self.model.note, LEFT, SCR_H - 150.0, theme::size::CAPTION, theme::TEXT_PRIMARY(), 1, 1200.0);
         }
     }
     fn render(&self) -> RenderStrategy {

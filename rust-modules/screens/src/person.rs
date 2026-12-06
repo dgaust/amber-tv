@@ -292,7 +292,7 @@ fn bio_view<'a>(bio: &'a str, a: f32, measure: &'a dyn Measure) -> TextView<'a> 
     TextView::new(
         bio,
         theme::size::BODY,
-        theme::with_a(theme::TEXT_READING, a),
+        theme::with_a(theme::TEXT_READING(), a),
     )
     .with_measure(measure)
     .leading(BIO_LEAD)
@@ -985,7 +985,7 @@ impl Page {
         Label::new(
             self.name_c.as_ptr(),
             theme::size::DISPLAY,
-            theme::TEXT_PRIMARY,
+            theme::TEXT_PRIMARY(),
         )
         .bold()
         .v(VAlign::CapTop)
@@ -1014,7 +1014,7 @@ impl Page {
                     col_x_,
                     y - cap_top,
                     sz,
-                    theme::TEXT_SECONDARY,
+                    theme::TEXT_SECONDARY(),
                     theme::space::XS,
                 );
             }

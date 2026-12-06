@@ -57,7 +57,7 @@ impl SampleFrame<'_> {
         let size = theme::size::MICRO;
         let (run, _) = measure.fit_line_measured(text, self.rect.w - 2.0 * theme::space::MD, size, false);
         let cy = self.rect.y + self.rect.h - FOOT_BOTTOM - FOOT_LINE_H * 0.5;
-        p.text(run.as_ptr(), self.rect.cx(), plx_gfx::text::text_vcenter_y(size, 0, cy), size, theme::TEXT_TERTIARY, 1, 0);
+        p.text(run.as_ptr(), self.rect.cx(), plx_gfx::text::text_vcenter_y(size, 0, cy), size, theme::TEXT_TERTIARY(), 1, 0);
     }
 }
 
@@ -274,7 +274,7 @@ mod tests {
         });
         let runs = draw(Some("Sorted by Year"));
         let foot = runs.iter().find(|r| r.text == "Sorted by Year").expect("the foot caption is drawn");
-        assert_eq!((foot.size, foot.bold, foot.ink), (theme::size::MICRO, false, theme::TEXT_TERTIARY));
+        assert_eq!((foot.size, foot.bold, foot.ink), (theme::size::MICRO, false, theme::TEXT_TERTIARY()));
         assert!((foot.at.x - rect.cx()).abs() < 1e-3 && foot.align == 1, "centred on the frame: {:?}", foot.at);
         let bottom = rect.y + rect.h;
         assert!(foot.at.y < bottom - FOOT_BOTTOM && foot.at.y > bottom - FOOT_BOTTOM - FOOT_LINE_H - 8.0, "its line box ends 32 px above the foot: {:?}", foot.at);

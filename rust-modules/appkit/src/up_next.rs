@@ -392,7 +392,7 @@ pub fn draw_over(
             measure.width_str(t, theme::size::CAPTION, true)
         });
         if let Ok(cs) = CString::new(elided) {
-            Label::new(cs.as_ptr(), theme::size::CAPTION, theme::TEXT_PRIMARY)
+            Label::new(cs.as_ptr(), theme::size::CAPTION, theme::TEXT_PRIMARY())
                 .bold()
                 .h(HAlign::Right)
                 .draw(p, l.caption);

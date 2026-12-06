@@ -338,38 +338,38 @@ fn a_settled_mixed_pill_is_the_boolean_look_it_replaced() {
     };
     is(
         TabPill::mixed_ink(0.0, 0.0),
-        theme::TEXT_READING,
+        theme::TEXT_READING(),
         "plain segment on glass",
     );
     assert_ne!(
-        theme::TEXT_READING,
-        theme::TEXT_TERTIARY,
+        theme::TEXT_READING(),
+        theme::TEXT_TERTIARY(),
         "the fixture is meaningless if the two idle inks have converged"
     );
     is(
         TabPill::mixed_ink(0.0, 1.0),
-        theme::TEXT_PRIMARY,
+        theme::TEXT_PRIMARY(),
         "selected, focus elsewhere",
     );
     is(
         TabPill::mixed_ink(1.0, 0.0),
-        crate::ACCENT_INK,
+        crate::ACCENT_INK(),
         "focused",
     );
     is(
         TabPill::mixed_ink(1.0, 1.0),
-        crate::ACCENT_INK,
+        crate::ACCENT_INK(),
         "focus outranks selection",
     );
     // out-of-range mixes clamp rather than extrapolating past the tokens
     is(
         TabPill::mixed_ink(-1.0, 4.0),
-        theme::TEXT_PRIMARY,
+        theme::TEXT_PRIMARY(),
         "an over-range selection clamps",
     );
     is(
         TabPill::mixed_ink(9.0, -9.0),
-        crate::ACCENT_INK,
+        crate::ACCENT_INK(),
         "an over-range focus clamps",
     );
 }
@@ -534,7 +534,7 @@ fn the_lift_never_spends_the_labels_contrast() {
             ground[2] * (1.0 - a) + g * a,
             1.0,
         ];
-        let c = contrast(theme::TEXT_READING, face);
+        let c = contrast(theme::TEXT_READING(), face);
         assert!(
             c >= TRACK_INK_CONTRAST - 0.01,
             "ground {lum}: α={a} lift={g} leaves the idle label at {c:.2}:1"
@@ -583,12 +583,12 @@ fn the_bands_face_carries_no_promise_about_the_chips_own_ground() {
         "a dark track rests the solve on its floor"
     );
     assert!(
-        contrast(theme::TEXT_READING, face_over(dark, a)) >= TRACK_INK_CONTRAST,
+        contrast(theme::TEXT_READING(), face_over(dark, a)) >= TRACK_INK_CONTRAST,
         "the track's own ink is served — that is the contract this one is measured against"
     );
     // …and the same face, under the chip, over a bright corner of the same hero.
     let bright = grey_at(92.0);
-    let chip = contrast(theme::TEXT_PRIMARY, face_over(bright, a));
+    let chip = contrast(theme::TEXT_PRIMARY(), face_over(bright, a));
     assert!(
         (1.7..2.1).contains(&chip),
         "the chip's name over L*92 art with the track solved dark reads {chip:.2}:1 — if this \
@@ -596,7 +596,7 @@ fn the_bands_face_carries_no_promise_about_the_chips_own_ground() {
     );
     let was = {
         let v = bright * (1.0 - theme::TAB_TRACK_A_TOP);
-        contrast(theme::TEXT_PRIMARY, [v, v, v, 1.0])
+        contrast(theme::TEXT_PRIMARY(), [v, v, v, 1.0])
     };
     assert!(
         was > 9.0,
@@ -613,7 +613,7 @@ fn a_still_line_has_no_play_glyph_and_the_watched_tick_is_secondary_ink() {
     use crate::icons::Icon;
     assert_eq!(still_glyph(PosterMark::None), None);
     assert_eq!(still_glyph(PosterMark::InProgress), None);
-    assert_eq!(still_glyph(PosterMark::Watched), Some((Icon::Check, theme::TEXT_SECONDARY)));
+    assert_eq!(still_glyph(PosterMark::Watched), Some((Icon::Check, theme::TEXT_SECONDARY())));
 }
 
 // ---- ink by the capsule's drawn edge ---------------------------------------------------------
@@ -637,7 +637,7 @@ fn ink_cases() -> Vec<(TabGround, fn(f32, f32) -> [f32; 4])> {
 /// The tab bar's ink and the page header's: the same regions, two palettes (a header label rests
 /// at white 65% and a tab's at `TEXT_READING`).
 fn header_ink(focus: f32, selected: f32) -> [f32; 4] {
-    theme::cross(theme::cross(theme::CONTROL_TEXT_REST, theme::CONTROL_IDLE_INK, selected), crate::ACCENT_INK, focus)
+    theme::cross(theme::cross(theme::CONTROL_TEXT_REST, theme::CONTROL_IDLE_INK, selected), crate::ACCENT_INK(), focus)
 }
 
 /// What the pixel `(x, y)` of a strip whose pills stand `INK_H` tall from y 0 stands on, as DRAWN:
@@ -662,7 +662,7 @@ fn backing_at_xy(strip: &TabStrip, ground: TabGround, x: f32, y: f32) -> [f32; 4
     let over = |dst: [f32; 4], src: [f32; 4], a: f32| theme::cross(dst, [src[0], src[1], src[2], 1.0], a);
     let mut c = INK_GROUND;
     if let Some(a) = covers(&strip.sel, Grow::Scale(1.0)) { c = over(c, plate, plate[3] * a); }
-    if let Some(a) = covers(&strip.foc, Grow::focus(ground)) { c = over(c, crate::ACCENT, a); }
+    if let Some(a) = covers(&strip.foc, Grow::focus(ground)) { c = over(c, crate::ACCENT(), a); }
     c
 }
 

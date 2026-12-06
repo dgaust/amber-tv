@@ -57,6 +57,8 @@ static PORT: plx_platform::tv::Port = plx_platform::tv::Port {
 #[no_mangle]
 pub extern "C" fn plex_run(pms_host: *const c_char, pms_port: c_int) -> c_int {
     let _ = plx_platform::tv::install(&PORT);
+    // Amber: the colour theme is in force before the first frame is drawn.
+    plx_gfx::gfx::tokens::set_theme(plx_data::layout::theme());
     #[cfg(target_os = "linux")]
     let _ = plx_platform::storage::client::install_activator(plx_platform::webos::activate_storage_helper);
     crate::app::run_application(pms_host, pms_port)

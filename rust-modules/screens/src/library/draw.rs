@@ -87,7 +87,7 @@ impl LibraryScreen {
         // read-out; `lb.grid` is the poster
         // wall's windowed rows and `lb.rail` the letter rail.
         plx_ui::profile::phase("lb.clear", || {
-            plx_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
+            plx_gfx::gfx::frame_clear(theme::CLEAR_RGB().0, theme::CLEAR_RGB().1, theme::CLEAR_RGB().2);
         });
         plx_ui::profile::phase("lb.ground", || {
             self.ground.draw(f.painter.alpha(f.page_alpha), Rect::FULL);

@@ -98,16 +98,16 @@ impl<'a> Runs<'a> {
         let run = |text, ink| Run { text, size: theme::size::BODY, bold: false, ink };
         match criterion {
             None => {
-                let name = Run { text: name, size: theme::size::BODY, bold: true, ink: theme::TEXT_PRIMARY };
-                let count = Run { text: count, size: theme::size::CAPTION, bold: false, ink: theme::TEXT_SECONDARY };
+                let name = Run { text: name, size: theme::size::BODY, bold: true, ink: theme::TEXT_PRIMARY() };
+                let count = Run { text: count, size: theme::size::CAPTION, bold: false, ink: theme::TEXT_SECONDARY() };
                 Self { list: [name, count, count, count], len: 2, gap: NAME_COUNT_GAP }
             }
             Some(criterion) => Self {
                 list: [
-                    run(name, theme::TEXT_PRIMARY),
+                    run(name, theme::TEXT_PRIMARY()),
                     run(count, theme::COUNT_FILTERED_INK),
                     run(DOT, theme::COUNT_FILTERED_INK),
-                    run(criterion, theme::TEXT_PRIMARY),
+                    run(criterion, theme::TEXT_PRIMARY()),
                 ],
                 len: PIECES,
                 gap: PIECE_GAP,

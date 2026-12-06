@@ -357,12 +357,12 @@ impl DecisionAlert {
     /// A character-count budget cannot prove wrapping: the richer report disclosure fit that
     /// budget but exceeded the former eight-line cap and lost its final privacy sentence.
     pub fn body_view(text: &str) -> TextView<'_> {
-        TextView::new(text, theme::size::BODY, theme::TEXT_READING)
+        TextView::new(text, theme::size::BODY, theme::TEXT_READING())
             .h(theme::alert::TEXT_ALIGN)
             .break_long_words()
     }
     pub fn question_view(text: &str) -> TextView<'_> {
-        TextView::new(text, theme::size::TITLE, theme::TEXT_PRIMARY)
+        TextView::new(text, theme::size::TITLE, theme::TEXT_PRIMARY())
             .bold()
             .h(theme::alert::TEXT_ALIGN)
             .break_long_words()

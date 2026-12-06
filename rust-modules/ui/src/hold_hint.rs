@@ -592,7 +592,7 @@ impl HoldHint {
         let ty = plx_gfx::text::text_vcenter_y(sz, 0, cy);
         let x = r.x + PAD_X;
         if !lay.pre.is_empty() {
-            p.text(lay.pre.as_ptr(), x, ty, sz, theme::TEXT_SECONDARY, 0, 0);
+            p.text(lay.pre.as_ptr(), x, ty, sz, theme::TEXT_SECONDARY(), 0, 0);
         }
         widgets::key_cap_with(
             p,
@@ -600,15 +600,15 @@ impl HoldHint {
             cy,
             CapFace::Label(KEY),
             CapLook {
-                ring: theme::TEXT_SECONDARY,
-                label: theme::TEXT_PRIMARY,
+                ring: theme::TEXT_SECONDARY(),
+                label: theme::TEXT_PRIMARY(),
                 fill: Some((self.fill, theme::OVERLAY_FOCUS_PILL)),
                 metrics: CapMetrics::HINT,
             },
             measure,
         );
         if !lay.post.is_empty() {
-            p.text(lay.post.as_ptr(), x + lay.post_x, ty, sz, theme::TEXT_SECONDARY, 0, 0);
+            p.text(lay.post.as_ptr(), x + lay.post_x, ty, sz, theme::TEXT_SECONDARY(), 0, 0);
         }
     }
 

@@ -71,7 +71,7 @@ pub fn scroll_at(page: usize, max_scroll: f32, step: f32) -> f32 {
 /// One paragraph's view. Built in ONE place so its measure and its draw cannot disagree about the
 /// rung, the ink or the leading.
 fn para_view(text: &str, lead: f32) -> TextView<'_> {
-    TextView::new(text, theme::size::BODY, theme::TEXT_READING).h(theme::alert::TEXT_ALIGN).leading(lead)
+    TextView::new(text, theme::size::BODY, theme::TEXT_READING()).h(theme::alert::TEXT_ALIGN).leading(lead)
 }
 
 /// Total flowed height of `paras` wrapped to `w` at pitch `lead`, with [`PARA_GAP`] between them and

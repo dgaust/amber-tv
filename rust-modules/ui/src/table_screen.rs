@@ -529,7 +529,7 @@ where
             );
         }
         if let (Some(note), Some(frame)) = (self.note, self.note_rect(f.measure)) {
-            super::label::Label::new(note.as_ptr(), theme::size::CAPTION, theme::TEXT_SECONDARY).draw(p, frame);
+            super::label::Label::new(note.as_ptr(), theme::size::CAPTION, theme::TEXT_SECONDARY()).draw(p, frame);
         }
     }
 }

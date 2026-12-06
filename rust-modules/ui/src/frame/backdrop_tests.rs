@@ -802,7 +802,7 @@ fn wash_frame_with(
     {
         let _walk = discover(sources.clone());
         let p = crate::Painter::root();
-        plx_gfx::gfx::frame_clear(crate::theme::CLEAR_RGB.0, crate::theme::CLEAR_RGB.1, crate::theme::CLEAR_RGB.2);
+        plx_gfx::gfx::frame_clear(crate::theme::CLEAR_RGB().0, crate::theme::CLEAR_RGB().1, crate::theme::CLEAR_RGB().2);
         ground(p);
         p.rect(Rect::new(card_x, 60.0, 200.0, 100.0), 8.0, [0.5; 4], [0.5; 4], 0.0);
         glass(p);
@@ -927,7 +927,7 @@ fn a_real_ease_re_takes_the_source_once_at_the_washes_own_rest() {
     use crate::widgets::AmbientWash;
     let _g = plx_base::testlock::serial();
     let sources = Rc::new(RefCell::new(Sources::default()));
-    let wash = RefCell::new(AmbientWash::flat(crate::theme::SURFACE_APP));
+    let wash = RefCell::new(AmbientWash::flat(crate::theme::SURFACE_APP()));
     let drawn = RefCell::new(Vec::<[[f32; 3]; 4]>::new());
     let moving = RefCell::new(Vec::<bool>::new());
     let eases = [

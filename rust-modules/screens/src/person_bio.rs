@@ -522,7 +522,7 @@ pub fn library_line(films: usize, shows: usize) -> Option<String> {
 /// head ladder ([`theme::alert`]), the same flow [`head_h`] measures.
 fn draw_head(p: Painter, person: &Person, c: Rect, measure: &dyn plx_machine::machine::Measure) {
     let head = head(c.y);
-    Label::new(plx_platform::i18n::msg::browse_person_eyebrow_c().as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY)
+    Label::new(plx_platform::i18n::msg::browse_person_eyebrow_c().as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY())
         .bold().h(theme::alert::TEXT_ALIGN).v(VAlign::CapTop).draw(p, Rect::new(c.x, head.eyebrow.y, c.w, 0.0));
 
     // The name is ELIDED to the content box, not wrapped: this is an identity, and a two-line name
@@ -531,7 +531,7 @@ fn draw_head(p: Painter, person: &Person, c: Rect, measure: &dyn plx_machine::ma
     if let Ok(cs) = CString::new(plx_gfx::text::elide_by(&person.name, c.w, false, |t| {
         measure.width_str(t, theme::size::TITLE, true)
     })) {
-        Label::new(cs.as_ptr(), theme::size::TITLE, theme::TEXT_PRIMARY)
+        Label::new(cs.as_ptr(), theme::size::TITLE, theme::TEXT_PRIMARY())
             .h(theme::alert::TEXT_ALIGN)
             .bold()
             .v(VAlign::CapTop)
@@ -554,7 +554,7 @@ fn draw_head(p: Painter, person: &Person, c: Rect, measure: &dyn plx_machine::ma
             c.x,
             y - cap_top,
             theme::size::CAPTION,
-            theme::TEXT_SECONDARY,
+            theme::TEXT_SECONDARY(),
             META_SEP_PAD,
         );
     }
@@ -582,7 +582,7 @@ fn draw_foot(p: Painter, person: &Person, c: Rect, measure: &dyn plx_machine::ma
                 c.x,
                 plx_gfx::text::text_vcenter_y(sz, 0, cy),
                 sz,
-                theme::TEXT_TERTIARY,
+                theme::TEXT_TERTIARY(),
                 0,
                 0,
             );

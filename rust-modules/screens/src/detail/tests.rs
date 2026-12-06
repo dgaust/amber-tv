@@ -197,7 +197,7 @@ pub(super) fn bare_held(sid: ServerId, rk: &str) -> DetailScreen {
         watchlist: plx_appkit::watchlist_disc::Disc::new(plx_data::catalog::Membership::Unknown), watchlist_hex: None,
         season_metrics: season::Metrics::new(),
         about_rows: about::Rows::new(),
-        ground: AmbientWash::flat(theme::SURFACE_APP),
+        ground: AmbientWash::flat(theme::SURFACE_APP()),
         selected: {
             let pms_state = plx_data::pms::PmsState::default();
             plx_data::pms::movie(&pms_state, plx_data::pms::index_of_rk(&pms_state, sid, rk).max(0) as usize)
@@ -1899,8 +1899,8 @@ fn preview_tick_does_not_read_the_session_file_every_frame() {
 
 #[test]
 fn an_item_with_no_ultrablur_keeps_the_flat_app_ground() {
-    let wash = AmbientWash::flat(theme::SURFACE_APP);
-    assert!(wash.is_flat(theme::SURFACE_APP, AmbientWash::FLAT_EPS));
+    let wash = AmbientWash::flat(theme::SURFACE_APP());
+    assert!(wash.is_flat(theme::SURFACE_APP(), AmbientWash::FLAT_EPS));
 }
 
 #[test]

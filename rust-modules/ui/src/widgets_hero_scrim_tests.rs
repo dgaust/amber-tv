@@ -67,15 +67,15 @@ fn the_hero_text_reads_over_bright_artwork() {
 
     // (label, x run, y span, ink, floor over BRIGHT art, floor over BLOWN WHITE)
     let rows: [(&str, (f32, f32), (f32, f32), [f32; 4], f32, f32); 5] = [
-        ("detail title", (MARGIN_X, det_col_r), (detail_title_cap_top(), crate::detail_layout::TITLE_BOTTOM), theme::TEXT_PRIMARY, 3.0, 2.5),
-        ("detail meta", (MARGIN_X, 700.0), (hc.meta_y, hc.meta_y + BADGE_H), theme::TEXT_SECONDARY, 3.0, 2.5),
-        ("detail synopsis", (MARGIN_X, det_col_r), (hc.syn_y, hc.syn_y + 34.0), theme::TEXT_READING, 3.0, 2.5),
-        ("detail facts", (MARGIN_X, 1270.0), (hc.facts_y, hc.facts_y + theme::hero::FACTS_H), crate::detail_layout::FACTS_INK, 3.0, 2.5),
+        ("detail title", (MARGIN_X, det_col_r), (detail_title_cap_top(), crate::detail_layout::TITLE_BOTTOM), theme::TEXT_PRIMARY(), 3.0, 2.5),
+        ("detail meta", (MARGIN_X, 700.0), (hc.meta_y, hc.meta_y + BADGE_H), theme::TEXT_SECONDARY(), 3.0, 2.5),
+        ("detail synopsis", (MARGIN_X, det_col_r), (hc.syn_y, hc.syn_y + 34.0), theme::TEXT_READING(), 3.0, 2.5),
+        ("detail facts", (MARGIN_X, 1270.0), (hc.facts_y, hc.facts_y + theme::hero::FACTS_H), crate::detail_layout::FACTS_INK(), 3.0, 2.5),
         (
             "detail people (top line)",
             (people_l, SCR_W - MARGIN_X),
             (people_top, people_top + crate::detail_layout::PEOPLE_LEAD),
-            crate::detail_layout::PEOPLE_INK,
+            crate::detail_layout::PEOPLE_INK(),
             3.0,
             2.5,
         ),
@@ -100,10 +100,10 @@ fn the_hero_text_reads_over_bright_artwork() {
     let corner_run = (crate::detail_layout::PREVIEW_LOGO_X, crate::detail_layout::PREVIEW_LOGO_X + crate::detail_layout::PREVIEW_LOGO_MAX_W);
     let corner_span = (crate::detail_layout::PREVIEW_LOGO_Y, crate::detail_layout::PREVIEW_LOGO_Y + crate::hero_logo::band_h(crate::hero_logo::LogoRung::Compact));
     for (art, floor) in [(0.85f32, 3.0f32), (1.0, 2.5)] {
-        let (c, x, y, total) = detail_worst(&preview, theme::TEXT_PRIMARY, art, corner_run, corner_span);
+        let (c, x, y, total) = detail_worst(&preview, theme::TEXT_PRIMARY(), art, corner_run, corner_span);
         eprintln!("detail logo in the trailer corner art {art:.2}: {c:5.2}:1 (floor {floor}) at ({x:.0},{y:.0}) total alpha {total:.3}");
         assert!(c >= floor, "the risen logo over art {art}: {c:.2}:1, under its {floor}:1 floor");
-        let (c, ..) = detail_worst(&preview, theme::TEXT_READING, art, (MARGIN_X, det_col_r), (synopsis, synopsis + 34.0));
+        let (c, ..) = detail_worst(&preview, theme::TEXT_READING(), art, (MARGIN_X, det_col_r), (synopsis, synopsis + 34.0));
         assert!(c >= floor, "the preview synopsis over art {art}: {c:.2}:1, under its {floor}:1 floor");
     }
 }
