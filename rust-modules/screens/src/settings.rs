@@ -1083,6 +1083,8 @@ enum RootId {
     HomeArrival,
     /// Amber: how long Up Next waits before it starts the next episode; a press steps through the choices.
     UpNext,
+    /// Amber: how far a paused show or film goes back when it plays again; a press steps through the choices.
+    ResumeRewind,
     Playback,
     AudioSubtitles,
     Language,
@@ -1121,6 +1123,7 @@ impl FormId for RootId {
             RootId::Screensaver => 13,
             RootId::HomeArrival => 14,
             RootId::UpNext => 15,
+            RootId::ResumeRewind => 16,
             // the base; `root_form` adds the position (`item_keyed`)
             RootId::Plaintext(_) => PLAINTEXT_KEY_BASE,
         })
@@ -1141,6 +1144,8 @@ enum Action {
     HomeArrival,
     /// Amber: step how long Up Next waits.
     UpNext,
+    /// Amber: step how far a resume goes back.
+    ResumeRewind,
     /// A server's "connect without encryption" switch.
     Plaintext(ServerMachineId),
 }
@@ -1303,6 +1308,7 @@ fn sentence_for(id: Option<&RootId>) -> Cow<'static, str> {
         Some(RootId::About) => Cow::Borrowed(msg::settings_about_detail()),
         Some(RootId::HomeArrival) => Cow::Borrowed("How the big picture at the top of Home comes in when you arrive on it from another page. Press OK to change it."),
         Some(RootId::UpNext) => Cow::Borrowed("How long the next episode's card waits at the end of an episode before it starts the episode by itself. Never leaves it to you: OK starts it. Press OK to change it."),
+        Some(RootId::ResumeRewind) => Cow::Borrowed("When a paused show or film plays again, it goes back this far first, so you pick up where you left off. Live TV plays on from where it is. Press OK to change it."),
         Some(RootId::Screensaver) => Cow::Borrowed("Shows fanart from films and shows rated M and under after this long without a button press. Press OK to change it."),
         Some(RootId::Plaintext(_)) | None => Cow::Borrowed(msg::settings_root_copy()),
     }
@@ -1349,6 +1355,14 @@ fn root_form(inputs: &RootInputs) -> Form<RootId, Action, SettingsPage> {
             RowKind::Nav(SettingsPage::AudioSubtitles),
             Action::Door,
             Row::new(plx_platform::i18n::msg::settings_audio_title()).chevron(true),
+        )
+        .item_if(
+            signed_in,
+            RootId::ResumeRewind,
+            RowKind::Button,
+            Action::ResumeRewind,
+            Row::new("Rewind on resume")
+                .value(plx_data::layout::resume_rewind_label(plx_data::layout::resume_rewind_secs())),
         );
     let system = FormSection::new(plx_platform::i18n::msg::settings_system_section())
         .item(
@@ -1649,6 +1663,10 @@ impl RootPage {
             }
             Action::UpNext => {
                 plx_data::layout::step_up_next_secs();
+                self.rebuild(directory);
+            }
+            Action::ResumeRewind => {
+                plx_data::layout::step_resume_rewind_secs();
                 self.rebuild(directory);
             }
             Action::Plaintext(ServerMachineId(machine)) => {

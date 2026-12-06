@@ -36,6 +36,9 @@ pub struct Layout {
     pub up_next_secs: Option<u8>,
     /// Amber Home: how the billboard comes in when the page is arrived at from elsewhere (0 glide, 1 fade, 2 rise, 3 off); absent is rise.
     pub home_arrival: Option<u8>,
+    /// Amber: seconds a paused show or film goes back when it plays again; 0 is off, absent is
+    /// [`RESUME_REWIND_DEFAULT_SECS`].
+    pub resume_rewind_secs: Option<u8>,
 }
 
 static CACHE: Mutex<Option<Layout>> = Mutex::new(None);
@@ -169,6 +172,31 @@ pub fn up_next_label(secs: u8) -> String {
     }
 }
 
+/// How far a paused show or film goes back when it plays again, unless the viewer chose another.
+pub const RESUME_REWIND_DEFAULT_SECS: u8 = 2;
+/// What the Settings row steps through (0 is off: it plays from where it paused).
+pub const RESUME_REWIND_CHOICES: [u8; 4] = [0, 2, 5, 10];
+
+pub fn resume_rewind_secs() -> u8 {
+    get().resume_rewind_secs.unwrap_or(RESUME_REWIND_DEFAULT_SECS)
+}
+
+pub fn step_resume_rewind_secs() -> u8 {
+    let now = resume_rewind_secs();
+    let at = RESUME_REWIND_CHOICES.iter().position(|m| *m == now).unwrap_or(0);
+    let next = RESUME_REWIND_CHOICES[(at + 1) % RESUME_REWIND_CHOICES.len()];
+    update(|l| l.resume_rewind_secs = Some(next));
+    next
+}
+
+/// "Off", "2 seconds".
+pub fn resume_rewind_label(secs: u8) -> String {
+    match secs {
+        0 => "Off".to_string(),
+        n => format!("{n} seconds"),
+    }
+}
+
 /// Idle minutes before the screensaver, unless the viewer chose another.
 pub const SCREENSAVER_DEFAULT_MINUTES: u32 = 2;
 /// What the Settings row steps through (0 is off).
@@ -265,6 +293,15 @@ mod tests {
         assert!(UP_NEXT_CHOICES.contains(&UP_NEXT_DEFAULT_SECS) && UP_NEXT_CHOICES.contains(&0));
         assert_eq!(up_next_label(0), "Never");
         assert_eq!(up_next_label(15), "15 seconds");
+    }
+    #[test]
+    fn a_resume_goes_back_two_seconds_unless_told_otherwise_and_off_is_a_choice() {
+        let l: Layout = serde_json::from_str("{}").unwrap();
+        assert_eq!(l.resume_rewind_secs.unwrap_or(RESUME_REWIND_DEFAULT_SECS), 2);
+        assert_eq!(RESUME_REWIND_CHOICES, [0, 2, 5, 10]);
+        assert!(RESUME_REWIND_CHOICES.contains(&RESUME_REWIND_DEFAULT_SECS));
+        assert_eq!(resume_rewind_label(0), "Off");
+        assert_eq!(resume_rewind_label(5), "5 seconds");
     }
     #[test]
     fn a_layout_saved_before_the_speaker_was_remembered_has_none() {

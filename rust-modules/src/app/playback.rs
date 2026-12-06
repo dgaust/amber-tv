@@ -90,7 +90,36 @@ pub(crate) fn commit_seek(ps: &mut plx_media::route::PlaybackSession,
     plx_telemetry::diag::event(plx_telemetry::diag::schema::DiagEvent::FeatureUsed {
         feature: plx_telemetry::diag::schema::Feature::Seek,
     });
+    // Amber: a spot chosen while paused is where the viewer wants to start: no rewind on resume
+    if super::lifecycle::viewer_paused_for(ps, pa) {
+        SOUGHT_WHILE_PAUSED.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     request_seek(ps, pa, target);
+}
+
+/// Amber: the viewer moved the playhead while paused (`commit_seek`); the next resume plays from there.
+static SOUGHT_WHILE_PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Amber: how far back a resume at `at_ns` starts, `secs` being the Rewind on resume setting: `None`
+/// for no rewind (off, live TV, the viewer chose the spot while paused, or nothing played yet).
+pub(crate) fn rewind_target(at_ns: i64, secs: u8, live: bool, sought: bool) -> Option<i64> {
+    if secs == 0 || live || sought || at_ns <= 0 { return None; }
+    Some((at_ns - i64::from(secs) * 1_000_000_000).max(0))
+}
+
+/// Amber: the viewer's resume of a paused show or film goes back the chosen seconds first (Settings,
+/// Rewind on resume), so they pick up the thread again. Live TV plays on from where it is. True when
+/// the rewind was asked for: the seek carries the resume ([`apply_seek_to`]), so the caller does not
+/// resume as well. False with the transport untouched.
+fn resume_with_rewind(ps: &mut plx_media::route::PlaybackSession,
+    pa: &mut plx_media::player::adapter::PlayerAdapter) -> bool {
+    if !super::lifecycle::viewer_paused_for(ps, pa) { return false; }
+    let sought = SOUGHT_WHILE_PAUSED.swap(false, std::sync::atomic::Ordering::Relaxed);
+    let Some(to) = rewind_target(intended_pos(ps), plx_data::layout::resume_rewind_secs(),
+        super::livetv::playing_live(), sought) else { return false };
+    plx_base::eventlog::log(&format!("player: resume {} s back", plx_data::layout::resume_rewind_secs()));
+    apply_seek_to(ps, pa, to);
+    true
 }
 #[inline]
 #[cfg(feature = "play-feed")]
@@ -1586,8 +1615,14 @@ fn apply_transport(
     now: u32,
     pages: &mut plx_ui::dispatch::Dispatcher<super::bridge::AppHost>,
 ) {
-    let target = super::lifecycle::transport_target(play, super::lifecycle::viewer_paused_for(ps, pa));
-    set_transport_paused(ps, pa, target);
+    let paused = super::lifecycle::viewer_paused_for(ps, pa);
+    let target = super::lifecycle::transport_target(play, paused);
+    if target && !paused {
+        SOUGHT_WHILE_PAUSED.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+    if target || !resume_with_rewind(ps, pa) {
+        set_transport_paused(ps, pa, target);
+    }
     if let Some(player) = super::bridge::player_mut(pages) {
         player.hud.extend(now, HUD_LINGER_MS);
         player.publish();
@@ -1636,6 +1671,7 @@ pub(crate) fn key_pause(
     pages: &mut plx_ui::dispatch::Dispatcher<super::bridge::AppHost>,
 ) {
     if super::bridge::player(pages).is_some() && !super::lifecycle::viewer_paused_for(ps, pa) {
+        SOUGHT_WHILE_PAUSED.store(false, std::sync::atomic::Ordering::Relaxed);
         if set_transport_paused(ps, pa, true) {
             plx_telemetry::diag::event(plx_telemetry::diag::schema::DiagEvent::FeatureUsed {
                 feature: plx_telemetry::diag::schema::Feature::Pause,
@@ -1691,7 +1727,7 @@ pub(crate) unsafe fn key_play(
                     set_transport_paused(ps, pa, false);
                 }
             }
-        } else if super::lifecycle::viewer_paused_for(ps, pa) {
+        } else if super::lifecycle::viewer_paused_for(ps, pa) && !resume_with_rewind(ps, pa) {
             set_transport_paused(ps, pa, false);
         }
     }
@@ -1740,6 +1776,27 @@ pub(crate) fn land_play_then_observe<S: ?Sized>(
 /// (`pump::native_seek_pump_tests` grades the arm, the landing and the re-pause). What is graded
 /// here is the app's half of that contract: the commit asks for the seek and nothing else, so no
 /// preroll, `resume_pend` or re-pause target is left for a caller to forget.
+#[cfg(test)]
+mod resume_rewind_tests {
+    use super::rewind_target;
+    const S: i64 = 1_000_000_000;
+
+    #[test]
+    fn a_resume_goes_back_the_chosen_seconds() {
+        assert_eq!(rewind_target(60 * S, 2, false, false), Some(58 * S));
+        assert_eq!(rewind_target(60 * S, 10, false, false), Some(50 * S));
+        assert_eq!(rewind_target(3 * S, 5, false, false), Some(0), "never before the start");
+    }
+
+    #[test]
+    fn no_rewind_when_off_live_chosen_or_unplayed() {
+        assert_eq!(rewind_target(60 * S, 0, false, false), None, "off");
+        assert_eq!(rewind_target(60 * S, 2, true, false), None, "live TV");
+        assert_eq!(rewind_target(60 * S, 2, false, true), None, "a spot picked while paused");
+        assert_eq!(rewind_target(0, 2, false, false), None, "nothing played yet");
+    }
+}
+
 #[cfg(all(test, feature = "play-feed"))]
 mod paused_seek_tests {
     use super::*;
