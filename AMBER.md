@@ -24,12 +24,24 @@ pages' own links). It no longer lifts off the top when a page scrolls (`screen::
 ## Building
 
 - **The TV package** is built by GitHub Actions: `.github/workflows/amber-build.yml`, on every push to
-  `amber` and on demand (`gh workflow run amber-build.yml -f flavor=stable|debug`). The ARM build
-  needs an arm64 Linux or macOS host - the webOS NDK has no x86-64 Linux build - so it cannot be
-  built on a Windows PC. The `.ipk` is the run's artifact (`gh run download <id>`).
+  `amber` and on demand for any branch (`gh workflow run "Amber build" --ref <branch> -f
+  flavor=stable|debug`; use the workflow's name - right after a push the new run's id may not be listed
+  yet, so match it by head SHA). The ARM build needs an arm64 Linux or macOS host - the webOS NDK has
+  no x86-64 Linux build - so it cannot be built on a Windows PC. The `.ipk` is the run's artifact,
+  `amber-<flavor>-ipk` (`gh run download <id>`).
 - **The simulator** builds and runs on x86-64 Linux, including WSL: `make sim-linux`
-  (about 3 minutes after an edit). It runs headless under `xvfb-run`.
-- Upstream's own release, nightly and site workflows are still in the tree and are not used.
+  (about 3 minutes after an edit). It runs headless under `xvfb-run`. It cannot show what needs a
+  signed-in account (some Settings rows), Live TV, or the app going to the background.
+- **Tests**: `cargo test -p plx_screens -p plx_plex -p plx_data` passes. The main crate's library
+  tests have 66 failures and `plx_ui` has 25 that predate the music work (route and chrome tests that
+  pin upstream's top bar); compare against those counts rather than expecting green. Upstream tests
+  that pin the top bar or the billboard as a focus stop are `#[ignore]`d with the reason. Settings
+  tests pin the root's row list, row count and scroll distance, so a new Settings row means updating
+  `settings_v2_tests.rs` and `settings_draw_and_lifecycle_tests.rs`.
+- **On a TV**, the release build has no dev triggers. What the app did is in the event log,
+  `/tmp/com.dgaust.amber/plxnative-events.log`: `livetv:`, `music:`, `sonos:` and `player:` lines.
+- Upstream's own release, nightly and site workflows are still in the tree and are not used. A weekly
+  "Dependency updates" workflow opens pull requests against `amber`.
 
 ## Looking at a change without a television
 
@@ -101,18 +113,109 @@ xvfb-run -a -s "-screen 0 1920x1080x24" python3 tools/screenshots.py \
   (`livetv::retitle`).
 - **A cast member's page** seats its own focus once the person lands (it fell back to the sidebar).
 
+## Live TV and the DVR (2026-11-24 to 12-06)
+
+All in `plex::livetv` (client calls), `screens::livetv` (the guide page) and `app::livetv` (tuning,
+keepalive, the guide snapshot).
+
+- **Re-tune**: a live stream that fails or ends is tuned again.
+- **While a channel plays**: CH+/CH- change channel (the old channel is ended first and the tuning
+  screen shown); the HUD shows what is on next; its title follows the guide every frame.
+- **Start buffering**: a broadcast-tuner channel (by source) holds its start until 10 s are buffered,
+  15 s at most, so a pause in the feed does not freeze the picture.
+- **DVR**: client calls to record a show or film and cancel a rule. In the guide, REC (scancode 453,
+  not 416) steps the focused airing through episode, series, off; INFO or a held OK does the same.
+  Guide and Recordings are tabs in the library pages' header row.
+- **Channel order**: a colour key (wcode 486-489 on the Magic Remote) picks the focused channel up,
+  Up/Down place it, OK or the key drops it. Kept in the layout file.
+- **Home rows**: Movies On Now and Shows On Now from the guide, and Recent Channels as square tiles a
+  poster's width (Home counts a row of square tiles at its own pitch).
+- **Back from a playing channel** lands on the guide, which keeps the channel playing in a 16:9 **video
+  box** under the clock (`screens::livetv::video_box`, the native `vp_box` call in
+  `platform/webos/video_sink.rs` / `video_plane.c`; the page clears its own frame through the hole).
+  The box is the first focus stop above the grid; OK on it returns to full screen without a re-tune.
+  On webOS 5+ (the SM8600, exported window path) leaving the box restores the destination `vp_place`
+  last set, so non-16:9 video is not stretched.
+- **Over the guide** the sidebar floats at 90% with a feathered right edge (blur was declined). Back
+  opens the sidebar first; Back from the sidebar reaches Home.
+- **App switch** (`app::livetv::note_away` / `take_away` / `tune_after_away`, wired in `app::run`):
+  PMS ends a live transcode about 3 minutes after its keepalive stops, so a channel left playing in the
+  background came back black. Going to the background now remembers the channel and whether it was
+  full screen, and leaves the player; coming back to the foreground tunes that channel again if it was
+  full screen (from the guide box, the guide is simply shown again). The guide's tune handoff
+  (`take_ready`) waits for the foreground.
+
+## Home, screensaver and quit (2026-11-24 to 12-04)
+
+- **Screensaver** (`app::screensaver`, `screens::screensaver`, `data::saver`): fanart from films and
+  shows rated M and under, with a clock and caption that wait for the picture; the first read waits
+  90 s after start-up. Playback, trailers and a live channel in the guide box restart the idle clock.
+  While music plays it shows the artist and album, drifting on whole pixels. Settings → Screensaver.
+- **Quit prompt** (`screens::quit_prompt`): Back at the top of Home asks *Quit Amber?*; Quit goes to
+  the TV's menu. It and the screensaver take the whole screen (no sidebar).
+- **Home**: Move row picks a row up, Up/Down move it any number of rows, OK puts it down; the
+  billboard comes in on arrival by Glide, Fade, Rise (default) or None (Settings → Home animation);
+  the page backdrop is requested at 1600x900; staged server updates land after 4 s idle; the viewer's
+  row layout is applied on every publish. A press that asks for the page you are on does nothing,
+  and Home from the sidebar waits up to 450 ms for a fresh hub load (`playback::hold_tab_to_home`).
+- **Navigation review** (2026-12-05): Back opens the sidebar before leaving Home or Search, Back from
+  the sidebar selects Home, Left off a library header reaches the sidebar. The review's findings,
+  fixes and open recommendations are in `docs/amber-review-2026-12-05.md`.
+
+## Films and TV shows (2026-11-24 to 12-06)
+
+- **Player**: the progress bar is held while it has focus and let go when focus leaves (no OK to
+  grab it). Full-screen trailers take the whole screen from the moment they go full screen.
+- **Seasons**: posters show the number of unwatched episodes in a circle, upper right, drawn like the
+  watched tick; a season opens on its first unwatched episode. An episode on Home opens its show on
+  that episode. Libraries show their item count in the header.
+- **Up Next countdown**: Settings row, Never / 5 / 10 / 15 / 30 s.
+- **Shuffle a show** (`app::shuffle`): a shuffle disc after Play on a show page offers Shuffle Show or
+  Shuffle Season.
+- **Rewind on resume** (`app::playback::resume_with_rewind`, `rewind_target`): a resume from pause
+  starts `resume_rewind_secs` back (Off / 2 / 5 / 10, default 2; `data::layout`, Settings → Playback).
+  It applies to the play/pause toggle, OK on the picture and the PLAY key. Live TV plays on, and a
+  seek made while paused (`SOUGHT_WHILE_PAUSED`, set in `commit_seek`) plays from that spot.
+
+## Music and Sonos (2026-11-27 to 12-02)
+
+Design and decisions: `docs/music-design.md`. `docs/music-status.md` is a snapshot from 2026-11-27 and
+lists as missing several things built since (lyrics, Home's music row, the mini player pill, the music
+screensaver).
+
+- **Plex client** `plex::music`; **decoder** `play-feed/src/music_decode.rs` (memory AVIO, the bundled
+  FFmpeg with the flac, mp3, ogg, wav, aac and aiff demuxers, 48 kHz stereo PCM); **engine**
+  `app::music` (one pipeline Load per listening session, one continuous PCM feed, a black H.264 frame
+  so the TV binds its output - `music_black.h264`); **pages** `screens::music`.
+- **Playback**: the file streams as it downloads, a little ahead of the decoder; the next track is
+  decoded ahead (its first 24 MB held ready); crossfade and loudness levelling; radio from sonic
+  similarity; a file shorter than Plex says no longer stalls the end of a track (Plex serves some MP3s
+  a few KB short; the 416 loop).
+- **Pages**: Recommended, Artists, Albums, Tracks, Playlists, Settings tabs in the library header row;
+  an artist page is a grid of album covers with Play/Shuffle on top; grids glide like the library
+  pages. Now Playing has the transport and a rating; **lyrics** (Plex `/library/streams/<id>`, timed
+  LRC preferred) on the green key or the Lyrics button, with marks on tracks that have them.
+- **Everywhere**: a now-playing pill beside the clock; the blue key opens Now Playing (except in the
+  Live TV guide, which keeps its colour keys); media keys work on every page but the video player;
+  Screen off blacks out the whole screen; Home has a Recently Added Albums row.
+- **Sonos** (`app::sonos`): the speaker fetches from Plex and the TV is the remote; group speakers
+  with checkboxes and a group volume, read back every 3 s (`watch_volumes`) so other remotes' changes
+  show; tracks above 48 kHz are re-encoded by the server; the chosen speaker is remembered and dropped
+  on a failed start; a soundbar is put back on its TV input when the music returns to the TV.
+
 ## Not done
 
 - **The display stays at 50 Hz after 25/50 fps video** until the next 60 Hz one, so menus run at
   50 fps. The TV's `com.webos.service.tv.display/private/setMediaVideoData` looks like the lever;
   its payload is undocumented and an installed app may not be allowed to call it.
-- **On a TV, not yet seen**: the fixes in `49cbe6fe` (glide settling, cast-page focus, the flat
-  player dim, full-screen trailers) and Settings as a page.
-- **Live TV: no automatic re-tune** when a live stream does fail; the guide's OK tunes it again.
-- Live TV's *What's On* rows, the live player overlay (channel up/down, next programme) and Plex's
-  free channels.
-- The library page's filter row, item count and Play / Shuffle; the detail page's round icon
-  buttons. See `docs/amber-screen-map.md`.
-- Upstream tests that pin the top bar or the billboard as a focus stop are `#[ignore]`d with the
-  reason; `cargo test -p plx_screens -p plx_plex -p plx_data` passes.
-- Music, photos and playlists are not in upstream either.
+- **On a TV, not yet seen**: rewind on resume, the Live TV app-switch re-tune, shuffled playback, and
+  the guide box's `vp_place` restore on the SM8600 with a non-16:9 channel.
+- **Review recommendations** (`docs/amber-review-2026-12-05.md` §3): the quit prompt as a surface over
+  a dimmed Home rather than a black page; letterbox non-16:9 video in the guide box; the faint sidebar
+  seam at x≈72; Live TV's own Back request. Music and Settings were not walked for Back/Left.
+- **Live TV**: *What's On* rows and Plex's free channels.
+- **Music**: search, playlist editing, a visualiser, Dolby Digital / DTS passthrough, playing on after
+  leaving the app; whether LG delivers the TV's volume keys to an app (for Sonos volume) is unknown.
+- **Screens**: the remaining differences from the official app are mapped in
+  `docs/amber-screen-map.md`.
+- Photos are not in upstream either.
