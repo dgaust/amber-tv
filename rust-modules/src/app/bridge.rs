@@ -3404,6 +3404,22 @@ impl Bridge {
                 super::livetv::toggle_record(show, episode, title);
                 AppCommandOutcome::Completed
             }
+            // Amber: BACK with the guide's sidebar holding focus: Home, then the selected page, its sidebar focus on
+            // Home - what a library page's `BackToHome` does, asked for in the guide's own words. Only from the
+            // guide that owns input (a retired or covered guide's late request is refused, as the library's is).
+            Ok(AppFx::LiveTv(plx_screens::livetv::LiveTvOut::BackToHome)) => {
+                let owner = match command.from {
+                    plx_machine::machine::MachineId::Instance(instance) => d.nav.entry_of_instance(instance)
+                        .filter(|entry| d.nav.input_owner() == Some(plx_machine::machine::InputOwner::Entry(*entry))),
+                    _ => None,
+                };
+                if owner.is_some() && matches!(d.top_arg(), Some(AppArg::LiveTv)) {
+                    nav_tab(d, self, HomeTab::Home, Some(crate::app::chrome::Pill::Home), Some(command.return_state));
+                    AppCommandOutcome::Completed
+                } else {
+                    AppCommandOutcome::Refused
+                }
+            }
             Ok(AppFx::Search(request)) => {
                 #[cfg(test)]
                 let label = format!("search:{request:?}");

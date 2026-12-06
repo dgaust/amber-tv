@@ -342,7 +342,10 @@ mod root_back_tests {
         // Amber: the television's Home is no longer asked for; the viewer is asked whether to quit
         assert_eq!(plx_platform::tv::home::home_requests(), before);
         crate::app::bridge::frame(&mut d, &mut rig, plx_machine::machine::Tick { ms: 32, dt_us: 16_000 }, vec![]);
-        assert!(d.top_screen().unwrap().as_any().unwrap().is::<plx_screens::quit_prompt::QuitPromptScreen>());
+        // a surface over Home, not a page: Home stays the top page, dimmed under the question
+        assert!(d.top_screen().unwrap().as_any().unwrap().is::<plx_screens::home::HomeScreen>());
+        assert!(d.nav.modals.surfaces.iter().any(|s|
+            matches!(s.entry.arg, plx_screens::registry::AppArg::QuitPrompt)));
         let _ = (entry, instance);
         plx_platform::tv::home::release_root_press();
     }

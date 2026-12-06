@@ -1,6 +1,10 @@
 //! Amber: "Quit Amber?" - asked when BACK is pressed at the top of Home. Quit ends the app (it is not sent to
 //! the background); Stay, or BACK again, returns to Home. The Home button on the remote still leaves
 //! Amber running, as it always did.
+//!
+//! It is a SURFACE presented over Home (`NavOp::Present`), not a page: Home stays drawn under the
+//! decision dim, with the question on a panel. (As a page it painted the whole screen black, which
+//! read for a moment as a crash.)
 
 use crate::registry::ContentLike;
 use plx_machine::machine::{
@@ -28,6 +32,9 @@ pub fn take_quit() -> bool {
 const BTN_W: f32 = 300.0;
 const BTN_H: f32 = 84.0;
 const BTN_GAP: f32 = 40.0;
+/// The panel the question stands on, centred on the screen.
+const PANEL_W: f32 = 860.0;
+const PANEL_H: f32 = 360.0;
 
 pub struct QuitPromptScreen {
     entry: EntryId,
@@ -54,7 +61,12 @@ impl QuitPromptScreen {
         if self.done { return; }
         self.done = true;
         if quit { QUIT.store(true, Ordering::Relaxed); }
-        fx.push(Fx::Nav(NavOp::Pop));
+        fx.push(Fx::Nav(NavOp::Dismiss(self.entry)));
+    }
+
+    fn panel() -> Rect {
+        let (w, h) = (plx_ui::consts::SCR_W, plx_ui::consts::SCR_H);
+        Rect::new((w - PANEL_W) * 0.5, (h - PANEL_H) * 0.5, PANEL_W, PANEL_H)
     }
 
     fn text(p: Painter, s: &str, cx: f32, cy: f32, sz: i32, ink: [f32; 4], bold: i32, measure: Option<&dyn plx_machine::machine::Measure>) {
@@ -164,12 +176,9 @@ impl<H: ContentLike> Screen<H> for QuitPromptScreen {
     fn name(&self) -> &'static str {
         Self::WORD
     }
-    /// the whole screen is this page's: the sidebar and clock are gone
-    fn hides_chrome(&self) -> f32 {
-        1.0
-    }
-    fn claims_screen(&self) -> bool {
-        true
+    /// Home stays under the question, dimmed as for any decision.
+    fn scrim(&self) -> plx_ui::screen::Scrim {
+        plx_ui::screen::Scrim::dim(theme::underlay::DIM_DECISION)
     }
     fn state(&self) -> &dyn LogicalState {
         self
@@ -181,7 +190,7 @@ impl<H: ContentLike> Screen<H> for QuitPromptScreen {
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter.alpha(f.page_alpha);
         let (w, h) = (plx_ui::consts::SCR_W, plx_ui::consts::SCR_H);
-        p.rrect(Rect::new(-200.0, 0.0, w + 400.0, h), 0.0, 0.0, [0.02, 0.02, 0.03, 1.0]);
+        p.rrect(Self::panel(), 24.0, 0.0, [0.09, 0.09, 0.11, 0.97]);
         Self::text(p, "Quit Amber?", w * 0.5, h * 0.5 - 70.0, theme::size::TITLE, theme::TEXT_PRIMARY, 1, Some(f.measure));
         Self::text(p, "Home on the remote leaves it running in the background.", w * 0.5, h * 0.5 - 14.0, theme::size::CAPTION, theme::TEXT_SECONDARY, 0, Some(f.measure));
         for (i, label) in [(0u8, "Quit"), (1u8, "Stay")] {

@@ -178,6 +178,7 @@ pub(super) fn bare_held(sid: ServerId, rk: &str) -> DetailScreen {
         scroll_target: 0.0,
         free: false,
         episode_free: false,
+        reseating: false,
         episode_scroll: Spring::at(0.0),
         tab_scroll: Spring::at(0.0),
         episode_cells: episodes::Cells::new(),
@@ -2480,6 +2481,40 @@ fn back_falls_through_to_navigation_when_no_background_preview_is_up() {
             .any(|effect| matches!(effect.fx, Fx::App(AppFx::Content(ContentReq::PreviewStop)))),
         "there is no preview to stop"
     );
+    clear();
+}
+
+/// Amber: BACK with focus below the hero (a season) goes back to the top first - it seats the hero's first
+/// control, without leaving and without fetching the item again - and BACK on the hero then leaves.
+#[test]
+fn back_below_the_hero_goes_to_the_top_first_and_back_on_the_hero_leaves() {
+    let sid = ServerId::UNSET;
+    let _guard = install(detail(sid, "show"));
+    let mut screen = bare(&_guard, sid, "show");
+    let back = ScreenEvent::Input(InputEvent {
+        at: Default::default(),
+        source: plx_machine::machine::Source::Script,
+        kind: InputKind::Key { key: Key::Back, sym: 0, wcode: 0, edge: Edge::Down, at_edge: false },
+    });
+    let leaves = |effects: &[plx_machine::machine::Stamped<TestHost>]| effects.iter()
+        .any(|effect| matches!(effect.fx, Fx::App(AppFx::Content(ContentReq::Back))));
+    let seats_hero = |effects: &[plx_machine::machine::Stamped<TestHost>]| effects.iter().any(|effect| matches!(&effect.fx,
+        Fx::Deliver(_, plx_machine::machine::Delivery::Screen(ScreenEvent::Enter(Enter::Fresh {
+            focus: plx_ui::screen::FocusTarget::FirstInGroup(g) }))) if *g == hero::HERO_GROUP));
+
+    let (handled, effects) = step(&mut screen, &back, Some(season::SEASON_ELEM_RANGE_START));
+    assert_eq!(handled, Handled::Yes);
+    assert!(!leaves(&effects), "BACK below the hero does not leave the page");
+    assert!(seats_hero(&effects), "BACK below the hero seats the hero");
+
+    // the seat arrives as a fresh entry: it is the fold's, so the item is not asked for again
+    let reseat = ScreenEvent::Enter(Enter::Fresh { focus: plx_ui::screen::FocusTarget::FirstInGroup(hero::HERO_GROUP) });
+    let (_, effects) = step(&mut screen, &reseat, Some(hero::HeroCtl::Play.elem()));
+    assert!(!effects.iter().any(|effect| matches!(&effect.fx, Fx::App(AppFx::Store(StoreId::Metadata, _)))),
+        "the fold's seat does not refetch the item");
+
+    let (_, effects) = step(&mut screen, &back, Some(hero::HeroCtl::Play.elem()));
+    assert!(leaves(&effects), "BACK on the hero leaves the page");
     clear();
 }
 

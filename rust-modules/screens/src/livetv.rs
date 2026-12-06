@@ -119,6 +119,8 @@ pub enum LiveTvOut {
     CancelRule { id: String },
     /// Amber: move a channel one place up (`-1`) or down (`1`) in the viewer's own order.
     MoveChannel { id: String, dir: i32 },
+    /// Amber: leave the guide for Home (BACK with the sidebar holding focus), Home then the selected page.
+    BackToHome,
 }
 
 const ELEM: u32 = 1;
@@ -787,7 +789,7 @@ impl<H: ContentLike> Machine<H> for LiveTvScreen {
             // BACK with the sidebar holding focus leaves for Home, which is then the selected page
             ScreenEvent::Input(input) if matches!(input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. })
                 && cx.focus.current.is_some_and(|k| k.entry == self.entry && k.elem >= plx_ui::dispatch::STRIP_BASE) => {
-                fx.push(Fx::App(AppFx::Library(crate::registry::LibraryReq::BackToHome { kind: plx_data::stores::browse::SecKind::Movie })));
+                fx.push(Fx::App(AppFx::LiveTv(LiveTvOut::BackToHome)));
                 Handled::Yes
             }
             ScreenEvent::PressHold(_) if holds && self.recs => {

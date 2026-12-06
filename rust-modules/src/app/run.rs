@@ -2591,7 +2591,7 @@ pub(super) fn reduce_navigation_request(request: plx_screens::registry::LoopReq,
         plx_screens::registry::LoopReq::BackAtRoot => {
             if matches!(pages.top_arg(), Some(plx_screens::registry::AppArg::Home)) {
                 pages.request(plx_machine::machine::MachineId::Nav,
-                    plx_machine::machine::NavOp::Push(plx_screens::registry::AppArg::QuitPrompt));
+                    plx_machine::machine::NavOp::Present(plx_screens::registry::AppArg::QuitPrompt));
             } else {
                 back_at_root();
             }
@@ -10148,14 +10148,34 @@ fn music_keys(app: &mut super::App) {
 /// Amber: a live channel playing while the Live TV guide is the page: its video sits in the guide's box, top right, and
 /// goes back to the full screen when that stops being so. Acts on a change only.
 fn live_video_box(app: &mut super::App) {
+    // the rect last asked for while boxed: the picture's shape can arrive after the box does
+    static PLACED: std::sync::Mutex<Option<(i32, i32, i32, i32)>> = std::sync::Mutex::new(None);
     let want = matches!(app.route(), AppArg::LiveTv) && super::livetv::playing_live();
-    if !super::livetv::note_boxed(want) { return; }
-    let r = plx_screens::livetv::LiveTvScreen::video_box();
+    let changed = super::livetv::note_boxed(want);
+    let mut placed = PLACED.lock().unwrap_or_else(|e| e.into_inner());
+    if !want {
+        *placed = None;
+        if !changed { return; }
+    }
+    let rect = if want { live_box_fit(&app.player.session) } else { (0, 0, 0, 0) };
+    if want && !changed && *placed == Some(rect) { return; }
     let rv = unsafe {
         plx_platform::tv::sink::display_installed()
-            .box_window(app.adapters.player.mt(), want, r.x as i32, r.y as i32, r.w as i32, r.h as i32)
+            .box_window(app.adapters.player.mt(), want, rect.0, rect.1, rect.2, rect.3)
     };
-    plx_base::eventlog::log(&format!("livetv: video {} rv={rv}", if want { "boxed" } else { "full screen" }));
+    if want { *placed = Some(rect); }
+    plx_base::eventlog::log(&format!("livetv: video {} {rect:?} rv={rv}", if want { "boxed" } else { "full screen" }));
+}
+
+/// Amber: where the boxed channel's picture goes: the guide's 16:9 box, with the picture fitted inside it at its own
+/// shape (a 4:3 or scope channel letterboxed, as full screen shows it) once that shape is known; the whole box until then.
+fn live_box_fit(ps: &plx_media::route::PlaybackSession) -> (i32, i32, i32, i32) {
+    let r = plx_screens::livetv::LiveTvScreen::video_box();
+    let (x, y, w, h) = (r.x as i32, r.y as i32, r.w as i32, r.h as i32);
+    match plx_media::player::video_viewport(ps, w, h) {
+        Some(v) if v.width > 0 && v.height > 0 => (x + v.x, y + v.y, v.width, v.height),
+        _ => (x, y, w, h),
+    }
 }
 
 /// Amber: put the playing video back full screen at once (the guide is about to give way to the player).

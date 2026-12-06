@@ -297,6 +297,9 @@ pub struct DetailScreen {
     /// stops steering it to the focused episode until a key's move or a click. Like `free`, not in
     /// the canon (what it decides, `episode_scroll`, is).
     episode_free: bool,
+    /// Amber: BACK below the hero sent the page back to its top (`fold_to_top`), and the fresh entry that seats
+    /// the hero is that reseat, not an open: it must not refetch the item. Not in the canon.
+    reseating: bool,
     /// What the episode strip last asked the store to have loaded, and when.
     ep_want: EpWant,
     /// Where the page itself last seated the two strips, and whether the viewer has taken them
@@ -586,6 +589,7 @@ impl DetailScreen {
             free: false,
             episode_scroll: Spring::at(0.0),
             episode_free: false,
+            reseating: false,
             tab_scroll: Spring::at(0.0),
             episode_cells: episodes::Cells::new(),
             ep_want: EpWant::default(),
@@ -2119,6 +2123,13 @@ impl<H: ContentLike + crate::registry::MetadataLike + PlayerLike> Machine<H> for
                 self.tick(*t, cx, fx);
                 Handled::Yes
             }
+            ScreenEvent::Enter(Enter::Fresh { .. }) if self.reseating => {
+                // Amber: the hero seat `fold_to_top` asked for; the item is already here
+                self.reseating = false;
+                self.reveal_focus(cx.focus.current, cx.measure, meta);
+                fx.invalidate(Provenance::Input);
+                Handled::Yes
+            }
             ScreenEvent::Enter(kind) => {
                 let refresh = self.refresh;
                 let request_status = meta.detail_request_status(self.sid, &self.rk);
@@ -2348,6 +2359,9 @@ impl<H: ContentLike + crate::registry::MetadataLike + PlayerLike> Machine<H> for
                         return Handled::Yes;
                     }
                     if self.collapse_background_preview(fx) {
+                        return Handled::Yes;
+                    }
+                    if self.fold_to_top(cx, meta, fx) {
                         return Handled::Yes;
                     }
                     self.content(fx, ContentReq::Back);
@@ -4357,6 +4371,28 @@ impl DetailScreen {
         // HUD's rule, and the reason LEFT/RIGHT are worth consuming at all.
         self.trailer_ctl.reveal();
         fx.invalidate(Provenance::Input);
+    }
+
+    /// Amber: BACK's third stage. With focus in the page below the hero (an episode, the cast, a shelf), BACK goes
+    /// back to the top first - the hero's first control seated, the page following it up - as Home does; a second
+    /// BACK, on the hero, leaves the page. Focus on the sidebar, or a page still restoring a deep place, leaves at
+    /// once. Returns whether it fired.
+    fn fold_to_top<H: ContentLike>(&mut self, cx: &Cx<'_, H>, meta: plx_data::metadata::MetadataView<'_>,
+        fx: &mut Effects<'_, H>) -> bool {
+        let Some(key) = cx.focus.current.filter(|k| k.entry == self.entry && k.elem < plx_ui::dispatch::STRIP_BASE)
+            else { return false };
+        // a page still holding for the place it is being restored to leaves like Back anywhere: nothing to fold
+        if self.detail(meta).is_none() || self.restore_intent.is_some()
+            || matches!(self.locate(key.elem, meta), Some(Located::Hero(_))) {
+            return false;
+        }
+        self.reseating = true;
+        self.free = false;
+        self.episode_free = false;
+        let me = fx.from();
+        fx.push(Fx::Deliver(me, plx_machine::machine::Delivery::Screen(ScreenEvent::Enter(Enter::Fresh {
+            focus: plx_ui::screen::FocusTarget::FirstInGroup(hero::HERO_GROUP) }))));
+        true
     }
 
     /// BACK's second stage, after `collapse_full_trailer`: while a trailer is autoplaying in the

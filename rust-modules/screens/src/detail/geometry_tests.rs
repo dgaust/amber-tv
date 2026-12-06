@@ -118,6 +118,7 @@ fn bare(sid: ServerId, rk: &str) -> DetailScreen {
         scroll_target: 0.0,
         free: false,
         episode_free: false,
+        reseating: false,
         episode_scroll: Spring::at(0.0),
         tab_scroll: Spring::at(0.0),
         episode_cells: episodes::Cells::new(),

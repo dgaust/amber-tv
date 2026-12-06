@@ -32,10 +32,12 @@ pages' own links). It no longer lifts off the top when a page scrolls (`screen::
 - **The simulator** builds and runs on x86-64 Linux, including WSL: `make sim-linux`
   (about 3 minutes after an edit). It runs headless under `xvfb-run`. It cannot show what needs a
   signed-in account (some Settings rows), Live TV, or the app going to the background.
-- **Tests**: `cargo test -p plx_screens -p plx_plex -p plx_data` passes. The main crate's library
-  tests have 66 failures and `plx_ui` has 25 that predate the music work (route and chrome tests that
-  pin upstream's top bar); compare against those counts rather than expecting green. Upstream tests
-  that pin the top bar or the billboard as a focus stop are `#[ignore]`d with the reason. Settings
+- **Tests** all pass: `cargo test --lib` (the app crate) and `-p plx_ui -p plx_screens -p plx_data
+  -p plx_media --lib`; run `plx_plex` through `make test-crate C=plx_plex` (a bare cargo run of it fails
+  its loopback and server-slot tests without the Makefile's environment). Upstream tests that pin a
+  design Amber changed on purpose (the top bar, the billboard as a focus stop, captions on focus only,
+  item pages without the bar, white focus, the chip inside the 5% safe area) are `#[ignore = "Amber:
+  ..."]`d with the reason: 53 in the app crate, 25 in `plx_ui`, 16 in `plx_screens`. Settings
   tests pin the root's row list, row count and scroll distance, so a new Settings row means updating
   `settings_v2_tests.rs` and `settings_draw_and_lifecycle_tests.rs`.
 - **On a TV**, the release build has no dev triggers. What the app did is in the event log,
@@ -152,7 +154,9 @@ keepalive, the guide snapshot).
   90 s after start-up. Playback, trailers and a live channel in the guide box restart the idle clock.
   While music plays it shows the artist and album, drifting on whole pixels. Settings → Screensaver.
 - **Quit prompt** (`screens::quit_prompt`): Back at the top of Home asks *Quit Amber?*; Quit goes to
-  the TV's menu. It and the screensaver take the whole screen (no sidebar).
+  the TV's menu. It is a surface presented over Home (`NavOp::Present`, the decision dim, a panel), so
+  Home stays drawn under it; as a page it painted the screen black. The screensaver takes the whole
+  screen (no sidebar).
 - **Home**: Move row picks a row up, Up/Down move it any number of rows, OK puts it down; the
   billboard comes in on arrival by Glide, Fade, Rise (default) or None (Settings → Home animation);
   the page backdrop is requested at 1600x900; staged server updates land after 4 s idle; the viewer's
@@ -208,11 +212,14 @@ screensaver).
 - **The display stays at 50 Hz after 25/50 fps video** until the next 60 Hz one, so menus run at
   50 fps. The TV's `com.webos.service.tv.display/private/setMediaVideoData` looks like the lever;
   its payload is undocumented and an installed app may not be allowed to call it.
-- **On a TV, not yet seen**: rewind on resume, the Live TV app-switch re-tune, shuffled playback, and
-  the guide box's `vp_place` restore on the SM8600 with a non-16:9 channel.
-- **Review recommendations** (`docs/amber-review-2026-12-05.md` §3): the quit prompt as a surface over
-  a dimmed Home rather than a black page; letterbox non-16:9 video in the guide box; the faint sidebar
-  seam at x≈72; Live TV's own Back request. Music and Settings were not walked for Back/Left.
+- **On a TV, not yet seen**: rewind on resume, the Live TV app-switch re-tune, shuffled playback, the
+  quit prompt over Home, the guide box letterboxing a non-16:9 channel (`run::live_box_fit`, from
+  `player::video_viewport`; on the SM8600 also the `vp_place` restore), the sidebar without its seam,
+  Back on an item page going to the top first (`DetailScreen::fold_to_top`), a collection opening on
+  its header (it opened on the sidebar), and Home no longer republishing when any setting is saved.
+- **Review recommendations** (`docs/amber-review-2026-12-05.md` §3): done but for #4, the sidebar
+  moving the page as you go (on the back burner, by choice). Music and Settings were not walked for
+  Back/Left.
 - **Live TV**: *What's On* rows and Plex's free channels.
 - **Music**: search, playlist editing, a visualiser, Dolby Digital / DTS passthrough, playing on after
   leaving the app; whether LG delivers the TV's volume keys to an app (for Sonos volume) is unknown.

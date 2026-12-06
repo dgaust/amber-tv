@@ -2840,6 +2840,8 @@ pub const RAIL_TOP: f32 = TOP_BAR_Y + CHIP_D + 44.0;
 pub const RAIL_OPEN_W: f32 = 400.0;
 /// How opaque the open panel is: the page shows through the rest.
 pub const RAIL_OPEN_ALPHA: f32 = 0.90;
+/// Amber: how far the open sheet takes to ease from the opaque column to [`RAIL_OPEN_ALPHA`].
+const RAIL_SHEET_EASE: f32 = 64.0;
 /// How fast the panel opens and closes.
 const K_RAIL: f32 = 260.0;
 
@@ -8228,14 +8230,19 @@ impl StripRender {
             // The gutter the marks stand in at rest, then the panel: a dark sheet from the
             // screen's edge, behind the chip and the column.
             let column = Rect::new(0.0, 0.0, RAIL_COL_W, crate::consts::SCR_H);
-            // Amber: the open panel floats over the page and lets it show through, a little: the whole panel
-            // (column included) settles at RAIL_OPEN_ALPHA as it opens.
+            // Amber: the open panel floats over the page and lets it show through, a little. The column stays
+            // opaque: under its left PAGE_SHIFT_CLOSED px is the page's empty margin and under the rest the page,
+            // so a see-through column showed a seam where the page begins (x 72). The sheet beside it eases
+            // from opaque to RAIL_OPEN_ALPHA over RAIL_SHEET_EASE px, so the column's edge does not show either.
             let tint = |a: f32| { let mut c = theme::RAIL_PANEL; c[3] *= a; c };
-            let panel_a = 1.0 - (1.0 - RAIL_OPEN_ALPHA) * open;
-            p.rrect(column, 0.0, 0.0, tint(panel_a));
+            p.rrect(column, 0.0, 0.0, tint(1.0));
             if open > 0.01 {
-                let sheet = Rect::new(RAIL_COL_W, 0.0, RAIL_OPEN_W - RAIL_COL_W, crate::consts::SCR_H);
-                p.alpha(open).rrect(sheet, 0.0, 0.0, tint(RAIL_OPEN_ALPHA));
+                let ease = Rect::new(RAIL_COL_W, 0.0, RAIL_SHEET_EASE, crate::consts::SCR_H);
+                let (solid, open_ink) = (tint(1.0), tint(RAIL_OPEN_ALPHA));
+                p.alpha(open).grad4(ease, [solid, open_ink, open_ink, solid]);
+                let sheet = Rect::new(RAIL_COL_W + RAIL_SHEET_EASE, 0.0,
+                    RAIL_OPEN_W - RAIL_COL_W - RAIL_SHEET_EASE, crate::consts::SCR_H);
+                p.alpha(open).rrect(sheet, 0.0, 0.0, open_ink);
                 // a soft shadow feathers the panel's right edge into the page, so it reads as floating
                 let (s0, s1) = ([0.0, 0.0, 0.0, 0.42], [0.0, 0.0, 0.0, 0.0]);
                 p.alpha(open).grad4(Rect::new(RAIL_OPEN_W, 0.0, 56.0, crate::consts::SCR_H), [s0, s1, s1, s0]);
