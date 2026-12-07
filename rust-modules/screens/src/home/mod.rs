@@ -17,7 +17,7 @@ use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use plx_data::pms::{HeroRef, HubIdentity, HubRef, HubsView, PmsMovie};
+use plx_data::pms::{HeroRef, HubIdentity, HubRef, HubsView, PmsMovie, SeeAll};
 use plx_data::stores::hubs::HubsCmd;
 use plx_data::stores::{StoreCmd, StoreId, StoreWork};
 use plx_ui::cards::{self as ui_cards, RowStyle};
@@ -82,6 +82,10 @@ const FIRST_ITEM_ELEM: u32 = 0x1000;
 /// interned hub group, so they survive reorder and page memory without a registry of their own;
 /// item elements and hub groups stay below this bit.
 const HEADING_BASE: u32 = 0x8000_0000;
+/// Amber: the "See all" card at the end of a Recently Added row is one element per row,
+/// `SEE_ALL_BASE | shelf group`: never an item's (those count up from [`FIRST_ITEM_ELEM`]) nor a
+/// heading's.
+const SEE_ALL_BASE: u32 = 0x4000_0000;
 /// The hero's control slots: Play, Info and the Watchlist disc. A SLOT is a control's identity
 /// (`Located::Hero(slot)`, its pop spring); its POSITION in the row is [`HomeScreen::hero_slots`].
 const HERO_NBTN: usize = 3;
@@ -170,6 +174,10 @@ struct HubProjection {
     /// lists, classified once per publication. Every other row is unlinked and keeps its plain
     /// heading.
     link: Option<plx_plex::plex::collections::CollectionRef>,
+    /// Amber: where the row's trailing "See all" card leads ([`HubRef::see_all`]); `None` draws no
+    /// such card. It follows the window (it stands only at the capped end), so it is set on every
+    /// projection, kept rows included.
+    see_all: Option<SeeAll>,
     /// The row's title, which the link above was classified from.
     title: String,
     /// The cards the projection was made from (an `Arc` clone each, none for a descriptor): the row
@@ -209,6 +217,10 @@ fn heading_group(shelf: GroupId) -> GroupId {
 
 fn heading_elem(shelf: GroupId) -> u32 {
     HEADING_BASE | shelf.0
+}
+
+fn see_all_elem(shelf: GroupId) -> u32 {
+    SEE_ALL_BASE | shelf.0
 }
 
 struct Grid {
@@ -1137,6 +1149,7 @@ impl HomeScreen {
                             && old.cards.iter().zip(hub.items).all(|(a, b)| Arc::ptr_eq(a, b))
                     }) {
                 rows.push(seats.keep(row));
+                if let Some(kept) = rows.last_mut() { kept.see_all = hub.see_all; }
                 continue;
             }
             let identity = Self::hub_identity(view, row, hub);
@@ -1181,6 +1194,7 @@ impl HomeScreen {
                 elems,
                 placeholders,
                 link,
+                see_all: hub.see_all,
                 title: hub.title.to_owned(),
                 cards: if placeholders { Vec::new() } else { hub.items.iter().take(MAX_ITEMS).cloned().collect() },
                 deck: if is_deck && !placeholders {
@@ -1644,6 +1658,10 @@ impl HomeScreen {
                 heading_elem(row.group) == elem && row.link.is_some()
             }).map(Located::Heading);
         }
+        if elem & SEE_ALL_BASE != 0 {
+            return self.rows.iter().position(|row| see_all_elem(row.group) == elem && row.see_all.is_some())
+                .map(|row| Located::Item(row, self.rows[row].elems.len()));
+        }
         self.elem_at
             .get(&elem)
             .map(|&(row, col)| Located::Item(row as usize, col as usize))
@@ -1952,7 +1970,7 @@ impl HomeScreen {
         else {
             return HintInput::default();
         };
-        let count = self.rows.get(row).map_or(0, |r| r.elems.len());
+        let count = self.row_len(row);
         let glide = self
             .grid
             .shelves
@@ -2406,6 +2424,12 @@ impl HomeScreen {
                     fx.push(Fx::App(AppFx::Content(ContentReq::Push(ContentArg::Collection(
                         link.clone(),
                     )))));
+                }
+                return;
+            }
+            Located::Item(row, col) if self.is_see_all(row, col) => {
+                if let Some(to) = self.rows.get(row).and_then(|r| r.see_all) {
+                    fx.push(Fx::App(AppFx::Home(HomeReq::SeeAll(to))));
                 }
                 return;
             }
@@ -2912,7 +2936,7 @@ impl HomeScreen {
     ) -> Option<FocusKey<u32>> {
         Some(FocusKey {
             entry: self.entry,
-            elem: *self.rows.get(row)?.elems.get(col)?,
+            elem: self.row_elem(row, col)?,
         })
     }
 }
@@ -3077,7 +3101,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                     SCR_W - 2.0 * MARGIN_X,
                     style_of(&projection.identity).h + band_h_of(projection.identity == HomeHubIdentity::ContinueWatching, self.caption_policy),
                 ),
-                len: projection.elems.len(),
+                len: projection.elems.len() + usize::from(projection.see_all.is_some()),
                 elem: ElemKind::Card,
             });
         }
@@ -3110,16 +3134,8 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                 }
             }
             Some(Located::Item(row, col)) => match dir {
-                Dir::Left if col > 0 => self
-                    .rows
-                    .get(row)
-                    .and_then(|r| r.elems.get(col - 1))
-                    .copied(),
-                Dir::Right => self
-                    .rows
-                    .get(row)
-                    .and_then(|r| r.elems.get(col + 1))
-                    .copied(),
+                Dir::Left if col > 0 => self.row_elem(row, col - 1),
+                Dir::Right => self.row_elem(row, col + 1),
                 _ => None,
             },
             // One element, LEFT/RIGHT inert; UP/DOWN are the group's doors.
@@ -3284,7 +3300,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                 elem: heading_elem(row.group),
             };
         }
-        let Some((row_index, row)) = self.rows.iter().enumerate().find(|(_, r)| r.group == group)
+        let Some((row_index, _)) = self.rows.iter().enumerate().find(|(_, r)| r.group == group)
         else {
             return FocusKey {
                 entry: self.entry,
@@ -3297,12 +3313,12 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
             self.row_style(row_index).w + self.row_style(row_index).gap,
             self.row_style(row_index).w,
             self.grid.scroll_x(row_index),
-            row.elems.len(),
+            self.row_len(row_index),
             from.index.unwrap_or(0) as usize,
         );
         FocusKey {
             entry: self.entry,
-            elem: row.elems.get(col).copied().unwrap_or(HERO_PLAY_ELEM),
+            elem: self.row_elem(row_index, col).unwrap_or(HERO_PLAY_ELEM),
         }
     }
 }
@@ -3334,7 +3350,31 @@ impl HomeScreen {
 impl HomeScreen {
     /// The column of `elem` in row `row`.
     fn item_col(&self, row: usize, elem: u32) -> Option<usize> {
+        if elem & SEE_ALL_BASE != 0 {
+            let r = self.rows.get(row)?;
+            return (r.see_all.is_some() && see_all_elem(r.group) == elem).then_some(r.elems.len());
+        }
         self.elem_at.get(&elem).filter(|&&(r, _)| r as usize == row).map(|&(_, c)| c as usize)
+    }
+
+    /// Amber: how many stops row `row` has: its cards and, at a capped end, the "See all" card.
+    fn row_len(&self, row: usize) -> usize {
+        self.rows.get(row).map_or(0, |r| r.elems.len() + usize::from(r.see_all.is_some()))
+    }
+
+    /// Amber: the element at `col` of row `row`, the "See all" card one past the last card.
+    fn row_elem(&self, row: usize, col: usize) -> Option<u32> {
+        let r = self.rows.get(row)?;
+        match r.elems.get(col) {
+            Some(&elem) => Some(elem),
+            None if col == r.elems.len() && r.see_all.is_some() => Some(see_all_elem(r.group)),
+            None => None,
+        }
+    }
+
+    /// Amber: is `(row, col)` the row's "See all" card?
+    fn is_see_all(&self, row: usize, col: usize) -> bool {
+        self.rows.get(row).is_some_and(|r| r.see_all.is_some() && col == r.elems.len())
     }
 
     /// Tell every row's shelf what moved (`FocusMoved`): it keeps no focus of its own and reads
@@ -3483,7 +3523,7 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                         let top = self.grid.base_y(row);
                         self.shelf_on_screen(row) && *y >= top && *y < top + CARD_DY + self.row_style(row).h + self.grid.under_band(row)
                     });
-                    if let (Some(row), Some(n)) = (under, under.and_then(|row| self.rows.get(row)).map(|hub| hub.elems.len())) {
+                    if let (Some(row), Some(n)) = (under, under.filter(|&row| row < self.rows.len()).map(|row| self.row_len(row))) {
                         if let Some(shelf) = self.grid.shelves.get_mut(row) {
                             shelf.glide(*dx, n);
                             fx.invalidate(Provenance::Input);
@@ -3618,7 +3658,7 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                         if let (Some(shelf), Some(hub)) =
                             (self.grid.shelves.get_mut(row), self.rows.get(row))
                         {
-                            let count = hub.elems.len();
+                            let count = hub.elems.len() + usize::from(hub.see_all.is_some());
                             let scroll = ui_cards::scroll_into_view(shelf.scroll(), col, count,
                                 style_of(&hub.identity).w, style_of(&hub.identity).gap, SCR_W - 2.0 * MARGIN_X);
                             shelf.restore_scroll(scroll, count);
@@ -4541,7 +4581,7 @@ impl<H: HomeLike> CardSource<H> for HomeCards<'_> {
         self.home.hub(self.view, self.row).is_some_and(|hub| hub.offset > 0)
     }
     fn len(&self) -> usize {
-        self.home.rows.get(self.row).map_or(0, |r| r.elems.len())
+        self.home.row_len(self.row)
     }
 
     /// The window's server offset plus the card's place in it.
@@ -4550,7 +4590,7 @@ impl<H: HomeLike> CardSource<H> for HomeCards<'_> {
     }
 
     fn elem(&self, i: usize) -> u32 {
-        self.home.rows.get(self.row).and_then(|r| r.elems.get(i)).copied().unwrap_or_default()
+        self.home.row_elem(self.row, i).unwrap_or_default()
     }
 
     fn index_of(&self, e: &u32) -> Option<usize> {
@@ -4574,6 +4614,9 @@ impl<H: HomeLike> CardSource<H> for HomeCards<'_> {
     /// The Continue Watching still carries no label block under it: its footer is drawn ON the
     /// tile ([`Self::overlay`]).
     fn label(&self, i: usize) -> ui_cards::TileLabel {
+        if self.home.is_see_all(self.row, i) {
+            return ui_cards::TileLabel { title: std::ffi::CString::new("Newest first").ok(), ..Default::default() };
+        }
         let Some(item) = self.item(i) else { return ui_cards::TileLabel::default() };
         if self.deck() { return ui_cards::TileLabel::default() }
         crate::registry::captions::shelf_label(&self.home.caption_policy, item, false)
@@ -4591,6 +4634,10 @@ impl<H: HomeLike> CardSource<H> for HomeCards<'_> {
     /// Playback setting says OK plays, an info glyph while it opens the page), opening with the
     /// card's own focus pop (`Tile::pop`).
     fn overlay(&self, p: Painter, i: usize, tile: &ui_cards::Tile, measure: &dyn plx_machine::machine::Measure) {
+        if self.home.is_see_all(self.row, i) {
+            see_all_face(p, tile);
+            return;
+        }
         if !self.deck() { return }
         let Some(facts) = self.facts(i) else { return };
         crate::registry::tile_facts::deck_overlay(p, &facts, tile, measure, self.home.deck_press);
@@ -4598,10 +4645,37 @@ impl<H: HomeLike> CardSource<H> for HomeCards<'_> {
 
     /// A card has landed once it has a rating key; the ring's placeholder slot is an empty movie.
     fn loaded(&self, i: usize) -> bool {
-        self.item(i).is_some_and(|item| !item.rk.is_empty())
+        self.home.is_see_all(self.row, i) || self.item(i).is_some_and(|item| !item.rk.is_empty())
+    }
+
+    /// The "See all" card has no menu to hold for.
+    fn holdable(&self, i: usize) -> bool {
+        !self.home.is_see_all(self.row, i)
     }
 
     fn hover(&self, _i: usize) -> Hover {
         self.hover
+    }
+}
+
+/// Amber: the face of a Recently Added row's "See all" card: a panel in the theme's colours with a
+/// right arrow and the words, centred on the poster.
+fn see_all_face(p: Painter, tile: &ui_cards::Tile) {
+    let mut r = tile.rect;
+    // focused: the theme's focus ring, as a poster wears it, with the panel inside it
+    if tile.focused {
+        p.rrect(r, tile.radius, tile.radius, theme::CARD_FOCUS_RING());
+        let ring = 4.0;
+        r = Rect::new(r.x + ring, r.y + ring, r.w - 2.0 * ring, r.h - 2.0 * ring);
+    }
+    let radius = if tile.focused { (tile.radius - 4.0).max(0.0) } else { tile.radius };
+    p.rrect(r, radius, radius, theme::SURFACE_PANEL());
+    let ink = if tile.focused { theme::TEXT_PRIMARY() } else { theme::TEXT_SECONDARY() };
+    let sz = theme::size::TITLE;
+    let cy = r.y + r.h * 0.5;
+    for (text, dy, size, bold) in [("\u{2192}", -0.09, sz + 16, 0), ("See all", 0.05, sz, 1)] {
+        let Ok(c) = std::ffi::CString::new(text) else { continue };
+        let y = plx_gfx::text::text_vcenter_y(size, bold, cy + r.h * dy);
+        p.text(c.as_ptr(), r.x + r.w * 0.5, y, size, ink, 1, bold);
     }
 }

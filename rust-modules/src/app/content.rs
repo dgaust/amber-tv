@@ -764,6 +764,17 @@ fn home_command(app: &mut ScreenCommandApp<'_>, source: MachineId, request: Home
                 other => bridge::nav_tab(app.pages, app.bridge, other, None, Some(ret)),
             }
         }
+        // Amber: a Recently Added row's "See all" card opens its library newest first
+        HomeReq::SeeAll(plx_data::pms::SeeAll::Music) => {
+            crate::app::music::request_recent();
+            bridge::nav_tab(app.pages, app.bridge, HomeTab::Music, None, Some(ret));
+            return AppCommandOutcome::Completed;
+        }
+        HomeReq::SeeAll(plx_data::pms::SeeAll::Library { sid, sec, shows }) => {
+            let Some(index) = app.bridge.select_library_newest(sid, sec, shows) else { return AppCommandOutcome::Refused };
+            bridge::nav_tab(app.pages, app.bridge, HomeTab::Library(index as u16), None, Some(ret));
+            return AppCommandOutcome::Completed;
+        }
         // Amber: a card of the On Now row tunes its channel
         HomeReq::Play { rk, .. } | HomeReq::Detail { rk, .. } if rk.starts_with(plx_data::pms::LIVE_KEY_PREFIX) => {
             crate::app::livetv::tune(rk[plx_data::pms::LIVE_KEY_PREFIX.len()..].to_string());

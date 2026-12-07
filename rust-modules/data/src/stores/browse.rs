@@ -748,6 +748,10 @@ pub struct SectionAddress {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum QueryEdit {
     Sort { key: String, desc: bool },
+    /// Amber: open the library in this order without making it the viewer's remembered sort (a
+    /// Recently Added row's "See all" card). A library whose sort menu has not landed yet takes it
+    /// as the order its first page is read in.
+    SortOnce { key: String, desc: bool },
     Unwatched(bool),
     Genre(Option<String>),
     LibraryType(LibraryType),

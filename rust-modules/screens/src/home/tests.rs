@@ -1668,6 +1668,7 @@ fn down_from_the_first_shelf_chooses_the_next_shelf_not_the_folded_hero() {
         elems: vec![second_elem],
         placeholders: false,
         link: None,
+        see_all: None,
         title: String::new(),
         cards: Vec::new(),
         deck: Vec::new(),
@@ -4886,6 +4887,7 @@ fn a_released_rows_remembered_card_is_seated_again_when_the_row_returns() {
 /// and is on screen (so its caption is drawn), and a card that stayed keeps its artwork.
 #[test]
 fn a_held_right_over_a_sliding_window_never_moves_the_row_under_the_focus() {
+    let _cap = plx_data::pms::lift_recent_cap_for_test();
     let _guard = plx_base::testlock::serial();
     const PITCH: f32 = CARD_W + GAP;
     let mut landings = 0;
@@ -4967,6 +4969,7 @@ use plx_ui::fixture::Walk;
 /// held key then reaches the last card and walks back to the first.
 #[test]
 fn no_landing_ever_leaves_the_focused_card_outside_the_window() {
+    let _cap = plx_data::pms::lift_recent_cap_for_test();
     let _guard = plx_base::testlock::serial();
     const TOTAL: usize = 24 + 12 * 8;
     for seed in 1..=8u64 {

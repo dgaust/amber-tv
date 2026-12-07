@@ -1217,6 +1217,21 @@ impl Bridge {
         Some(kind)
     }
 
+    /// Amber: make library `(sid, sec)` the current one, ordered newest first for this visit only
+    /// (`QueryEdit::SortOnce`; TV by its newest episode), and answer its index among the sections.
+    pub(crate) fn select_library_newest(&mut self, sid: plx_plex::plex::ServerId, sec: i64, shows: bool) -> Option<usize> {
+        let (target, index) = {
+            let directory = self.directory.view();
+            let index = directory.sections().iter().position(|s| s.sid == Some(sid) && s.key == sec)?;
+            (plx_data::stores::browse::SectionAddress { epoch: directory.epoch()?, sid, section: sec }, index)
+        };
+        let key = if shows { "episode.addedAt" } else { "addedAt" };
+        self.browse_run(plx_data::stores::browse::BrowseCmd::Addressed { target,
+            work: plx_data::stores::browse::LibraryWork::Commit { select: true, choice: true,
+                query: Some(plx_data::stores::browse::QueryEdit::SortOnce { key: key.into(), desc: true }) } });
+        Some(index)
+    }
+
     pub(crate) fn aim_library(&mut self, kind: plx_data::browse::SecKind) {
         let target = {
             let directory = self.directory.view();

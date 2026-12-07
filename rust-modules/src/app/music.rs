@@ -90,6 +90,8 @@ static OPEN_ALBUM: Mutex<Option<String>> = Mutex::new(None);
 /// Where on the track the TV's own player starts when the music comes back from a speaker (ms).
 static RESUME_MS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 static OPEN_NP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Home's Recently Added Albums "See all" card asked for the newest albums.
+static OPEN_RECENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn with<R>(f: impl FnOnce(&mut Shared) -> R) -> R {
     let mut g = SHARED.lock().unwrap_or_else(|e| e.into_inner());
@@ -521,6 +523,7 @@ fn build_model(s: &mut Shared, now: Option<NowPlaying>) -> MusicModel {
         lyric_known: Default::default(),
         note: if now_secs() < s.note_until { s.note.clone() } else { String::new() },
         open_now_playing: OPEN_NP.swap(false, Ordering::AcqRel),
+        open_recent: OPEN_RECENT.swap(false, Ordering::AcqRel),
         open_album: OPEN_ALBUM.lock().ok().and_then(|mut o| o.take()).and_then(|rk| {
             s.lists.values().flat_map(|l| l.items.iter()).find(|i| i.kind == MusicKind::Album && i.rk == rk).cloned()
         }),
@@ -1098,6 +1101,12 @@ pub(crate) fn stop() {
     ENGINE.with(|e| e.borrow_mut().stop_asked = true);
 }
 
+/// Open the Music page on every album, newest first (Home's Recently Added Albums "See all").
+pub(crate) fn request_recent() {
+    OPEN_RECENT.store(true, Ordering::Release);
+    with(bump);
+}
+
 /// Open album `rk` on the Music page (a card on Home asks).
 pub(crate) fn request_album(rk: &str) {
     if let Ok(mut o) = OPEN_ALBUM.lock() {
@@ -1114,7 +1123,7 @@ pub(crate) fn publish_home_row() {
         }
         let sid = plx_plex::plex::current_server();
         let cards = s.lists.get("recent").map(|l| {
-            l.items.iter().take(16).filter(|a| !a.cover().is_empty()).map(|a| plx_data::pms::PmsMovie {
+            l.items.iter().filter(|a| !a.cover().is_empty()).take(plx_data::pms::RECENT_CAP).map(|a| plx_data::pms::PmsMovie {
                 sid,
                 rk: format!("{}{}", plx_data::pms::MUSIC_KEY_PREFIX, a.rk),
                 title: a.title.clone(),

@@ -327,6 +327,8 @@ pub enum HomeReq {
     FoldToHero,
     Account,
     Tab(HomeTab),
+    /// Amber: a Recently Added row's "See all" card: its library newest first.
+    SeeAll(plx_data::pms::SeeAll),
 }
 
 /// Stable top-strip destinations; availability changes presentation, never identity.

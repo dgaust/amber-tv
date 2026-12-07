@@ -106,6 +106,8 @@ pub struct MusicModel {
     pub open_now_playing: bool,
     /// Another page asked for this album (a card on Home).
     pub open_album: Option<MusicItem>,
+    /// Home's Recently Added Albums "See all" card: open on the newest albums.
+    pub open_recent: bool,
 }
 
 /// What the page asks of the application.
@@ -147,6 +149,8 @@ enum View {
     Home,
     Artists,
     Albums,
+    /// Every album, newest first (Home's "See all"); shown under the Albums tab.
+    Recent,
     Tracks,
     Playlists,
     Settings,
@@ -271,6 +275,7 @@ impl MusicScreen {
         }
         let open = model.open_now_playing && model.now.is_some() && self.view != View::NowPlaying;
         let album = model.open_album.clone();
+        let recent = model.open_recent;
         // Amber: another server or library (or one that has just come back): its lists are asked for afresh
         if model.sid != self.model.sid || model.section_title != self.model.section_title || model.status != self.model.status {
             self.asked.clear();
@@ -284,6 +289,14 @@ impl MusicScreen {
             self.stack.clear();
             self.view = View::Home;
             self.push(View::Album(a));
+        } else if recent {
+            self.stack.clear();
+            self.tabs = false;
+            self.view = View::Recent;
+            self.cur = 0;
+            self.first = 0;
+            self.fresh = true;
+            self.rest_scroll();
         } else if self.view == View::NowPlaying && self.model.now.is_none() {
             // nothing plays any more (it ended, or never started): back to where the viewer came from, with the music to pick from
             if !self.pop() {
@@ -303,6 +316,7 @@ impl MusicScreen {
             View::Home => Some("hubs".into()),
             View::Artists => Some("artists".into()),
             View::Albums => Some("albums".into()),
+            View::Recent => Some("recent".into()),
             View::Tracks => Some("tracks".into()),
             View::Playlists => Some("playlists".into()),
             View::Artist(a) => Some(format!("artist:{}", a.rk)),
@@ -333,13 +347,13 @@ impl MusicScreen {
     }
 
     fn top_level(&self) -> bool {
-        matches!(self.view, View::Home | View::Artists | View::Albums | View::Tracks | View::Playlists | View::Settings)
+        matches!(self.view, View::Home | View::Artists | View::Albums | View::Recent | View::Tracks | View::Playlists | View::Settings)
     }
 
     fn tab_index(&self) -> usize {
         match self.view {
             View::Artists => 1,
-            View::Albums => 2,
+            View::Albums | View::Recent => 2,
             View::Tracks => 3,
             View::Playlists => 4,
             View::Settings => 5,
@@ -413,7 +427,7 @@ impl MusicScreen {
     /// `from`. The first row is the page's top (on an artist's page, the header with it).
     fn scroll_goal(&self, from: f32) -> f32 {
         let (head, row) = match &self.view {
-            View::Artists | View::Albums | View::Playlists => (0.0, self.cur / COLS),
+            View::Artists | View::Albums | View::Recent | View::Playlists => (0.0, self.cur / COLS),
             View::Artist(_) if self.cur >= 2 => (ARTIST_HEADER, (self.cur - 2) / COLS),
             _ => return 0.0,
         };
@@ -473,7 +487,7 @@ impl MusicScreen {
         }
         let h = match self.view.clone() {
             View::Home => self.home_key(key, fx),
-            View::Artists | View::Albums | View::Playlists => self.grid_key(key, fx),
+            View::Artists | View::Albums | View::Recent | View::Playlists => self.grid_key(key, fx),
             View::Tracks => self.track_list_key(key, fx),
             View::Artist(a) => self.artist_key(key, &a, fx),
             View::Album(a) => self.album_key(key, &a, fx),
@@ -1737,7 +1751,7 @@ impl<H: ContentLike> Screen<H> for MusicScreen {
         let holds = f.focus.current.is_some_and(|k| k.entry == self.entry && k.elem == ELEM);
         match &self.view {
             View::Home => self.draw_home(p, holds),
-            View::Artists | View::Albums | View::Playlists => self.draw_grid(p, holds),
+            View::Artists | View::Albums | View::Recent | View::Playlists => self.draw_grid(p, holds),
             View::Tracks => self.draw_tracks(p, holds),
             View::Artist(a) => self.draw_artist(p, a, holds),
             View::Album(a) => self.draw_album(p, a, holds),

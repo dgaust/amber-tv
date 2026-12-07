@@ -51,7 +51,7 @@ fn recent_paging_crosses_many_windows_and_returns_without_growing_the_catalog() 
         deliver(&mut owner, request, Some(page(start, 24, true)));
         let snapshot = hubs_snapshot(&owner.state);
         let view = snapshot.view();
-        let hub = view.hub(0).unwrap();
+        let hub = view.hub_uncapped(0).unwrap();
         assert_eq!(hub.offset, start);
         assert_eq!(hub.items.len(), 24);
         assert_eq!(hub.items[0].rk, start.to_string());

@@ -974,6 +974,61 @@ pub struct HubRef<'a> {
     /// Page reads landed on this row, one that changed nothing included: what tells the screen an
     /// ask was answered when `items` and `more` did not move (`plx_ui::cards::CardSource::page_epoch`).
     pub epoch: u32,
+    /// Amber: where the "See all" card at the end of a Recently Added row leads, once the row has
+    /// reached [`RECENT_CAP`] and its window stands at that end. `None` for every other row.
+    pub see_all: Option<SeeAll>,
+}
+
+/// Amber: a Recently Added row on Home stops at this many cards. Plex caps some of these listings
+/// itself (Recently Added TV at 50 on a real server) and not others (Movies runs to the whole
+/// library), so Amber caps them all alike and ends each with a "See all" card instead.
+pub const RECENT_CAP: usize = 50;
+
+#[cfg(any(test, feature = "test-support"))]
+thread_local! { static NO_RECENT_CAP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
+/// Tests of the sliding window walk a Recently Added row far past [`RECENT_CAP`]: lift the cap on
+/// this thread while the returned guard lives.
+#[cfg(any(test, feature = "test-support"))]
+pub fn lift_recent_cap_for_test() -> impl Drop {
+    struct Lifted;
+    impl Drop for Lifted { fn drop(&mut self) { NO_RECENT_CAP.with(|c| c.set(false)); } }
+    NO_RECENT_CAP.with(|c| c.set(true));
+    Lifted
+}
+
+/// Amber: what a Recently Added row's "See all" card opens, newest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeeAll {
+    /// A movie or TV library on the Library page, sorted by date added (TV: by newest episode).
+    Library { sid: ServerId, sec: i64, shows: bool },
+    /// The Music page's newest albums.
+    Music,
+}
+
+/// Which kind of library a Recently Added row's identifier names, for its "See all" card:
+/// `Some(false)` movies, `Some(true)` TV, `None` a row whose library page cannot be sorted for it
+/// (photos, home videos).
+fn recent_shows(hub_id: &str) -> Option<bool> {
+    if hub_id == "home.movies.recent" || hub_id.starts_with("movie.recentlyadded.") { Some(false) }
+    else if hub_id == "home.television.recent" || hub_id.starts_with("show.recentlyadded.")
+        || hub_id.starts_with("tv.recentlyadded.") { Some(true) }
+    else { None }
+}
+
+/// A row's window as Home shows it: `(len, total, more, reached)`. A Recently Added row (Plex's or
+/// Amber's albums) is cut at [`RECENT_CAP`]: no card past it, no ask for one, and `reached` once its
+/// listing holds at least that many.
+fn capped(row: &HubRow) -> (usize, usize, bool, bool) {
+    let recent = row.hub_id == MUSIC_ROW_ID || plx_plex::plex::hub_title::is_recently_added_hub(&row.hub_id);
+    #[cfg(any(test, feature = "test-support"))]
+    let recent = recent && !NO_RECENT_CAP.with(std::cell::Cell::get);
+    if !recent { return (row.len, row.total, row.more, false); }
+    let len = RECENT_CAP.saturating_sub(row.offset).min(row.len);
+    let total = if row.total == 0 { 0 } else { row.total.min(RECENT_CAP) };
+    let more = row.more && row.offset + len < RECENT_CAP;
+    let reached = row.total >= RECENT_CAP || row.offset + row.len >= RECENT_CAP;
+    (len, total, more, reached)
 }
 
 /// Provider identities are tagged: a listing key cannot collide with an identifier that
@@ -1009,13 +1064,29 @@ impl<'a> HubsView<'a> {
     pub fn hub_count(self) -> usize { self.data.hubs.len() }
     pub fn hero_count(self) -> usize { self.data.heroes.len() }
     pub fn hub(self, index: usize) -> Option<HubRef<'a>> {
+        self.hub_with(index, true)
+    }
+    /// The row as the store holds it, past [`RECENT_CAP`]: what the paging tests walk.
+    #[cfg(test)]
+    pub(crate) fn hub_uncapped(self, index: usize) -> Option<HubRef<'a>> {
+        self.hub_with(index, false)
+    }
+    fn hub_with(self, index: usize, cap: bool) -> Option<HubRef<'a>> {
         let row = self.data.hubs.get(index)?;
-        let end = row.start.checked_add(row.len)?;
+        let (len, total, more, reached) = if cap { capped(row) } else { (row.len, row.total, row.more, false) };
+        let end = row.start.checked_add(len)?;
+        let items = self.data.items.get(row.start..end)?;
+        let see_all = (reached && !more).then(|| {
+            if row.hub_id == MUSIC_ROW_ID || row.hub_id == "home.music.recent" { return Some(SeeAll::Music); }
+            let shows = recent_shows(&row.hub_id)?;
+            let first = items.iter().find(|m| m.sec != 0)?;
+            Some(SeeAll::Library { sid: first.sid, sec: first.sec, shows })
+        }).flatten();
         Some(HubRef {
             identity: stable_hub_identity(row, &self.data.items),
-            title: &row.title, source: &row.source, total: row.total,
-            offset: row.offset, more: row.more, epoch: row.epoch,
-            items: self.data.items.get(row.start..end)?,
+            title: &row.title, source: &row.source, total,
+            offset: row.offset, more, epoch: row.epoch,
+            items, see_all,
         })
     }
     pub fn hero(self, index: usize) -> Option<HeroRef<'a>> {
@@ -4958,3 +5029,42 @@ mod sort_info_tests {
 #[cfg(test)]
 #[path = "pms/captured_inputs_tests.rs"]
 mod captured_inputs_tests;
+
+#[cfg(test)]
+mod recent_cap_tests {
+    use super::*;
+
+    fn row(id: &str, total: usize, offset: usize, len: usize, more: bool) -> HubRow {
+        HubRow { title: String::new(), hub_id: id.into(), key: String::new(), source: String::new(),
+            total, start: 0, len, offset, more, epoch: 0 }
+    }
+
+    #[test]
+    fn a_long_recently_added_row_stops_at_the_cap() {
+        // Movies: Plex lists the whole library; the window holding 36..60 is cut at 50
+        let (len, total, more, reached) = capped(&row("home.movies.recent", 1770, 36, 24, true));
+        assert_eq!((len, total, more, reached), (14, RECENT_CAP, false, true));
+        // still short of the cap: it keeps paging
+        let (len, _, more, _) = capped(&row("home.movies.recent", 1770, 0, 24, true));
+        assert_eq!((len, more), (24, true));
+    }
+
+    #[test]
+    fn a_row_plex_already_capped_reaches_it_and_a_short_one_does_not() {
+        assert!(capped(&row("home.television.recent", 50, 26, 24, false)).3, "TV, which Plex stops at 50");
+        assert!(!capped(&row("home.television.recent", 30, 6, 24, false)).3, "a library of 30 has nothing more to see");
+        assert!(capped(&row(MUSIC_ROW_ID, 50, 0, 50, false)).3, "Amber's own albums row");
+    }
+
+    #[test]
+    fn other_rows_are_untouched() {
+        assert_eq!(capped(&row("movie.curated.2.1", 400, 100, 24, true)), (24, 400, true, false));
+    }
+
+    #[test]
+    fn see_all_names_the_library_of_the_newest_card_and_only_at_the_end() {
+        assert_eq!(recent_shows("home.movies.recent"), Some(false));
+        assert_eq!(recent_shows("show.recentlyadded.3"), Some(true));
+        assert_eq!(recent_shows("home.photos.recent"), None);
+    }
+}

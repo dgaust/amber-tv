@@ -1393,7 +1393,7 @@ impl LibraryScreen {
                     epoch: section.epoch, sid: section.identity.sid, section: section.identity.key,
                 }).unwrap_or(*target);
                 let action = match edit {
-                    QueryEdit::Sort { key, desc } => GridAction::Sort { key: key.clone(), desc: *desc },
+                    QueryEdit::Sort { key, desc } | QueryEdit::SortOnce { key, desc } => GridAction::Sort { key: key.clone(), desc: *desc },
                     QueryEdit::Unwatched(desired) => GridAction::Unwatched { desired: *desired },
                     QueryEdit::Genre(id) => GridAction::Genre { id: id.clone() },
                     QueryEdit::LibraryType(kind) => GridAction::LibraryType(*kind),

@@ -637,6 +637,9 @@ struct SecState {
     sorts: Arc<Vec<SortEntry>>,
     genres: Arc<Vec<GenreEntry>>,
     genres_done: bool, // a genre fetch LANDED (even empty) — kick_genres won't ask again
+    /// Amber: an order asked for before the sort menu landed (`QueryEdit::SortOnce`); the first
+    /// page is read in it in place of the remembered sort, and it is dropped once the menu lands.
+    pending_sort: Option<(String, bool)>,
     /// Is the live sort the viewer's CHOICE rather than merely what a failed restore left? False
     /// only after a first page that was asked to restore the saved sort and could not tell
     /// whether it had (the re-ask failed, or no menu came back): the library then shows the
@@ -893,6 +896,7 @@ impl Default for SecState {
             sorts: Arc::default(),
             genres: Arc::default(),
             genres_done: false,
+            pending_sort: None,
             sort_resolved: true,
             genre_resolved: true,
             letters: Arc::default(),
@@ -1758,8 +1762,11 @@ impl BrowseState {
         }
         let section = self.sections.get(i)?;
         let machine = &self.sources.get(section.src)?.machine_id;
-        let view = self.view_memory.get(machine, section.key)?;
         let primary = state.library_type == LibraryType::Primary;
+        if let Some(sort) = state.pending_sort.clone().filter(|_| primary) {
+            return Some(Restore { kind: section.kind, library_type: state.library_type, sort: Some(sort), genre: None });
+        }
+        let view = self.view_memory.get(machine, section.key)?;
         let sort = if primary {
             view.primary_sort()
         } else if view.listing == state.library_type.wire() {
@@ -1977,6 +1984,15 @@ impl BrowseState {
                             self.note_view_choice(index, ViewField::Sort);
                         }
                         landed
+                    }
+                    Some(QueryEdit::SortOnce { key, desc }) => {
+                        if self.sorts().is_empty() {
+                            let Some(state) = self.states.get_mut(index) else { return false };
+                            state.pending_sort = Some((key, desc));
+                            true
+                        } else {
+                            self.set_sort_by_key(&key, desc)
+                        }
                     }
                     Some(QueryEdit::Unwatched(on)) => {
                         let landed = self.set_unwatched(on);
@@ -3267,6 +3283,7 @@ impl BrowseState {
                                             }
                                         }
                                         state.sorts = Arc::new(sorts);
+                                        state.pending_sort = None;
                                         state.sort_resolved = result.resolved.sort;
                                         state.genre_resolved = result.resolved.genre;
                                     }
