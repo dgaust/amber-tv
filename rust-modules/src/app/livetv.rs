@@ -616,6 +616,57 @@ pub(crate) fn playing_live() -> bool {
     plx_media::route::timeline_identity().is_some_and(|(rk, _)| rk.starts_with("/livetv/sessions/"))
 }
 
+/// Amber: the wall-clock moment (ms) the playing live session's position 0 stands for, by playback
+/// generation. Taken the first time the session reports a position, when it plays at the live edge.
+static ANCHOR: Mutex<Option<(u32, i64)>> = Mutex::new(None);
+
+/// Amber: the HUD's playbar for a live channel: where the picture is in the programme it shows and
+/// that programme's length, both in ns, and the programme's end (unix seconds). `playback` is the
+/// session's generation and `playpos_ns` its position; `None` before it reports one or with no
+/// airing in the guide for that moment.
+pub(crate) fn programme_bar(playback: u32, playpos_ns: i64, now_ms: i64) -> Option<(i64, i64, i64)> {
+    if playpos_ns <= 0 { return None; }
+    let zero_ms = {
+        let mut anchor = ANCHOR.lock().unwrap_or_else(|e| e.into_inner());
+        match *anchor {
+            Some((id, at)) if id == playback => at,
+            _ => {
+                let at = now_ms - playpos_ns / 1_000_000;
+                *anchor = Some((playback, at));
+                at
+            }
+        }
+    };
+    let watched_s = (zero_ms + playpos_ns / 1_000_000) / 1000;
+    let (begins, ends) = with(|s| {
+        let (channel, _) = s.playing.as_ref()?;
+        s.grid.iter().find(|p| p.channel == *channel && p.begins <= watched_s && watched_s < p.ends)
+            .map(|p| (p.begins, p.ends))
+    })?;
+    let (pos, dur) = bar_of(begins, ends, zero_ms + playpos_ns / 1_000_000);
+    Some((pos, dur, ends))
+}
+
+/// Pure: a programme airing `begins..ends` (unix seconds) watched at `watched_ms` as a playbar
+/// `(position, length)` in ns, the position held inside the programme.
+fn bar_of(begins: i64, ends: i64, watched_ms: i64) -> (i64, i64) {
+    let dur = (ends - begins).max(0) * 1_000_000_000;
+    let pos = ((watched_ms - begins * 1000) * 1_000_000).clamp(0, dur);
+    (pos, dur)
+}
+
+#[cfg(test)]
+mod bar_tests {
+    #[test]
+    fn a_programme_half_watched_is_half_a_bar() {
+        // a 30-minute show that began at 1000 s, watched 15 minutes in
+        let (pos, dur) = super::bar_of(1000, 2800, (1000 + 900) * 1000);
+        assert_eq!((pos, dur), (900 * 1_000_000_000, 1800 * 1_000_000_000));
+        assert_eq!(super::bar_of(1000, 2800, 500 * 1000).0, 0, "held at the start");
+        assert_eq!(super::bar_of(1000, 2800, 9_000 * 1000).0, dur, "held at the end");
+    }
+}
+
 /// Amber: CH+ / CH- while a live channel plays - tune the next or previous channel that has an
 /// airing now, in the guide's order, wrapping. The tune replaces the playing session when it lands
 /// (`take_ready`); the tuning screen names the channel meanwhile. True when a change was started

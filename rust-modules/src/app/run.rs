@@ -698,20 +698,37 @@ fn hud_model(
     } else {
         None
     };
+    let playback_id = plx_media::route::playback_trace_generation();
+    let mut seek_display_ns = plx_media::player::seek_display_ns(ps).unwrap_or(-1);
+    let (mut shown_pos, mut shown_dur, mut end_time, mut shown_scrub) =
+        (playpos_ns, duration_ns.unwrap_or(0), projected_end_time, scrub_ns);
+    // Amber: a live channel's bar is the programme on screen: how far into it the picture is, its
+    // whole length, and its end as the finish time. Display only: a seek still reads the session.
+    if super::livetv::playing_live() {
+        if let Some((pos, dur, ends)) = clock::unix_ms()
+            .and_then(|now| super::livetv::programme_bar(playback_id, playpos_ns, now)) {
+            let shift = pos - playpos_ns;
+            shown_pos = pos;
+            shown_dur = dur;
+            if shown_scrub >= 0 { shown_scrub = (shown_scrub + shift).clamp(0, dur); }
+            if seek_display_ns >= 0 { seek_display_ns = (seek_display_ns + shift).clamp(0, dur); }
+            end_time = if live_clock_and_lane && plx_media::route::hud_end_time() { clock::local_end_time(ends) } else { None };
+        }
+    }
     plx_appkit::player_hud::model::HudModel {
         paused: viewer_paused,
         marker_prefs: Default::default(),
-        playback_id: plx_media::route::playback_trace_generation(),
+        playback_id,
         advancing,
         seeking,
         covered: false,
         skip_progress: None,
         is_episode,
-        end_time: projected_end_time,
-        scrub_ns,
-        playpos_ns,
-        seek_display_ns: plx_media::player::seek_display_ns(ps).unwrap_or(-1),
-        duration_ns: duration_ns.unwrap_or(0),
+        end_time,
+        scrub_ns: shown_scrub,
+        playpos_ns: shown_pos,
+        seek_display_ns,
+        duration_ns: shown_dur,
         loading,
         sub_size: plx_media::route::subtitle_size(),
         sub_position: plx_media::route::subtitle_position(),
@@ -2300,7 +2317,8 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         // floor at step 4), so the whole batch goes to Home on the next frame.
         super::playback::return_hold_inputs(app, fr.now);
         live_channel_keys(app);
-        live_guide_key(app, fr.now);
+        // Amber: OK on a live picture now shows the playback controls, like any other video;
+        // BACK still goes to the guide (`PlayerReq::BackOut`).
         if super::livetv::take_promote() && matches!(app.route(), AppArg::LiveTv) {
             // the picture goes full screen in this frame, not a frame after the page has left
             live_video_release(app);
@@ -10198,27 +10216,6 @@ fn live_orphan_stop(app: &mut super::App) {
     super::livetv::forget_box();
     super::playback::exit_player_with(&mut app.player, &mut app.adapters.player, &mut app.repause_at,
         &mut app.refresh_hubs, &mut app.pages, false);
-}
-
-/// Amber: OK on a live channel's picture goes to the guide, the channel still playing in its box (BACK does the same
-/// from the player page itself). Taken only when nothing else is up, and every edge of the key, so the release cannot
-/// leak through.
-fn live_guide_key(app: &mut super::App, now: u32) {
-    use plx_machine::machine::InputKind;
-    if !matches!(app.route(), AppArg::Player) || !super::livetv::playing_live() { return; }
-    if app.pages.surface_up() || super::bridge::player_section_up(&app.pages) { return; }
-    // with the transport on screen, OK is the focused control's (pause, the track menu, ...)
-    let hud = super::bridge::player(&app.pages).is_some_and(|p| p.hud_up(&app.player.session, now));
-    if hud { return; }
-    let mut open = false;
-    app.inputs.retain(|ev| match ev.kind {
-        InputKind::Key { sym, wcode, edge, .. } if plx_ui::consts::classify(sym, wcode) == plx_ui::consts::Key::Ok => {
-            if matches!(edge, plx_machine::machine::Edge::Down) { open = true; }
-            false
-        }
-        _ => true,
-    });
-    if open { super::playback::demote_live_player(&mut app.pages); }
 }
 
 /// Amber: while a live channel plays, the remote's CH+ / CH- change channel (`livetv::change_channel`)
