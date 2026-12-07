@@ -477,6 +477,8 @@ pub(crate) fn publish_on_now(now: i64) {
                 thumb: if p.thumb.is_empty() { c.thumb.clone() } else { p.thumb.clone() },
                 art: p.art.clone(),
                 dur_ns: (p.ends - p.begins) * 1_000_000_000,
+                // how far in it is, so the card reads the time left and wears a progress bar
+                resume_ms: (now - p.begins).max(0) * 1000,
                 ..Default::default()
             }))
         }).collect()
@@ -498,6 +500,8 @@ pub(crate) fn publish_on_now(now: i64) {
                 thumb: if c.thumb.is_empty() { p.thumb.clone() } else { c.thumb.clone() },
                 art: p.art.clone(),
                 dur_ns: (p.ends - p.begins) * 1_000_000_000,
+                // how far in it is, so the card reads the time left and wears a progress bar
+                resume_ms: (now - p.begins).max(0) * 1000,
                 ..Default::default()
             })
         }).collect()

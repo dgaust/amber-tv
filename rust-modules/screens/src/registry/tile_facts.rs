@@ -41,6 +41,9 @@ pub fn caption_facts(item: &PmsMovie) -> CaptionFacts {
         season: season.then(|| (u32::try_from(item.season_index).unwrap_or(0), item.title.clone())),
         year: Some(item.year),
         duration_min: u32::try_from(item.dur_ns / 60_000_000_000).ok(),
+        // Amber: a programme on Live TV is captioned by the time it has left ("15m left")
+        view_offset_min: item.rk.starts_with(plx_data::pms::LIVE_KEY_PREFIX)
+            .then(|| u32::try_from(item.resume_ms / 60_000).ok()).flatten(),
         genre: item.genre.clone(),
         video_resolution: item.video_resolution.clone(),
         hdr: item.hdr,
@@ -273,6 +276,18 @@ mod tests {
         assert_eq!((f.thumb, f.still, f.art), ("/poster", "/still", "/art"));
         assert_eq!((f.year, f.season_index, f.ep_index, f.child_count), (1999, 2, 5, 7));
         assert_eq!(f.kind, TileKind::Episode);
+    }
+
+    /// Amber: a programme on Live TV is captioned by the minutes it has left; a started film
+    /// elsewhere keeps its length.
+    #[test]
+    fn a_live_programme_is_captioned_by_its_time_left() {
+        let live = PmsMovie { rk: format!("{}7", plx_data::pms::LIVE_KEY_PREFIX), dur_ns: 29 * 60 * 1_000_000_000,
+            resume_ms: 14 * 60 * 1000 + 30_000, ..Default::default() };
+        let facts = caption_facts(&live);
+        assert_eq!((facts.duration_min, facts.view_offset_min), (Some(29), Some(14)));
+        let film = PmsMovie { rk: "123".into(), ..live };
+        assert_eq!(caption_facts(&film).view_offset_min, None);
     }
 
     /// The facts carry the row's own resume answer: a time left that is the runtime less the

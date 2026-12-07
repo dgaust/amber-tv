@@ -4333,7 +4333,11 @@ fn hero_line(hero: &PmsMovie) -> Option<HeroLine<'_>> {
         let year = i64::from(hero.year);
         let date = fmt::hero_date(if is_episode { &hero.aired } else { "" }, year);
         let ms = hero.dur_ns / 1_000_000;
-        let length = if ms >= 60_000 {
+        // Amber: a programme on Live TV reads the time it has left, not its whole length
+        let live = hero.rk.starts_with(plx_data::pms::LIVE_KEY_PREFIX) && hero.resume_ms > 0 && hero.resume_ms < ms;
+        let length = if live {
+            fmt::time_left(ms - hero.resume_ms)
+        } else if ms >= 60_000 {
             fmt::duration(ms)
         } else if is_show && hero.child_count > 0 {
             msg::browse_detail_seasons(hero.child_count)
