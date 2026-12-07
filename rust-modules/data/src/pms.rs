@@ -1016,6 +1016,21 @@ fn recent_shows(hub_id: &str) -> Option<bool> {
     else { None }
 }
 
+/// Amber: the library a Recently Added row's "See all" card opens. Home's own rows mix every
+/// library of a kind (Movies and Kids Movies), so it is the one holding most of the row's cards;
+/// a tie goes to the library of the newest of them.
+fn main_library(items: &[Arc<PmsMovie>]) -> Option<(ServerId, i64)> {
+    let mut counts: Vec<((ServerId, i64), usize)> = Vec::new();
+    for m in items.iter().filter(|m| m.sec != 0) {
+        match counts.iter_mut().find(|(k, _)| *k == (m.sid, m.sec)) {
+            Some((_, n)) => *n += 1,
+            None => counts.push(((m.sid, m.sec), 1)),
+        }
+    }
+    let best = counts.iter().map(|&(_, n)| n).max()?;
+    counts.into_iter().find(|&(_, n)| n == best).map(|(k, _)| k)
+}
+
 /// A row's window as Home shows it: `(len, total, more, reached)`. A Recently Added row (Plex's or
 /// Amber's albums) is cut at [`RECENT_CAP`]: no card past it, no ask for one, and `reached` once its
 /// listing holds at least that many.
@@ -1079,8 +1094,8 @@ impl<'a> HubsView<'a> {
         let see_all = (reached && !more).then(|| {
             if row.hub_id == MUSIC_ROW_ID || row.hub_id == "home.music.recent" { return Some(SeeAll::Music); }
             let shows = recent_shows(&row.hub_id)?;
-            let first = items.iter().find(|m| m.sec != 0)?;
-            Some(SeeAll::Library { sid: first.sid, sec: first.sec, shows })
+            let (sid, sec) = main_library(items)?;
+            Some(SeeAll::Library { sid, sec, shows })
         }).flatten();
         Some(HubRef {
             identity: stable_hub_identity(row, &self.data.items),
@@ -5059,6 +5074,18 @@ mod recent_cap_tests {
     #[test]
     fn other_rows_are_untouched() {
         assert_eq!(capped(&row("movie.curated.2.1", 400, 100, 24, true)), (24, 400, true, false));
+    }
+
+    #[test]
+    fn see_all_opens_the_library_holding_most_of_a_mixed_row() {
+        let sid = ServerId::from_raw(0);
+        let card = |sec: i64| { let mut m = PmsMovie::default(); m.sid = sid; m.sec = sec; Arc::new(m) };
+        // Kids Movies (7) has the newest card, Movies (3) most of the row.
+        let row = [card(7), card(3), card(3), card(0), card(7), card(3)];
+        assert_eq!(main_library(&row), Some((sid, 3)));
+        // A tie goes to the newest card's library.
+        assert_eq!(main_library(&row[..2]), Some((sid, 7)));
+        assert_eq!(main_library(&[card(0)]), None);
     }
 
     #[test]
