@@ -2928,6 +2928,24 @@ pub fn rail_cell(i: usize, n: usize) -> Rect {
     let h = (pitch - RAIL_GAP_MIN).min(RAIL_CELL);
     Rect::new(RAIL_X, RAIL_TOP + i as f32 * pitch + (RAIL_CELL - h) * 0.5, RAIL_CELL, h)
 }
+/// Amber: how wide the sidebar answers the pointer: the open panel while it is open, else the
+/// closed column.
+pub fn rail_hit_width(open: f32) -> f32 {
+    if open > 0.02 { RAIL_OPEN_W } else { RAIL_COL_W }
+}
+
+/// Amber: where the pointer answers for sidebar entry `i` of `n`: the whole row of the column (its
+/// name as well as its mark) and half the air to each neighbour, so a pointer anywhere on the
+/// column is over an entry and never over the page beneath it.
+pub fn rail_hit(i: usize, n: usize, width: f32) -> Rect {
+    let cell = rail_cell(i, n);
+    let above = if i > 0 { (cell.y - rail_cell(i - 1, n).y - rail_cell(i - 1, n).h) * 0.5 }
+        else if n > 1 { (rail_cell(1, n).y - cell.y - cell.h) * 0.5 } else { 0.0 };
+    let below = if i + 1 < n { (rail_cell(i + 1, n).y - cell.y - cell.h) * 0.5 } else { above };
+    let (above, below) = (above.max(0.0), below.max(0.0));
+    Rect::new(0.0, cell.y - above, width, cell.h + above + below)
+}
+
 /// The tightest the column packs: a cell still holds its mark with air above and below.
 pub const RAIL_PITCH_MIN: f32 = 50.0;
 /// The least air between two cells.
@@ -7042,6 +7060,25 @@ pub fn overscan_rects(out: &mut Vec<(&'static str, Rect)>) {
 mod overscan_strip_tests {
     use super::*;
 
+    /// Amber: the pointer answers anywhere along the sidebar's column: each entry's hit row covers
+    /// its mark, runs on across the name, and meets the next one with no gap between them.
+    #[test]
+    fn the_sidebars_pointer_rows_tile_the_column() {
+        for n in [4usize, 9, 14] {
+            let w = rail_hit_width(0.0);
+            assert_eq!(w, RAIL_COL_W);
+            assert_eq!(rail_hit_width(1.0), RAIL_OPEN_W, "the open panel is hit across its width");
+            for i in 0..n {
+                let (cell, hit) = (rail_cell(i, n), rail_hit(i, n, w));
+                assert!(hit.x <= cell.x && hit.x + hit.w >= cell.x + cell.w && hit.y <= cell.y && hit.y + hit.h >= cell.y + cell.h);
+                if i + 1 < n {
+                    let next = rail_hit(i + 1, n, w);
+                    assert!((hit.y + hit.h - next.y).abs() < 0.01, "entries {i}/{} meet: {hit:?} {next:?}", i + 1);
+                }
+            }
+        }
+    }
+
     #[test]
     #[ignore = "Amber: the navigation is a sidebar down the left edge, not upstream's top bar (owner, 2026-11-17)"]
     fn six_stops_do_not_scroll_and_the_drawn_track_clears_the_overscan_rect() {
@@ -7971,12 +8008,14 @@ fn tab_members_at(widths: &[f32], keys: &[u32], scroll: f32, target: f32,
     debug_assert_eq!(widths.len(), keys.len());
     let drawn = tab_geometry(widths, scroll);
     let resting = tab_geometry(widths, target);
+    let wide = rail_hit_width(rail_open_amount());
     for (i, (_, &elem)) in widths.iter().zip(keys).enumerate() {
         out.push(crate::containers::tabs::StripMember {
             elem,
             drawn: drawn.pill(i),
             target: resting.pill(i),
             clip: drawn.clip,
+            hit: Some(rail_hit(i, widths.len(), wide)),
         });
     }
 }

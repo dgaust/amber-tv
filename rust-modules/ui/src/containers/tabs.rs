@@ -42,11 +42,15 @@ pub struct StripMember<K> {
     pub drawn: Rect,
     pub target: Rect,
     pub clip: Rect,
+    /// Amber: where the POINTER answers for this member, when that is more than the member's own
+    /// rect (the sidebar's entries answer across the column and the air between them). `None`
+    /// answers on `drawn`. Pointer only: focus geometry and the ring read `drawn`.
+    pub hit: Option<Rect>,
 }
 
 impl<K> StripMember<K> {
     pub fn new(elem: K, rect: Rect) -> Self {
-        Self { elem, drawn: rect, target: rect, clip: Rect::FULL }
+        Self { elem, drawn: rect, target: rect, clip: Rect::FULL, hit: None }
     }
 }
 

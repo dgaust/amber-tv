@@ -1591,11 +1591,16 @@ where
         let Some(inst) = entry.inst.as_ref().filter(|i| i.screen.hit_source() == HitSource::Engine) else { return Vec::new() };
         let Some(bar) = chrome_presented::<H>(navigation, &*inst.screen) else { return Vec::new() };
         let hover = if inst.screen.strip_reachable() { super::screen::Hover::Focus } else { super::screen::Hover::Ignore };
-        nav.tabs.strip.iter().map(|member| Stop {
-            key: FocusKey { entry: entry.id, elem: member.elem },
-            rect: bar.chrome_rect(member.drawn), rest_rect: bar.chrome_rect(member.target),
-            clip: bar.chrome_rect(member.clip),
-            hover, activate: Activate::Direct,
+        nav.tabs.strip.iter().map(|member| {
+            let (rect, clip) = match member.hit {
+                Some(hit) => (bar.chrome_rect(hit), bar.chrome_rect(hit)),
+                None => (bar.chrome_rect(member.drawn), bar.chrome_rect(member.clip)),
+            };
+            Stop {
+                key: FocusKey { entry: entry.id, elem: member.elem },
+                rect, rest_rect: bar.chrome_rect(member.target), clip,
+                hover, activate: Activate::Direct,
+            }
         }).collect()
     }
 
