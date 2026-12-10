@@ -1587,6 +1587,18 @@ impl Bridge {
         }
     }
 
+    /// Amber: a pointer click on a sidebar entry, taken as the OK it stands for on the key path
+    /// ([`Self::rail_edit_key`], [`Self::rail_nav_key`]): the pages that do not route the strip's
+    /// presses themselves (the Live TV guide, the item pages, Music, Settings) and the "Edit
+    /// sidebar" entry (no page routes that) otherwise ignored the click. `true` when it was taken;
+    /// a click on an entry the page routes itself goes on to the page as usual.
+    pub(crate) fn rail_click(&mut self, d: &mut Dispatcher<AppHost>, x: f32, y: f32) -> bool {
+        let Some(key) = d.input.hit.top_at(x, y).map(|s| s.key) else { return false };
+        if key.elem < plx_ui::dispatch::STRIP_BASE || d.nav.top_page().map(|e| e.id) != Some(key.entry) { return false; }
+        if Self::home_focus(d) != Some(key) { d.set_focus(Some(key)); }
+        self.rail_edit_key(d, plx_ui::consts::Key::Ok) || self.rail_nav_key(d, plx_ui::consts::Key::Ok)
+    }
+
     /// Amber: OK on a sidebar entry from a page that does not route the strip itself (the item
     /// pages: detail, person, collection; the Live TV guide), sent where the tab pages send it.
     pub(crate) fn rail_nav_key(&mut self, d: &mut Dispatcher<AppHost>, key: plx_ui::consts::Key) -> bool {

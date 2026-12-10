@@ -124,6 +124,13 @@ pub enum LiveTvOut {
 }
 
 const ELEM: u32 = 1;
+/// Amber: the pointer's stops. The page is one focus element ([`ELEM`]); these are what a click
+/// picks, never what focus lands on.
+const E_VIDEO: u32 = 2;
+const E_TAB_GUIDE: u32 = 3;
+const E_TAB_RECS: u32 = 4;
+const E_CELL: u32 = 0x10_0000;
+const E_REC: u32 = 0x20_0000;
 /// The recording mark.
 const REC_RED: [f32; 4] = [0.93, 0.27, 0.27, 1.0];
 /// Group 0: the group a page's fresh entry seats focus in, so opening the guide lands in it.
@@ -724,6 +731,82 @@ impl LiveTvScreen {
         }
     }
 
+    /// Amber: the pointer's stops: the two tabs, the playing channel's box, and every visible
+    /// programme (or recording line). A click picks one (`pick`); none of them takes focus by hover.
+    fn record_stops<H: ContentLike>(&self, f: &mut DrawFrame<'_, '_, H>, p: Painter, video: bool) {
+        use plx_ui::screen::{Activate, Hover, Stop};
+        let add = |f: &mut DrawFrame<'_, '_, H>, elem: u32, rect: Rect| {
+            f.stop(p, Stop { key: FocusKey { entry: self.entry, elem }, rect, rest_rect: rect, clip: Rect::FULL,
+                hover: Hover::Ignore, activate: Activate::Direct });
+        };
+        let (_, layout) = self.header(f.measure);
+        for (i, item) in layout.items.iter().take(2).enumerate() {
+            add(f, if i == 0 { E_TAB_GUIDE } else { E_TAB_RECS }, item.plate);
+        }
+        if video {
+            let mut b = Self::video_box();
+            b.x -= plx_ui::widgets::PAGE_SHIFT_CLOSED;
+            add(f, E_VIDEO, b);
+        }
+        let visible = rows_visible();
+        if self.recs {
+            for k in self.rec_first..(self.rec_first + visible).min(self.model.recs.len()) {
+                let y = GRID_Y + (k - self.rec_first) as f32 * (ROW_H + ROW_GAP);
+                add(f, E_REC | k as u32, Rect::new(X0, y, RIGHT - X0, ROW_H));
+            }
+            return;
+        }
+        for r in self.first_row..(self.first_row + visible).min(self.model.rows.len()) {
+            for (i, s) in self.model.rows[r].slots.iter().enumerate() {
+                if s.ends <= self.window || s.begins >= self.window + WINDOW_S || i < self.first_live(r) { continue; }
+                let x = self.x_of(s.begins).max(X0);
+                let w = self.x_of(s.ends).min(RIGHT) - x - CELL_GAP;
+                if w < 4.0 { continue; }
+                add(f, E_CELL | ((r as u32) << 10) | i as u32, Rect::new(x, self.row_y(r), w, ROW_H));
+            }
+        }
+    }
+
+    /// Amber: a click on one of [`Self::record_stops`]'s stops. A programme is selected, and
+    /// tuned as OK would when it is on now; a tab shows its view; the box takes the channel full
+    /// screen. Focus comes to the page as the click lands.
+    fn pick<H: ContentLike>(&mut self, e: u32, holds: bool, fx: &mut Effects<'_, H>) -> Handled {
+        if self.moving { return Handled::Yes; }
+        let ok = match e {
+            E_TAB_GUIDE | E_TAB_RECS => {
+                let recs = e == E_TAB_RECS;
+                if recs && !self.recs { self.rec_sel = 0; self.rec_first = 0; }
+                self.recs = recs;
+                self.tabs = true;
+                self.on_video = false;
+                false
+            }
+            E_VIDEO if self.model.video => { self.tabs = false; self.on_video = true; true }
+            e if e & 0xfff0_0000 == E_REC => {
+                let k = (e & 0xf_ffff) as usize;
+                if k >= self.model.recs.len() { return Handled::Yes; }
+                self.recs = true; self.tabs = false; self.on_video = false; self.rec_sel = k;
+                false
+            }
+            e if e & 0xfff0_0000 == E_CELL => {
+                let (r, i) = (((e & 0xf_ffff) >> 10) as usize, (e & 0x3ff) as usize);
+                if self.model.rows.get(r).is_none_or(|row| i >= row.slots.len()) { return Handled::Yes; }
+                self.recs = false; self.tabs = false; self.on_video = false;
+                self.row = r;
+                self.slot = i;
+                self.follow();
+                true
+            }
+            _ => return Handled::No,
+        };
+        if !holds {
+            fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(ScreenEvent::Enter(Enter::Fresh {
+                focus: FocusTarget::Elem(FocusKey { entry: self.entry, elem: ELEM }) }))));
+        }
+        fx.invalidate(Provenance::Input);
+        if ok { self.key_press(Key::Ok, fx) } else { Handled::Yes }
+    }
+
     fn draw_status(&self, p: Painter) {
         let text = match self.model.status {
             LiveStatus::Loading => "Loading the guide\u{2026}",
@@ -770,6 +853,7 @@ impl<H: ContentLike> Machine<H> for LiveTvScreen {
             }
             // OK on a control commits as a press (or, by pointer, an activation)
             ScreenEvent::Activate(e) if *e == ELEM => self.key_press(Key::Ok, fx),
+            ScreenEvent::Activate(e) if *e != ELEM && *e < plx_ui::dispatch::STRIP_BASE => self.pick(*e, holds, fx),
             ScreenEvent::PressCommit(_) if holds => self.key_press(Key::Ok, fx),
             // INFO, or a held OK: record the focused airing's show (or cancel its rule)
             ScreenEvent::PressHold(_) if holds && (self.tabs || self.moving) => Handled::Yes,
@@ -915,6 +999,7 @@ impl<H: ContentLike> Screen<H> for LiveTvScreen {
             let (page, layout) = self.header(f.measure);
             page.draw_with(p, &layout, &self.hcaps, self.hpop.scale_with(0, f.press), None, &HeaderSwap::new());
         }
+        self.record_stops(f, p, video);
         if self.recs {
             self.draw_recs(p, holds && !self.tabs);
             return;

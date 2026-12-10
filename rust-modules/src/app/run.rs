@@ -1730,6 +1730,15 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
                 app.rec.input(super::recorder::enc_pointer("click", cx as i32, cy as i32));
             }
         }
+        // Amber: a click on a sidebar entry the page does not route itself (and on "Edit sidebar")
+        // is the OK of the key path
+        if app.boot_initial.is_none() {
+            let (cx, cy) = ptr_xy(&app.ev);
+            if app.bridge.rail_click(&mut app.pages, cx, cy) {
+                app.note_presentation_damage(plx_machine::present::Provenance::Lifecycle);
+                return;
+            }
+        }
         // The button is DOWN from here until its up, which is the whole of what the pointer
         // machine now records about it: motion in that window is a DRAG (§7.5) rather than a
         // move, and the idle-cursor hide below leaves a held pointer alone.
