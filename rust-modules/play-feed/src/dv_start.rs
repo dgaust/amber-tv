@@ -59,6 +59,32 @@ pub struct Landing {
     pub key: c_int,
     /// An in-place seek of a live Engine (a native Seek or the Segment path), not an Engine's start.
     pub in_place: bool,
+    /// The keyframe's access unit is Annex B video with a picture and no Dolby Vision RPU (NAL 62):
+    /// the file's header says Dolby Vision but its stream carries nothing for the panel to apply
+    /// ([`hevc_au_lacks_rpu`]). The television's Dolby Vision demuxer faults on such a stream.
+    pub no_rpu: bool,
+}
+
+/// An access unit as the Feed queues it (Annex B, each NAL behind a start code) that holds a picture
+/// but no Dolby Vision RPU. A stream that does not open with a four-byte start code (AV1, VP9, a
+/// different framing) is not judged: `false`. The RPU is HEVC `UNSPEC62` (`ff::HEVC_NAL_DV_RPU`).
+pub fn hevc_au_lacks_rpu(au: &[u8]) -> bool {
+    if !au.starts_with(&[0, 0, 0, 1]) {
+        return false;
+    }
+    let (mut picture, mut rpu) = (false, false);
+    let mut i = 0usize;
+    while i + 3 < au.len() {
+        if au[i] == 0 && au[i + 1] == 0 && au[i + 2] == 1 {
+            let t = (au[i + 3] >> 1) & 0x3f;
+            picture |= t < 32;
+            rpu |= t == 62;
+            i += 3;
+        } else {
+            i += 1;
+        }
+    }
+    picture && !rpu
 }
 
 /// What the Feed knows this tick.
@@ -87,6 +113,11 @@ pub enum Cause {
     Row,
     /// No position update followed the landing keyframe: how long the clock ran, and the video accepted.
     NoPositionUpdate { silent_ms: u32, accepted_ns: i64 },
+    /// The landing keyframe carries no Dolby Vision RPU: the file is tagged Dolby Vision but its
+    /// metadata was stripped (a re-mux or an optimised copy keeps the header box and drops the NAL),
+    /// and a declared stream like that makes the television's demuxer fault (SIGSEGV in
+    /// `libdv_ves_dmx_m.so`, measured on an OLED65B9 / webOS 4.10.2).
+    NoRpu,
 }
 
 /// A withdrawal the player executes (`Withdrawal::to_contract`): withdraw on the route, then reload once
@@ -141,6 +172,10 @@ impl Cause {
                 keyframe(kf_pts, nal),
                 accepted_ns / 1_000_000
             ),
+            Cause::NoRpu => format!(
+                "{} carries no Dolby Vision RPU (NAL 62): the file is tagged Dolby Vision but has no metadata to apply",
+                keyframe(kf_pts, nal)
+            ),
         }
     }
 }
@@ -167,7 +202,9 @@ impl Report {
     pub fn line(&self) -> String {
         let tail = "a Profile 5 direct play or a remux that copies the video is not withdrawn";
         match self.cause {
-            Cause::Row => format!("dv: {}: {tail}; fed as before", self.cause.what(self.kf_pts, self.nal)),
+            Cause::Row | Cause::NoRpu => {
+                format!("dv: {}: {tail}; fed as before", self.cause.what(self.kf_pts, self.nal))
+            }
             Cause::NoPositionUpdate { .. } => {
                 let row = if self.row { ", a firmware whose splitter takes only an IDR first" } else { "" };
                 format!("dv: {}{row}: {tail}; nothing changed", self.cause.what(self.kf_pts, self.nal))
@@ -276,13 +313,20 @@ impl Guard {
         self.spent = false;
         let nal = crate::aq::hevc_irap_not_idr(l.key);
         let predicted = self.row == DvFirstPicture::IdrOnly && nal.is_some();
-        match (self.mode, predicted) {
-            (Mode::Act, true) => {
-                let w = self.withdrawal(l, Cause::Row);
+        // A stream with no RPU outranks the splitter's row: it is wrong on every firmware, and the base
+        // layer it falls back to is the whole picture.
+        let cause = if l.no_rpu {
+            Some(Cause::NoRpu)
+        } else {
+            predicted.then_some(Cause::Row)
+        };
+        match (self.mode, cause) {
+            (Mode::Act, Some(cause)) => {
+                let w = self.withdrawal(l, cause);
                 self.pending = Some(w);
                 Step::Withdraw(w)
             }
-            (Mode::ReportOnly, true) => Step::Report(self.report(l, Cause::Row)),
+            (Mode::ReportOnly, Some(cause)) => Step::Report(self.report(l, cause)),
             _ => Step::Quiet,
         }
     }
@@ -373,7 +417,7 @@ mod tests {
     const IDR: c_int = crate::aq::AU_KEY;
 
     fn landing(key: c_int) -> Landing {
-        Landing { kf_pts: KF, key, in_place: true }
+        Landing { kf_pts: KF, key, in_place: true, no_rpu: false }
     }
 
     /// A tick at `now` ms with every condition of the watch's clock met and no position update.
@@ -421,7 +465,7 @@ mod tests {
         }
         // A start with no seek armed has no target to carry.
         let mut plain = Guard::armed(Mode::Act, DvFirstPicture::IdrOnly, None);
-        let l = Landing { kf_pts: KF, key: CRA, in_place: false };
+        let l = Landing { kf_pts: KF, key: CRA, in_place: false, no_rpu: false };
         let w = Withdrawal { kf_pts: KF, nal: Some(21), armed_target: None, in_place: false, cause: Cause::Row };
         assert_eq!(plain.land(&l), Step::Withdraw(w));
     }
@@ -518,7 +562,7 @@ mod tests {
     #[test]
     fn dv_start_a_report_only_guard_reports_and_never_withdraws() {
         let mut g = Guard::armed(Mode::ReportOnly, DvFirstPicture::IdrOnly, None);
-        let l = Landing { kf_pts: KF, key: CRA, in_place: false };
+        let l = Landing { kf_pts: KF, key: CRA, in_place: false, no_rpu: false };
         let landing_report = Report { kf_pts: KF, nal: Some(21), row: true, cause: Cause::Row };
         assert_eq!(g.land(&l), Step::Report(landing_report), "the landing is reported once");
         assert!(!g.withdrawal_pending());
@@ -547,6 +591,61 @@ mod tests {
         assert_eq!(fired(&mut g, &all), []);
     }
 
+    /// One Annex B NAL: a four-byte start code, a two-byte HEVC header of `nal_type`, and a payload byte.
+    fn nal(nal_type: u8) -> Vec<u8> {
+        vec![0, 0, 0, 1, nal_type << 1, 1, 0xaa]
+    }
+
+    #[test]
+    fn dv_start_an_access_unit_is_judged_by_its_rpu_only_when_it_is_annex_b_video() {
+        let cat = |t: &[u8]| t.iter().flat_map(|&n| nal(n)).collect::<Vec<u8>>();
+        // VPS, SPS, PPS, SEI, IDR slice: a picture and no RPU (what the stripped .mp4 copies carry).
+        assert!(hevc_au_lacks_rpu(&cat(&[32, 33, 34, 39, 19])));
+        // The same with the RPU after the slice, as a Dolby Vision file carries it.
+        assert!(!hevc_au_lacks_rpu(&cat(&[32, 33, 34, 39, 19, 62])));
+        // Parameter sets only are no picture, so nothing is judged.
+        assert!(!hevc_au_lacks_rpu(&cat(&[32, 33, 34])));
+        // Anything that does not open on a four-byte start code is another framing: not judged.
+        assert!(!hevc_au_lacks_rpu(&[0x12, 0x00, 0x0a, 0x0b, 1, 2, 3]));
+        assert!(!hevc_au_lacks_rpu(&[]));
+        // A three-byte start code mid-unit still counts, and an RPU there is seen.
+        let mut au = nal(19);
+        au.extend_from_slice(&[0, 0, 1, 62 << 1, 1, 9]);
+        assert!(!hevc_au_lacks_rpu(&au));
+    }
+
+    #[test]
+    fn dv_start_a_landing_with_no_rpu_withdraws_whatever_its_keyframe_kind() {
+        let bare = |key| Landing { kf_pts: KF, key, in_place: true, no_rpu: true };
+        // An IDR on a set with no splitter row: nothing else would have withdrawn it.
+        let mut g = act(DvFirstPicture::AnyIrap);
+        let w = withdrawal(None, Cause::NoRpu);
+        assert_eq!(g.land(&bare(IDR)), Step::Withdraw(w));
+        assert!(g.withdrawal_pending(), "held for the driver, like a row withdrawal");
+        assert_eq!(g.take_withdrawal(), Some(w));
+        // It outranks the row: a CRA on an IDR-only set names the missing RPU, the cause that is
+        // wrong on every firmware.
+        let mut g = act(DvFirstPicture::IdrOnly);
+        assert_eq!(g.land(&bare(CRA)), Step::Withdraw(withdrawal(Some(21), Cause::NoRpu)));
+        // The reason the route logs says what the file is.
+        let why = withdrawal(None, Cause::NoRpu).why();
+        assert!(why.contains("no Dolby Vision RPU"), "{why}");
+    }
+
+    #[test]
+    fn dv_start_a_landing_with_no_rpu_is_reported_not_withdrawn_when_there_is_no_rung() {
+        // A Profile 5 direct play or a video copy cannot fall back to a base layer: say so, feed as before.
+        let mut g = Guard::armed(Mode::ReportOnly, DvFirstPicture::AnyIrap, None);
+        let l = Landing { kf_pts: KF, key: IDR, in_place: false, no_rpu: true };
+        let Step::Report(r) = g.land(&l) else { panic!("expected a report") };
+        assert_eq!(r.cause, Cause::NoRpu);
+        assert!(r.line().starts_with("dv: ") && r.line().contains("no Dolby Vision RPU"), "{}", r.line());
+        assert!(!g.withdrawal_pending());
+        // An inert guard (no node sent) never looks.
+        let mut g = Guard::inert();
+        assert_eq!(g.land(&l), Step::Quiet);
+    }
+
     #[test]
     fn dv_start_a_re_arm_starts_a_fresh_landing() {
         let mut g = act(DvFirstPicture::AnyIrap);
@@ -559,7 +658,7 @@ mod tests {
         let second = 98_000_000_000;
         g.rearm(Some(second));
         assert_eq!(fired(&mut g, &[10_000, 20_000]), [], "no landing yet, so no watch");
-        g.land(&Landing { kf_pts: KF + 1, key: CRA, in_place: true });
+        g.land(&Landing { kf_pts: KF + 1, key: CRA, in_place: true, no_rpu: false });
         assert_eq!(fired(&mut g, &[30_000, 33_999]), []);
         let w = Withdrawal { kf_pts: KF + 1, nal: Some(21), armed_target: Some(second), in_place: true, cause: silent(4_000) };
         assert_eq!(g.step(&probe(34_000)), Step::Withdraw(w));

@@ -1455,9 +1455,11 @@ pub fn feed_both_lanes(mt: &MainThread, eng: &mut Engine, transport: &Transport,
 /// Meet the landing keyframe (`kf_pts`, the access unit's `key`) with the Dolby Vision guard. True when
 /// the keyframe must be held back: a withdrawal is pending and the player's driver reloads without the
 /// node. A report-only guard logs its line here and the keyframe feeds as before.
-fn meet_dv_landing(eng: &mut Engine, kf_pts: i64, key: c_int) -> bool {
-    use crate::dv_start::{Landing, Step};
-    match eng.dv_start.land(&Landing { kf_pts, key, in_place: eng.flushed }) {
+fn meet_dv_landing(eng: &mut Engine, kf_pts: i64, key: c_int, au: &[u8]) -> bool {
+    use crate::dv_start::{hevc_au_lacks_rpu, Landing, Mode, Step};
+    // Only a guard that has a node to take out (or to report) reads the access unit.
+    let no_rpu = eng.dv_start.mode() != Mode::Inert && hevc_au_lacks_rpu(au);
+    match eng.dv_start.land(&Landing { kf_pts, key, in_place: eng.flushed, no_rpu }) {
         Step::Quiet => false,
         Step::Report(r) => {
             plx_base::eventlog::log(&r.line());
@@ -1504,7 +1506,8 @@ fn feed_stream(mt: &MainThread, eng: &mut Engine, transport: &Transport, hooks: 
         let (es, key, pts, len, data) = unsafe { aq::au_fields(n) };
         // An Engine started with no seek armed has no rebase to carry its landing: its first video
         // keyframe is the one the Dolby Vision guard asks about ([`crate::dv_start`]).
-        if !eng.rebase_pending && es == 1 && key != 0 && eng.dv_start.awaiting_landing() && meet_dv_landing(eng, pts, key) {
+        let au: &[u8] = if data.is_null() || len <= 0 { &[] } else { unsafe { std::slice::from_raw_parts(data, len as usize) } };
+        if !eng.rebase_pending && es == 1 && key != 0 && eng.dv_start.awaiting_landing() && meet_dv_landing(eng, pts, key, au) {
             break;
         }
         if eng.rebase_pending {
@@ -1536,7 +1539,7 @@ fn feed_stream(mt: &MainThread, eng: &mut Engine, transport: &Transport, hooks: 
                 // stale keyframe is no landing) and BEFORE any `Seek`, `setTimeToDecode` or `pts_shift`
                 // write, so a withdrawn landing leaves the pipeline untouched. Not for a flushed
                 // keyframe in `Reload` mode: it anchors nothing and the pump's own reload is on its way.
-                if !(eng.flushed && crate::seek::seek_mode() == SeekMode::Reload) && meet_dv_landing(eng, pts, key) {
+                if !(eng.flushed && crate::seek::seek_mode() == SeekMode::Reload) && meet_dv_landing(eng, pts, key, au) {
                     break;
                 }
                 if eng.flushed && crate::seek::seek_mode() == SeekMode::NativeSeek {
