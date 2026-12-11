@@ -1,4 +1,4 @@
-{"updated":"2026-12-11T20:16:47Z",
+{"updated":"2026-12-11T20:25:51Z",
 "ci":[
 {"id":34701092026,"at":"2026-09-12T15:03:51Z","sha":"375027e11","title":"ci: add isolated public canary workflow","pr":85,"event":"pull_request","conclusion":"success","attempt":1,"jobs":{"host checks (NOT a device gate)":326,"cross-build (armv7) + artifact assertions":184}},
 {"id":34701819442,"at":"2026-09-12T15:18:14Z","sha":"b0a1a4f05","title":"ci: add isolated public canary workflow","jobs":{"host checks (NOT a device gate)":316,"cross-build (armv7) + artifact assertions":163},"pr":85,"conclusion":"success","attempt":1},
@@ -5119,7 +5119,8 @@
 {"id":43838977771,"at":"2026-11-16T16:41:28Z","sha":"2a9a80b2e","title":"Update fixture accounting after the state shape change","pr":1407,"event":"pull_request","conclusion":"success","attempt":2,"jobs":{"macOS simulator build + launch":214,"macOS tests against bundled FFmpeg and ASS":125,"Windows launcher syntax":23,"Linux simulator build + launch":289},"wall":26842},
 {"id":43910771086,"at":"2026-11-16T16:44:12Z","sha":"8fc1b62e1","title":"Home: serve the parked hero backdrop from the retained region cache","pr":1302,"conclusion":"success","attempt":1,"jobs":{"macOS simulator build + launch":412,"macOS tests against bundled FFmpeg and ASS":469,"Windows launcher syntax":19,"Linux simulator build + launch":352}},
 {"id":47620388655,"at":"2026-12-06T06:56:37Z","sha":"c9e021cbc","title":"Player: rewind a little when a paused show or film plays again","pr":null,"conclusion":"failure","attempt":1,"jobs":{"Linux simulator build + launch":435,"Windows launcher syntax":18,"macOS tests against bundled FFmpeg and ASS":339},"failed":["macOS simulator build + launch"]},
-{"id":47636808391,"at":"2026-12-06T10:08:16Z","sha":"bda5e972e","title":"Quit prompt: round both sides of the buttons and the panel","pr":null,"conclusion":"failure","attempt":1,"jobs":{"macOS tests against bundled FFmpeg and ASS":216,"Windows launcher syntax":21,"Linux simulator build + launch":349},"failed":["macOS simulator build + launch"]}
+{"id":47636808391,"at":"2026-12-06T10:08:16Z","sha":"bda5e972e","title":"Quit prompt: round both sides of the buttons and the panel","pr":null,"conclusion":"failure","attempt":1,"jobs":{"macOS tests against bundled FFmpeg and ASS":216,"Windows launcher syntax":21,"Linux simulator build + launch":349},"failed":["macOS simulator build + launch"]},
+{"id":48866018900,"at":"2026-12-11T20:10:40Z","sha":"3f2e28c92","title":"Dolby Vision: play the base layer of a file whose RPUs were stripped","pr":null,"conclusion":"failure","attempt":1,"jobs":{"Windows launcher syntax":24,"Linux simulator build + launch":310}}
 ],
 "nightly":[
 {"id":35412511191,"at":"2026-09-19T01:23:39Z","sha":"6d0599e36","title":"ci: nightly runs as a dry run on the pull requests that change it","pr":140,"event":"pull_request","conclusion":"failure","attempt":1,"jobs":{"plan today's nightly":10},"failed":["ARM build + gates / build + verify"]},
