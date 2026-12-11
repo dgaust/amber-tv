@@ -25,7 +25,7 @@
    },
    "last_seen": "2026-11-09T12:31:27Z",
    "new": false,
-   "status": "Active",
+   "status": "Fixed",
    "test": "plx_media::curlio::keymode_tests::media_key_mode_never_reuses_a_kept_alive_connection"
   },
   {
@@ -39,7 +39,7 @@
    },
    "last_seen": "2026-11-09T12:31:27Z",
    "new": false,
-   "status": "Active",
+   "status": "Fixed",
    "test": "plx_media::curlio::keymode_tests::media_seeks_and_reopens_in_key_mode_each_do_their_own_handshake"
   },
   {
@@ -99,7 +99,7 @@
    "test": "plxnative_modules::app::bridge::home_retention_tests::home_worker_results_cross_the_addressed_dispatcher_ingest_once"
   }
  ],
- "generated": "2026-12-06T10:15:36Z",
+ "generated": "2026-12-11T20:16:55Z",
  "metrics": [],
  "regressions": [],
  "schema": 2,
