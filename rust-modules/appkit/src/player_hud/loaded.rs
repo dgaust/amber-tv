@@ -97,6 +97,14 @@ pub fn classic_for_test() -> Arc<Compiled> {
     load_classic("0.0.0-test", plx_platform::i18n::english(), &plx_ui::fixture::FixtureMeasure).compiled
 }
 
+/// **Amber's own HUD pack for a test that builds a player page** (the host suites otherwise grade classic).
+#[cfg(any(test, feature = "test-support"))]
+pub fn amber_for_test() -> Arc<Compiled> {
+    load(crate::hud_format::AMBER_PACKAGE, "0.0.0-test", plx_platform::i18n::english(), &plx_ui::fixture::FixtureMeasure)
+        .expect("the embedded Amber HUD parses")
+        .compiled
+}
+
 /// **The reference package for a test that builds a player page**: the fixture the format's own tests draw
 /// (`inline` sections, a `toggle_section` disc for each in its row), loaded on the same English and fixture
 /// advances as [`classic_for_test`]. It is how a screen test runs the package-drawn opener and the inline policy.

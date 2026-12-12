@@ -184,6 +184,9 @@ pub struct PlayerScreen {
     /// What the surfaces over this page do to the transport this frame — see [`HudPolicy`].
     /// Pushed once per frame by `app/run.rs` through [`Self::set_hud_policy`].
     hud_policy: HudPolicy,
+    /// Does the transport bring the Chapters strip up with it when the item has chapters (and take it away with
+    /// it)? On for Amber's own HUD; the page's owner sets it ([`Self::set_auto_strip`]).
+    auto_strip: bool,
     /// Where this playback returns to — see [`Origin`].
     pub origin: Option<Origin>,
     render: PlayerRender,
@@ -229,6 +232,7 @@ impl PlayerScreen {
             busy: plx_appkit::player_hud::Busy::None,
             presentation: Default::default(),
             hud_policy: HudPolicy::Normal,
+            auto_strip: false,
             origin: None,
             render: PlayerRender::default(),
             repair_alert: {
@@ -243,6 +247,69 @@ impl PlayerScreen {
             model: HudModel::default(),
             compiled,
         }
+    }
+
+    /// Bring the Chapters strip up with the controls on an item that has chapters, and put it away with them.
+    pub fn set_auto_strip(&mut self, on: bool) {
+        self.auto_strip = on;
+    }
+
+    /// **The Chapters strip rides the transport** (Plex's own behaviour): when the controls come up on an item with
+    /// chapters the strip opens under them WITHOUT taking focus (Down walks into it), and when the controls go
+    /// down (the timer, BACK, UP off the top) it goes with them. It is opened once per rise: a strip the viewer
+    /// closed stays closed until the controls have gone and come back. It never holds the transport up
+    /// ([`input::HudState::visible`]), and never opens over a Skip / Up Next offer, a failure, or a modal package.
+    fn drive_auto_strip<H: PlayerLike + crate::registry::MetadataLike>(&mut self, cx: &Cx<'_, H>) {
+        if !self.auto_strip {
+            return;
+        }
+        let now = cx.tick.ms;
+        let ps = H::session(cx);
+        let chapters = plx_appkit::chapters_panel::has_chapters(H::metadata(cx));
+        let discs = matches!(self.slot, ControlSlot::Discs(_));
+        let up = self.hud.visible(ps, now, self.model.paused)
+            && self.hud_policy != HudPolicy::Hidden
+            && !self.repair_alert.visible()
+            && !player_hud::readout_owns_frame(self.busy);
+        if self.hud.auto_chapters && !self.hud.sections.contains(Section::Chapters) {
+            // the viewer put it away themselves
+            self.hud.auto_chapters = false;
+        }
+        if self.hud.auto_chapters {
+            if up && discs && chapters {
+                return;
+            }
+            // the controls have gone (or an offer took their row): the strip fades out with them, on the focus it had
+            self.hud.auto_chapters = false;
+            self.row.hold_focus(Section::Chapters, self.hud.nav.focus, self.hud.nav.btn);
+            self.hud.sections = self.hud.sections.closed(Section::Chapters);
+            self.row.follow(self.hud.sections.bits());
+            self.row.dismissed_on(Section::Chapters, now);
+            if self.hud.nav.focus == GROUP_STRIP {
+                self.hud.nav.focus = GROUP_ROW;
+            }
+            self.publish();
+            return;
+        }
+        if !up {
+            self.hud.auto_armed = true;
+            return;
+        }
+        if !self.hud.auto_armed || !chapters || !discs || self.modal() || self.hud.sections.any() {
+            return;
+        }
+        self.hud.auto_armed = false;
+        self.hud.sections = self.hud.sections.toggled(Section::Chapters, false);
+        if !self.hud.sections.contains(Section::Chapters) {
+            return;
+        }
+        self.hud.auto_chapters = true;
+        self.row.follow(self.hud.sections.bits());
+        self.row.drop_strip();
+        if let Some((geo, _)) = self.strip_source(cx) {
+            self.row.strip(self.entry, &geo);
+        }
+        self.publish();
     }
 
     pub fn set_presentation(&mut self, presentation: player_hud::Presentation) {
@@ -862,6 +929,7 @@ impl<H: PlayerLike + crate::registry::MetadataLike> Machine<H> for PlayerScreen 
                         plx_media::player::is_started(H::session(cx)), H::transport_paused(cx));
                 // …and the sections' appear springs, pointed at the sections that are open (a write to
                 // `hud.sections` that did not tell them is caught up here) and stepped once per frame.
+                self.drive_auto_strip(cx);
                 self.row.follow(self.hud.sections.bits());
                 // …and the captions' rise, aimed at the block those sections lay out and stepped by the same call
                 // as the springs above, so it starts on the frame their appear does
@@ -1384,7 +1452,7 @@ impl PlayerScreen {
             }
             // **BACK closes the latest open section** (D6) before it means anything else, and STOP is swallowed
             // while one is open: neither hides the transport nor leaves the film from under a page.
-            Key::Back if self.hud.sections.any() => {
+            Key::Back if self.hud.sections.any() && !self.hud.auto_chapters => {
                 if edge == Edge::Down {
                     if let Some(latest) = self.hud.sections.latest() {
                         self.close_section(latest, plx_appkit::chapters_panel::has_chapters(meta), now, fx);
@@ -1392,7 +1460,7 @@ impl PlayerScreen {
                 }
                 Handled::Yes
             }
-            Key::Stop if self.hud.sections.any() => Handled::Yes,
+            Key::Stop if self.hud.sections.any() && !self.hud.auto_chapters => Handled::Yes,
             // The STOP key and a plain BACK (nothing else open — an overlay's own BACK is answered
             // by `PlayerOverlayScreen::key` before this screen ever sees the press, since the
             // overlay is a SURFACE and owns input while it is up) both perform the same ritual
@@ -1635,7 +1703,7 @@ impl PlayerScreen {
         match (group, key) {
             // an open page holds the transport up, so the hide this press asks for would show nothing now and
             // fire when the page closes: it is swallowed, and the ring stays where it is
-            (Some(_), consts::Key::Up) if transport && order.top() == group && self.hud.sections.any() => {}
+            (Some(_), consts::Key::Up) if transport && order.top() == group && self.hud.sections.any() && !self.hud.auto_chapters => {}
             (Some(_), consts::Key::Up) if transport && order.top() == group => {
                 self.hud.nav.focus = if input::AMBER { GROUP_ROW } else { GROUP_SCRUB };
                 self.scrub.ns = -1;
@@ -2135,10 +2203,13 @@ impl PlayerScreen {
     ) {
         let chapters = plx_appkit::chapters_panel::has_chapters(H::metadata(cx));
         let now = cx.tick.ms;
+        // the viewer's own toggle: a strip the HUD opened is theirs from here (opening it again is not reopened)
+        let was_auto = std::mem::take(&mut self.hud.auto_chapters);
         if self.hud.sections.contains(section) {
             self.close_section(section, chapters, now, fx);
             return;
         }
+        let _ = was_auto;
         // Chapters needs chapters, and nothing opens over a failure that owns the frame
         if (section == Section::Chapters && !chapters) || player_hud::readout_owns_frame(self.busy) {
             return;

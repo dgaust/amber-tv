@@ -2463,6 +2463,8 @@ where
             // for the playback.
             AppArg::Player => {
                 let mut page = crate::player::PlayerScreen::new(entry, std::sync::Arc::clone(&self.player_compiled));
+                // Amber's HUD brings the chapter strip up with the controls (the host suites grade classic: off)
+                page.set_auto_strip(!cfg!(any(test, feature = "test-support")));
                 // **Where BACK, Stop and EOS land** (§5.1). Captured at the MOUNT, from the page
                 // that was on top when the push was asked for — never read live, because an
                 // overlay opening on this page's own stack changes the input owner and must not

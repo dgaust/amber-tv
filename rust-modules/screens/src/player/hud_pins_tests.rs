@@ -2227,6 +2227,62 @@ mod sections {
         assert_eq!(run.open_sections(), Vec::<Section>::new());
     }
 
+    // -- Amber: the chapter strip rides the transport ------------------------------------------------
+
+    fn amber_run() -> Run {
+        let mut run = Run::boot_in(Occupant::Plain, plx_appkit::player_hud::loaded::amber_for_test(), true);
+        run.screen().model.chapters = true;
+        run.screen().set_auto_strip(true);
+        run
+    }
+
+    /// **The chapter strip comes up with the controls and goes with them.** Raising the transport on an item with
+    /// chapters opens the strip under it without moving focus; Down walks into it; the transport timing out (or BACK)
+    /// takes it away again, and it never holds the controls up.
+    #[test]
+    fn the_chapter_strip_comes_up_with_the_controls_and_fades_out_with_them() {
+        let _g = plx_base::testlock::serial();
+        assert_idle_playhead();
+        let _chapters = Chaptered::install();
+        let mut run = amber_run();
+        assert_eq!(run.open_sections(), Vec::<Section>::new(), "hidden controls, no strip");
+        run.step('U');
+        assert_eq!(run.open_sections(), vec![Section::Chapters], "the strip came up with the controls");
+        assert_ne!(run.group(), GROUP_STRIP.0, "and focus stayed where it was");
+        for _ in 0..4 {
+            if run.group() == GROUP_STRIP.0 {
+                break;
+            }
+            run.step('D');
+        }
+        assert_eq!(run.group(), GROUP_STRIP.0, "Down walks into the strip");
+        // the timer runs out: the strip does not hold the transport up
+        let until = run.screen().hud.until;
+        run.frame(until + 2_000, vec![]);
+        run.frame(until + 2_016, vec![]);
+        assert_eq!(run.open_sections(), Vec::<Section>::new(), "the strip went with the controls");
+    }
+
+    /// BACK hides the controls (it does not close the strip on its own), and the strip goes with them; a strip the
+    /// viewer closed is not reopened under the same controls.
+    #[test]
+    fn back_hides_the_controls_and_the_strip_and_a_closed_strip_stays_closed() {
+        let _g = plx_base::testlock::serial();
+        assert_idle_playhead();
+        let _chapters = Chaptered::install();
+        let mut run = amber_run();
+        run.step('U');
+        assert_eq!(run.open_sections(), vec![Section::Chapters]);
+        run.step('B');
+        assert!(run.screen().hud.dismissed, "BACK hid the controls");
+        assert_eq!(run.open_sections(), Vec::<Section>::new(), "and the strip with them");
+        let mut run = amber_run();
+        run.step('U');
+        run.screen().hud.sections = run.screen().hud.sections.closed(Section::Chapters);
+        run.step('R');
+        assert_eq!(run.open_sections(), Vec::<Section>::new(), "a strip the viewer closed stays closed while the controls stay up");
+    }
+
     // -- the reference: inline ---------------------------------------------------------------------
 
     fn reference_run() -> Run {

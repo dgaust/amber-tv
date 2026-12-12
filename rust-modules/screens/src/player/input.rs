@@ -319,6 +319,13 @@ pub struct HudState {
     /// state their bits select and opened, travelled, pressed and closed by this screen (PR8). The screen is
     /// their one owner; the app asks for a toggle with `AppMsg::HudSection`.
     pub sections: Sections,
+    /// **The Chapters strip was opened by the HUD itself**, not by the viewer: it comes up with the controls and
+    /// goes with them, so it never holds the transport up the way a section the viewer opened does
+    /// ([`visible`](Self::visible)). Any toggle of a section by the viewer takes it over (clears this).
+    pub auto_chapters: bool,
+    /// May the HUD open the strip by itself? True from rest and again each time the transport goes down, spent when
+    /// it opens, so a strip the viewer closed stays closed until the next time the controls come up.
+    pub auto_armed: bool,
 }
 impl HudState {
     /// Focus at rest, no timer, nothing dismissed, no segment seen yet, discs in the control row.
@@ -332,13 +339,15 @@ impl HudState {
         last_offer: None,
         was_standin: false,
         sections: Sections::NONE,
+        auto_chapters: false,
+        auto_armed: true,
     };
 
     /// Is the transport on screen right now, by this HUD's own state?
     #[inline]
     pub fn visible(&self, ps: &plx_media::route::PlaybackSession, now: u32, is_paused: bool) -> bool {
         // an open section is the transport's own page: it stays up for as long as it is open
-        self.sections.any() || hud_visible(ps, now, self.until, is_paused, self.dismissed)
+        (self.sections.any() && !self.auto_chapters) || hud_visible(ps, now, self.until, is_paused, self.dismissed)
     }
 
     /// Raise the HUD to at least `now + ms`, never PULLING IN a deadline already further out.
