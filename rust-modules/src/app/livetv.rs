@@ -227,7 +227,8 @@ pub(crate) fn model(now: i64) -> LiveTvModel {
             rules: s.rules.iter().map(|r| r.guid.clone()).collect(),
             recs: build_recs(&s.rules, &s.scheduled),
             note: if now < s.note_until { s.note.clone() } else { String::new() },
-            video: playing_live() }
+            video: playing_live(),
+            playing: if playing_live() { s.playing.as_ref().map(|(c, _)| c.clone()) } else { None } }
     })
 }
 

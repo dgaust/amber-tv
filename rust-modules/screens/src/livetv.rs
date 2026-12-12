@@ -105,6 +105,9 @@ pub struct LiveTvModel {
     pub recs: Vec<LiveRec>,
     /// Amber: a live channel is playing now: the guide shows it in a box, top right.
     pub video: bool,
+    /// Amber: the guide channel that is playing (its row id) while the box shows it. The page opens with
+    /// that channel selected, so the viewer navigates on from what they are watching.
+    pub playing: Option<String>,
 }
 
 /// What the guide asks of the application.
@@ -218,9 +221,14 @@ impl LiveTvScreen {
             let first = self.model.rows.is_empty() && !model.rows.is_empty();
             self.model = model;
             if first {
-                self.row = 0;
+                // open on the channel that is playing, so the viewer goes on from it; the row is chosen here, with the
+                // rows, so the first frame already shows it and the guide never lands on the first channel and jumps
+                self.row = self.model.playing.as_deref()
+                    .and_then(|id| self.model.rows.iter().position(|r| r.id == id))
+                    .unwrap_or(0);
                 self.window = (now / HALF_HOUR) * HALF_HOUR;
-                self.slot = self.slot_at(0, now);
+                self.slot = self.slot_at(self.row, now);
+                self.follow();
             } else if let Some((id, begins)) = held {
                 if let Some(r) = self.model.rows.iter().position(|r| r.id == id) {
                     self.row = r;
@@ -1026,5 +1034,80 @@ impl<H: ContentLike> Screen<H> for LiveTvScreen {
     }
     fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOW: i64 = 1_800_000_000;
+
+    fn row(id: &str) -> LiveRow {
+        LiveRow {
+            id: id.to_owned(),
+            number: id.to_owned(),
+            title: format!("Channel {id}"),
+            slots: vec![LiveSlot { begins: NOW - 600, ends: NOW + 1_800, title: format!("Show on {id}"), ..Default::default() }],
+            ..Default::default()
+        }
+    }
+
+    fn model(n: usize, playing: Option<&str>) -> LiveTvModel {
+        LiveTvModel {
+            status: LiveStatus::Ready,
+            rows: (0..n).map(|i| row(&format!("ch{i}"))).collect(),
+            video: playing.is_some(),
+            playing: playing.map(str::to_owned),
+            ..Default::default()
+        }
+    }
+
+    fn screen() -> LiveTvScreen {
+        LiveTvScreen::new(EntryId(0), InstanceId(0))
+    }
+
+    fn selected_id(s: &LiveTvScreen) -> String {
+        s.focused().map(|(r, _)| r.id.clone()).unwrap_or_default()
+    }
+
+    #[test]
+    fn opens_on_the_channel_that_is_playing() {
+        let mut s = screen();
+        s.input(model(8, Some("ch3")), NOW);
+        assert_eq!(selected_id(&s), "ch3", "the playing channel is the selected one from the first frame");
+    }
+
+    #[test]
+    fn a_playing_channel_below_the_fold_is_scrolled_into_view_at_once() {
+        let n = rows_visible() * 3;
+        let mut s = screen();
+        s.input(model(n, Some(&format!("ch{}", n - 2))), NOW);
+        assert_eq!(selected_id(&s), format!("ch{}", n - 2));
+        assert!(s.first_row <= s.row && s.row < s.first_row + rows_visible(), "the selected row is on screen: first {} row {}", s.first_row, s.row);
+    }
+
+    #[test]
+    fn with_nothing_playing_the_first_channel_is_selected() {
+        let mut s = screen();
+        s.input(model(8, None), NOW);
+        assert_eq!(selected_id(&s), "ch0");
+        assert_eq!(s.first_row, 0);
+    }
+
+    #[test]
+    fn a_playing_channel_the_guide_does_not_list_leaves_the_first_selected() {
+        let mut s = screen();
+        s.input(model(8, Some("gone")), NOW);
+        assert_eq!(selected_id(&s), "ch0");
+    }
+
+    #[test]
+    fn a_later_refresh_does_not_pull_the_selection_back_to_the_playing_channel() {
+        let mut s = screen();
+        s.input(model(8, Some("ch3")), NOW);
+        s.row = 5;
+        s.input(model(8, Some("ch3")), NOW + 60);
+        assert_eq!(selected_id(&s), "ch5", "the viewer has moved on; a refresh keeps their place");
     }
 }
