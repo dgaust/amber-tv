@@ -3702,19 +3702,10 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                 // page's own content) is not on a shelf: folding there scrolled the page to its top under a viewer who
                 // only meant to leave the sidebar.
                 let in_page = cx.focus.current.is_some_and(|key| key.entry == self.entry && key.elem < plx_ui::dispatch::STRIP_BASE);
-                // Amber: only a page scrolled down folds; the first row under the billboard is already the top
-                if in_page && (self.snap_target >= 0.5 || self.snap.pos >= 0.5) {
-                    self.snap_target = 0.0;
-                    self.visible_activation = cx
-                        .focus
-                        .current
-                        .filter(|key| key.entry == self.entry)
-                        .map(|_| HERO_PLAY_ELEM);
-                    fx.push(Fx::App(AppFx::Home(HomeReq::FoldToHero)));
-                    fx.invalidate(Provenance::Input);
-                } else if in_page {
-                    // Amber: at the top of the page (the billboard is not a stop, so there is nothing to fold to):
-                    // the sidebar opens, on Home; BACK again from there asks to quit
+                if in_page {
+                    // Owner: BACK never scrolls the page. Wherever it is scrolled to, the sidebar opens over it,
+                    // on Home, and the page stays exactly as it was (it used to fold to the billboard first);
+                    // BACK again from there asks to quit
                     fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(ScreenEvent::Enter(
                         Enter::Fresh { focus: FocusTarget::ContainerGroup(plx_ui::containers::tabs::STRIP) }))));
                 } else {

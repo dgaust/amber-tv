@@ -807,14 +807,6 @@ impl LibraryScreen {
         }
     }
 
-    /// Seat `first_group`, or hold the page unseated while its listing is loading: the one place a
-    /// page's "arrive in the content" request is made.
-    fn reseat_first<H: LibraryLike>(&self, fx: &mut Effects<'_, H>) {
-        if let Some(target) = self.with_regions(|regions| regions.first_seat().map(FocusTarget::ContainerGroup).or_else(|| regions.unseat())) {
-            self.reseat(target, fx);
-        }
-    }
-
     fn current_viewport(&self) -> Option<LibraryViewport> {
         Some(LibraryViewport { epoch: self.epoch?, section: self.section.clone()?, scroll: self.scroll.pos,
             shelves: Vec::new() })
@@ -1306,20 +1298,6 @@ impl LibraryScreen {
         });
         match step {
             BackStep::Content => self.reseat(FocusTarget::ContainerGroup(self.pair.groups_config().detail), fx),
-            BackStep::Top => {
-                // Deep in the page: back to its top, on the first row when focus is in the grid.
-                self.scroll_target = 0.0;
-                let first_row = self.grid_position(focus).and_then(|(_, col)|
-                    self.pair.detail.elem_for(cx, &mut self.keys, col, self.layout.cols()));
-                match first_row {
-                    Some(elem) => {
-                        // the first-row card rises from rest as on UP, never lifted in one frame
-                        self.pair.detail.arrive();
-                        self.reseat(FocusTarget::Elem(self.key(elem)), fx);
-                    }
-                    None => self.reseat_first(fx),
-                }
-            }
             BackStep::Header => self.reseat(FocusTarget::ContainerGroup(LIBRARY_GROUP), fx),
             BackStep::Nav => self.reseat(FocusTarget::ContainerGroup(STRIP), fx),
             BackStep::Leave => {

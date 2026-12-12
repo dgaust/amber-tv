@@ -1237,13 +1237,6 @@ impl WatchlistScreen {
             regions.back(at, self.stack.target() > 0.5)
         });
         match step {
-            BackStep::Top => {
-                let column = focus.and_then(|key| self.page.cell_of(key.elem)).map_or(0, |index| index % COLS);
-                match self.page.cells.get(column).or_else(|| self.page.cells.last()) {
-                    Some(cell) => self.seat_own(FocusTarget::Elem(FocusKey { entry: self.page.entry, elem: cell.elem }), fx),
-                    None => self.seat_own(FocusTarget::ContainerGroup(HEADER_GROUP), fx),
-                }
-            }
             BackStep::Content => self.seat_own(FocusTarget::ContainerGroup(GRID_GROUP), fx),
             BackStep::Header => self.seat_own(FocusTarget::ContainerGroup(HEADER_GROUP), fx),
             BackStep::Nav => self.seat_own(FocusTarget::ContainerGroup(plx_ui::containers::tabs::STRIP), fx),

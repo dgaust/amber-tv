@@ -289,9 +289,9 @@ fn recommended_opens_a_film_and_back_returns_to_the_card_then_the_control() {
             /* 3 */ press(Key::Down, "", "recommended", "shelf:1,1"),
             /* 4 */ press(Key::Ok, "library:Detail", "detail", "page:0"),
             /* 5 */ press(Key::Back, "content:Back", "recommended", "@4"),
-            // The first Back from a lower shelf rests the page on its first row; the next leaves.
-            /* 6 */ press(Key::Back, "", "recommended", "shelf:0,1"),
-            /* 7 */ press(Key::Back, "content:Back", "library", "header:recommended"),
+            // Owner: BACK never scrolls a page to its top. From a lower shelf it leaves at once, the page
+            // it leaves keeping its place (it used to rest on its first row first).
+            /* 6 */ press(Key::Back, "content:Back", "library", "header:recommended"),
         ],
         end: no_checks,
     }]);

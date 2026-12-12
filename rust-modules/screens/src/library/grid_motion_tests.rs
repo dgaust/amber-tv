@@ -648,11 +648,10 @@ fn relist_regression_reenabling_after_a_query_cut_adopts_current_rows() {
         "the new answer still plays against the current query's rows");
 }
 
-/// BACK from deep in the grid: the first-row card focus lands on rises from rest on the lift spring,
-/// as it does when UP walks onto it, instead of appearing lifted in one frame, though the app
-/// delivers the reseat a frame after the key, behind a tick.
+/// BACK from deep in the grid never scrolls the page (owner): it goes to the sidebar and the rows stay where
+/// they were. It used to scroll to the top and raise a first-row card.
 #[test]
-fn back_to_the_top_raises_the_new_card_over_frames() {
+fn back_from_deep_in_the_grid_keeps_the_page_where_it_is() {
     let _guard = plx_base::testlock::serial();
     let fixture = Fixture::new();
     let mut page = fixture.screen();
@@ -667,20 +666,20 @@ fn back_to_the_top_raises_the_new_card_over_frames() {
     engine.set(OWNER, deep_key, Some(page.pair.groups_config().detail), By::Restore);
     deliver(&mut page, &mut engine, &fixture, ScreenEvent::FocusMoved { from: None, to: deep_key, by: By::Restore });
     settle(&mut page, &mut engine, &fixture, 0);
-    let full = page.pair.detail.rect_at(&fixture.cx(engine.current(OWNER)), page.pair.detail.index_of(elem).unwrap()).w;
-    // the app delivers the reseat's FocusMoved on the frame after the key, behind that frame's tick
-    press_back(&mut page, &mut engine, &fixture, Some(2984));
-    let landed = engine.current(OWNER).and_then(|key| page.pair.detail.index_of(key.elem)).expect("focus is on a grid card");
-    assert!(landed < page.layout.cols(), "focus is on the first row");
-    // the frame that delivers the move draws before its next tick: the new card is not lifted there
-    let first_draw = page.pair.detail.rect_at(&fixture.cx(engine.current(OWNER)), landed).w;
-    assert!(first_draw < full - 1.0e-3, "the new card is not drawn lifted before the tick: {first_draw} against {full}");
-    let series: Vec<f32> = (0..12).map(|i| {
-        frame(&mut page, &mut engine, &fixture, 3000 + i * 16);
-        page.pair.detail.rect_at(&fixture.cx(engine.current(OWNER)), landed).w
-    }).collect();
-    assert!(series[0] < full - 1.0e-3, "the new card is not lifted whole on the first frame: {series:?}");
-    assert!(series.windows(2).all(|w| w[1] >= w[0] - 1.0e-3), "and only ever grows: {series:?}");
+    let scrolled = page.scroll_target;
+    assert!(scrolled > 0.5, "premise: the page is scrolled down");
+    let back = ScreenEvent::Input(plx_machine::machine::InputEvent {
+        at: Tick::default(),
+        source: plx_machine::machine::Source::Script,
+        kind: InputKind::Key { key: Key::Back, sym: 0, wcode: 0, edge: Edge::Down, at_edge: false },
+    });
+    let out = effects_of(&mut page, &mut engine, &fixture, back);
+    // it goes to the sidebar (not the header, which sits at the top of the page and would scroll it there)
+    assert!(out.iter().any(|e| matches!(&e.fx, Fx::Deliver(_, Delivery::Screen(ScreenEvent::Enter(
+        Enter::Fresh { focus: FocusTarget::ContainerGroup(g) }))) if *g == plx_ui::containers::tabs::STRIP)),
+        "BACK from deep in the grid opens the sidebar");
+    assert_eq!(page.scroll_target, scrolled, "BACK must not scroll the page to its top");
+    assert_eq!(page.scroll.pos, scrolled, "and the rows must not move");
 }
 
 /// BACK from the first row to the header closes the row's caption band over frames, as UP does,

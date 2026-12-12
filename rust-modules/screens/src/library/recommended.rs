@@ -682,16 +682,6 @@ impl RecommendedScreen {
             regions.back(at, self.scroll_target > 0.5)
         });
         match step {
-            BackStep::Top => {
-                self.scroll_target = 0.0;
-                let column = focus.and_then(|key| self.shelves.iter().find_map(|row| row.elems.iter().position(|elem| *elem == key.elem)))
-                    .unwrap_or(0);
-                let seat = self.shelves.first().and_then(|row| row.elems.get(column.min(row.elems.len().saturating_sub(1))));
-                match seat {
-                    Some(&elem) => self.reseat(FocusTarget::Elem(self.key(elem)), fx),
-                    None => self.reseat_first(fx),
-                }
-            }
             BackStep::Content => self.reseat_first(fx),
             BackStep::Header => self.reseat(FocusTarget::ContainerGroup(CRUMB_GROUP), fx),
             BackStep::Nav => self.reseat(FocusTarget::ContainerGroup(STRIP), fx),

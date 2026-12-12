@@ -97,8 +97,6 @@ pub const CONTENT_HEAD_SEAT: Seat = Seat::RememberedNear { rows: u8::MAX };
 pub enum BackStep {
     /// From the rail to the grid.
     Content,
-    /// Deep in the content: scroll to the top and seat the first row in the same column.
-    Top,
     /// Seat the header.
     Header,
     /// Seat the bar (on the page's own pill).
@@ -235,7 +233,7 @@ impl PageRegions<'_> {
     /// | Focus is in | Step |
     /// |---|---|
     /// | the rail | [`BackStep::Content`] |
-    /// | the content, scrolled | [`BackStep::Top`] |
+    /// | the content, scrolled | [`BackStep::Nav`] when the page walks the header, else [`BackStep::Leave`]: BACK never scrolls the page |
     /// | the content at its top | [`BackStep::Header`] when the page walks the header, else [`BackStep::Leave`] |
     /// | the header | [`BackStep::Nav`] when the page walks the header, else [`BackStep::Leave`] |
     /// | the bar, or nowhere | [`BackStep::Leave`] |
@@ -243,8 +241,10 @@ impl PageRegions<'_> {
         match at {
             None | Some(Region::Nav) => BackStep::Leave,
             Some(Region::Rail) => BackStep::Content,
-            Some(Region::Content) if scrolled => BackStep::Top,
             Some(Region::Content) if !self.back_walks_header => BackStep::Leave,
+            // Owner: BACK never scrolls the page. A scrolled page goes straight to the bar, leaving the
+            // page where it is (the header sits at the top, so seating it would scroll the page there).
+            Some(Region::Content) if scrolled => BackStep::Nav,
             // No header stop to land on: the next region up is the bar.
             Some(Region::Content) => if self.header.is_some() { BackStep::Header } else { BackStep::Nav },
             Some(Region::Header) => if self.back_walks_header { BackStep::Nav } else { BackStep::Leave },
@@ -383,7 +383,7 @@ mod tests {
         let walks = regions(&[GRID], true, Arrival::Header);
         let leaves = regions(&[GRID], false, Arrival::Content);
         for (at, scrolled, walk, leave) in [
-            (Some(Region::Content), true, BackStep::Top, BackStep::Top),
+            (Some(Region::Content), true, BackStep::Nav, BackStep::Leave),
             (Some(Region::Content), false, BackStep::Header, BackStep::Leave),
             (Some(Region::Header), false, BackStep::Nav, BackStep::Leave),
             (Some(Region::Header), true, BackStep::Nav, BackStep::Leave),

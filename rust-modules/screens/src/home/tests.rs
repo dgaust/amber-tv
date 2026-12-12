@@ -2456,7 +2456,7 @@ fn quick_down_then_ok_activates_the_hero_still_visible_before_the_snap_midpoint(
 }
 
 #[test]
-fn back_from_grid_folds_to_hero_before_root_back() {
+fn back_from_a_scrolled_page_opens_the_sidebar_and_keeps_the_page_where_it_is() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
@@ -2477,10 +2477,14 @@ fn back_from_grid_folds_to_hero_before_root_back() {
             at_edge: false,
         },
     });
-    let (_, fold, _) = step(&mut s, snapshot.view(), Some(card), &back);
-    assert_eq!(s.snap_target, 0.0);
-    assert!(has_home(&fold, |req| matches!(req, HomeReq::FoldToHero)));
-    assert!(!fold
+    // Owner: BACK must never jump the page to its top. A scrolled page opens the sidebar and stays put.
+    let (_, open_scrolled, _) = step(&mut s, snapshot.view(), Some(card), &back);
+    assert_eq!(s.snap_target, 1.0, "BACK must not scroll the page");
+    assert_eq!(s.snap.pos, 1.0, "BACK must not move the page");
+    assert!(!has_home(&open_scrolled, |req| matches!(req, HomeReq::FoldToHero)), "no fold to the billboard");
+    assert!(open_scrolled.iter().any(|stamped| matches!(&stamped.fx, Fx::Deliver(_, Delivery::Screen(ScreenEvent::Enter(
+        Enter::Fresh { focus: FocusTarget::ContainerGroup(plx_ui::containers::tabs::STRIP) }))))));
+    assert!(!open_scrolled
         .iter()
         .any(|stamped| matches!(&stamped.fx, Fx::App(AppFx::Loop(LoopReq::BackAtRoot)))));
 
@@ -3299,14 +3303,17 @@ fn the_heading_keeps_focus_on_the_grid_and_reveals_its_row() {
         &ScreenEvent::FocusMoved { from: Some(from), to: heading, by: By::Dir });
     assert_eq!(s.snap_target, 1.0, "a heading is on the shelves, not the hero");
     assert!(s.visible_activation.is_none());
-    // BACK from the heading folds to the hero like any shelf focus.
+    // BACK from the heading opens the sidebar and leaves the page where it is: it never folds to the hero.
     let back = ScreenEvent::Input(InputEvent {
         at: Tick::default(),
         source: Source::Sdl,
         kind: InputKind::Key { key: Key::Back, sym: 0, wcode: 0, edge: Edge::Down, at_edge: false },
     });
     let (_, out, _) = step(&mut s, snapshot.view(), Some(heading), &back);
-    assert!(has_home(&out, |r| matches!(r, HomeReq::FoldToHero)));
+    assert!(!has_home(&out, |r| matches!(r, HomeReq::FoldToHero)));
+    assert_eq!(s.snap_target, 1.0, "BACK from a heading must not scroll the page");
+    assert!(out.iter().any(|stamped| matches!(&stamped.fx, Fx::Deliver(_, Delivery::Screen(ScreenEvent::Enter(
+        Enter::Fresh { focus: FocusTarget::ContainerGroup(plx_ui::containers::tabs::STRIP) }))))));
 }
 
 #[test]

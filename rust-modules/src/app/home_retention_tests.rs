@@ -720,3 +720,97 @@ fn controlled_discovery_recaptures_the_directory_in_its_delivery_turn() {
         "the result is visible to the following screen Tick, not the next frame capture");
     plx_plex::plex::reset_servers_for_test();
 }
+
+/// **BACK on a scrolled Home opens the navbar and leaves the page exactly where it was** (owner: BACK jumped
+/// the page to the top and made it look reloaded). The viewer comes back to the same row, the page unmoved.
+#[test]
+fn back_on_a_scrolled_home_opens_the_navbar_without_moving_the_page_and_returns_to_the_same_row() {
+    let _guard = plx_base::testlock::serial();
+    let mut d = Dispatcher::<AppHost>::new();
+    let mut rig = Bridge::for_test(|| 0);
+    rig.stores.hubs.seed_grid_for_test(6, 24);
+    frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
+    d.nav.tabs.stack.transition = Box::new(plx_ui::containers::transition::Immediate);
+    let home = d.nav.top_page().unwrap().id;
+    let instance = d.nav.instance_of(home).unwrap();
+    d.emit(MachineId::Nav, Fx::Deliver(MachineId::Instance(instance),
+        Delivery::Screen(ScreenEvent::App(AppMsg::Home(HomeCmd::FocusGrid { row: 4, col: 3 })))));
+    for i in 1..80 {
+        rig.stores.hubs.land_kept_rows_for_test();
+        frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]);
+    }
+    let card = d.focus().unwrap();
+    let (snap, target, rect) = rig.with_home(&d, |s, cx, f| {
+        assert_eq!(s.grid_position::<AppHost>(f, cx), Some((4, 3)), "premise: focus is on a row far down the page");
+        (s.snap_pos(), s.snap_target(), s.focused_rect::<AppHost>(f, cx, At::Drawn).unwrap())
+    }).unwrap();
+    assert_eq!(target, 1.0, "premise: the page is scrolled down");
+
+    // BACK: the navbar takes focus; the page does not move
+    for i in 80..160 {
+        let input = if i == 80 { script_key(Key::Back, tick(i)) } else { vec![] };
+        rig.stores.hubs.land_kept_rows_for_test();
+        frame(&mut d, &mut rig, AppArg::Home, tick(i), input);
+    }
+    assert!(d.focus().is_some_and(|k| k.elem >= plx_ui::dispatch::STRIP_BASE), "BACK put focus on the navbar");
+    rig.with_home(&d, |s, _, _| {
+        assert_eq!(s.snap_target(), 1.0, "BACK must not send the page to the top");
+        assert!((s.snap_pos() - snap).abs() < 1.0e-3, "and must not move it");
+    }).unwrap();
+
+    // and back into the page: the same card, in the same place
+    for i in 160..240 {
+        let input = if i == 160 { script_key(Key::Right, tick(i)) } else { vec![] };
+        rig.stores.hubs.land_kept_rows_for_test();
+        frame(&mut d, &mut rig, AppArg::Home, tick(i), input);
+    }
+    assert!(card.entry == d.focus().unwrap().entry && d.focus().unwrap().elem < plx_ui::dispatch::STRIP_BASE,
+        "focus is back in the page");
+    rig.with_home(&d, |s, cx, f| {
+        assert_eq!(s.grid_position::<AppHost>(f, cx).map(|(row, _)| row), Some(4), "on the row they left");
+        assert_eq!(s.snap_target(), 1.0);
+        let after = s.focused_rect::<AppHost>(f, cx, At::Drawn).unwrap();
+        assert!((rect.y - after.y).abs() < 1.0, "the page did not move: {} -> {}", rect.y, after.y);
+    }).unwrap();
+}
+
+/// **A catalog that gains rows and cards while Home is scrolled down adds them without moving the page** (owner:
+/// Home must never reload or jump to the top, yet new items still appear, as an observable collection's do).
+#[test]
+fn new_home_rows_arrive_without_moving_the_scrolled_page_or_its_focus() {
+    let _guard = plx_base::testlock::serial();
+    let mut d = Dispatcher::<AppHost>::new();
+    let mut rig = Bridge::for_test(|| 0);
+    rig.stores.hubs.seed_grid_for_test(6, 24);
+    frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
+    d.nav.tabs.stack.transition = Box::new(plx_ui::containers::transition::Immediate);
+    let home = d.nav.top_page().unwrap().id;
+    let instance = d.nav.instance_of(home).unwrap();
+    d.emit(MachineId::Nav, Fx::Deliver(MachineId::Instance(instance),
+        Delivery::Screen(ScreenEvent::App(AppMsg::Home(HomeCmd::FocusGrid { row: 4, col: 3 })))));
+    for i in 1..80 {
+        rig.stores.hubs.land_kept_rows_for_test();
+        frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]);
+    }
+    let card = d.focus().unwrap();
+    let (snap, rect, rows) = rig.with_home(&d, |s, cx, f| {
+        assert_eq!(s.grid_position::<AppHost>(f, cx), Some((4, 3)), "premise: focus is on a row far down the page");
+        (s.snap_pos(), s.focused_rect::<AppHost>(f, cx, At::Drawn).unwrap(), cx.views.hubs.hub_count())
+    }).unwrap();
+
+    // the server now has another row, and a re-fetch lands it
+    rig.stores.hubs.seed_grid_for_test(7, 24);
+    rig.capture_views(&mut d);
+    for i in 80..200 {
+        rig.stores.hubs.land_kept_rows_for_test();
+        frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]);
+    }
+    assert_eq!(d.focus(), Some(card), "focus stays on the card the viewer was on");
+    rig.with_home(&d, |s, cx, f| {
+        assert!(cx.views.hubs.hub_count() > rows, "the new row arrived");
+        assert_eq!(s.snap_target(), 1.0, "the page did not jump to the top");
+        assert!((s.snap_pos() - snap).abs() < 1.0e-3);
+        let after = s.focused_rect::<AppHost>(f, cx, At::Drawn).unwrap();
+        assert!((rect.y - after.y).abs() < 1.0, "the focused card did not move: {} -> {}", rect.y, after.y);
+    }).unwrap();
+}
