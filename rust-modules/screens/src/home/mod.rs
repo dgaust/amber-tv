@@ -440,8 +440,7 @@ impl Backdrop {
         snap: f32,
     ) {
         let resolve = |h: Option<HeroRef<'_>>| {
-            h.map(|h| plx_ui::widgets::resolve_tex_wh_on(h.item.sid.raw(), billboard_art(h.item), HERO_ART_RES.0, HERO_ART_RES.1, 0))
-                .unwrap_or((0, 0.0, 0.0))
+            h.map(|h| resolve_backdrop(h.item.sid.raw(), billboard_art(h.item))).unwrap_or((0, 0.0, 0.0))
         };
         let changed = match (self.keyed.as_ref(), selected) {
             (Some((a, x)), Some((b, y))) => a != b || x != y,
@@ -462,7 +461,7 @@ impl Backdrop {
             self.tex = resolve(hero);
             self.outgoing_tex = match (outgoing, self.held.as_ref()) {
                 (Some(_), _) | (None, None) => resolve(outgoing),
-                (None, Some((sid, art))) => plx_ui::widgets::resolve_tex_wh_on(*sid, art, HERO_ART_RES.0, HERO_ART_RES.1, 0),
+                (None, Some((sid, art))) => resolve_backdrop(*sid, art),
             };
         } else {
             self.tex = (0, 0.0, 0.0);
@@ -4378,6 +4377,23 @@ const BILLBOARD_TURNS: bool = false;
 /// between the two.
 const HERO_ART_RES: (std::os::raw::c_int, std::os::raw::c_int) = (1600, 900);
 
+/// The small copy of the billboard's art that stands in until [`HERO_ART_RES`] is resident: a quarter of the
+/// pixels twice over, an ordinary poster-sized upload rather than a frame of its own, and the same picture,
+/// so the full one replaces it in place without a dissolve.
+const LOW_ART_RES: (std::os::raw::c_int, std::os::raw::c_int) = (640, 360);
+
+/// The full picture when it is resident, else its small copy, else nothing.
+fn resident_or(full: (u32, f32, f32), low: (u32, f32, f32)) -> (u32, f32, f32) {
+    if full.0 != 0 { full } else { low }
+}
+
+/// A backdrop's texture: the small copy is asked for FIRST, so it is the one that lands first.
+fn resolve_backdrop(sid: u16, art: &str) -> (u32, f32, f32) {
+    let low = plx_ui::widgets::resolve_tex_wh_on(sid, art, LOW_ART_RES.0, LOW_ART_RES.1, 0);
+    let full = plx_ui::widgets::resolve_tex_wh_on(sid, art, HERO_ART_RES.0, HERO_ART_RES.1, 0);
+    resident_or(full, low)
+}
+
 /// Amber: the billboard's picture - the title's fan art (for an episode, its show's), else the
 /// episode's still, else its thumbnail.
 fn billboard_art(item: &PmsMovie) -> &str {
@@ -4616,3 +4632,7 @@ impl<H: HomeLike> CardSource<H> for HomeCards<'_> {
         self.hover
     }
 }
+
+#[cfg(test)]
+#[path = "backdrop_low_tests.rs"]
+mod backdrop_low_tests;
