@@ -206,11 +206,11 @@
             "strip": {
               "bind": "chapters",
               "w": "fill",
-              "card_w": 192,
+              "card_w": 288,
               "card_h": {
-                "value": 108,
+                "value": 162,
                 "if": {
-                  "panel.info": 84
+                  "panel.info": 126
                 }
               },
               "gap": "SM",

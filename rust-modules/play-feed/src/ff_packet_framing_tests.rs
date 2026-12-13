@@ -1278,3 +1278,66 @@ fn a_truncated_sei_never_panics_and_only_a_seen_header_drops_it() {
     assert_eq!(strip_hdr10plus_sei(&[39 << 1, 1, 4, 200, 0xb5, 0x00, 0x3c]), SeiStrip::Drop);
     assert_eq!(strip_hdr10plus_sei(&[39 << 1, 1, 4, 200, 0xb5]), SeiStrip::Keep);
 }
+
+// -- a Dolby Vision keyframe with no HDR10 static metadata is fed one ----------------------------
+//
+// The TV's Dolby demuxer (webOS 4.10.2) faults on Profile 8.1 streams that carry only the RPU: no
+// mastering-display (SEI 137) and no content-light-level (SEI 144), which an encoder pass that
+// re-encodes the picture drops. The files that crashed (Tulsa King S4E9, Dexter, Percy Jackson)
+// were all such; The Agency, which carries both, plays.
+
+fn keyframe_with_rpu(rpu: &[u8]) -> Vec<u8> {
+    avcc(&[&[0x26u8, 0x01, 0xAA], rpu])
+}
+
+fn l6_of(nal: &[u8]) -> dolby_vision::rpu::extension_metadata::blocks::level6::ExtMetadataBlockLevel6 {
+    use dolby_vision::rpu::extension_metadata::blocks::ExtMetadataBlock;
+    match parse_rpu(nal).vdr_dm_data.unwrap().get_block(6) {
+        Some(ExtMetadataBlock::Level6(l)) => l.clone(),
+        _ => panic!("the fixture RPU carries an L6 block"),
+    }
+}
+
+#[test]
+fn a_dv_keyframe_with_no_hdr10_static_info_is_fed_it_from_its_own_l6() {
+    let rpu = rpu_with_l5(P81, None);
+    let l6 = l6_of(&rpu);
+    let (key, out) = to_annexb(&keyframe_with_rpu(&rpu), true, &[]);
+    assert!(key);
+    assert_eq!(&out[..4], &[0, 0, 0, 1]);
+    assert_eq!(&out[4..6], &[0x4e, 0x01], "a prefix SEI comes first, ahead of the slice");
+    let end = out.windows(4).skip(4).position(|w| w == [0, 0, 0, 1]).unwrap() + 4;
+    let rbsp = sei_rbsp(&out[6..end]);
+    assert_eq!(&rbsp[..2], &[137, 24]);
+    assert_eq!(&rbsp[2 + 16..2 + 20], &(u32::from(l6.max_display_mastering_luminance) * 10_000).to_be_bytes());
+    assert_eq!(&rbsp[2 + 20..2 + 24], &u32::from(l6.min_display_mastering_luminance).to_be_bytes());
+    assert_eq!(&rbsp[26..28], &[144, 4]);
+    assert_eq!(&rbsp[28..30], &l6.max_content_light_level.to_be_bytes());
+    assert_eq!(&rbsp[30..32], &l6.max_frame_average_light_level.to_be_bytes());
+    assert_eq!(rbsp[32], 0x80);
+    assert_eq!(&out[end..end + 7], &[0, 0, 0, 1, 0x26, 0x01, 0xAA], "then the slice, untouched");
+}
+
+#[test]
+fn a_keyframe_that_carries_the_hdr10_static_info_is_fed_as_it_came() {
+    let rpu = rpu_with_l5(P81, None);
+    let mut sei = vec![0x4eu8, 0x01, 137, 24];
+    sei.extend_from_slice(&[0x11; 24]);
+    sei.extend_from_slice(&[144, 4, 0x03, 0xe8, 0x01, 0x90, 0x80]);
+    let pkt = avcc(&[&sei, &[0x26u8, 0x01, 0xAA], &rpu]);
+    let (_, out) = to_annexb(&pkt, true, &[]);
+    let mut want = vec![0, 0, 0, 1];
+    want.extend_from_slice(&sei);
+    want.extend_from_slice(&[0, 0, 0, 1, 0x26, 0x01, 0xAA, 0, 0, 0, 1]);
+    want.extend_from_slice(&rpu);
+    assert_eq!(out, want);
+}
+
+#[test]
+fn only_a_dv_keyframe_is_given_the_hdr10_static_info() {
+    let rpu = rpu_with_l5(P81, None);
+    let (_, delta) = to_annexb(&avcc(&[&[0x02u8, 0x01, 0xAA], &rpu]), true, &[]);
+    assert_eq!(&delta[4..6], &[0x02, 0x01], "a non-keyframe is left alone");
+    let (_, plain) = to_annexb(&avcc(&[&[0x26u8, 0x01, 0xAA]]), true, &[]);
+    assert_eq!(&plain[4..6], &[0x26, 0x01], "a keyframe with no RPU is not Dolby Vision");
+}

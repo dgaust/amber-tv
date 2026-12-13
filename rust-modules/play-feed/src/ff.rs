@@ -2689,6 +2689,71 @@ impl Keyframe {
     }
 }
 
+/// Whether an HEVC SEI NAL (prefix or suffix, 2-byte header included) carries a mastering-display
+/// (137) or content-light-level (144) message.
+fn sei_has_hdr10_static(nal: &[u8]) -> bool {
+    let rbsp = sei_rbsp(&nal[2..]);
+    let mut p = 0usize;
+    while p < rbsp.len() && rbsp[p] != 0x80 {
+        let mut field = || {
+            let mut v = 0usize;
+            while p < rbsp.len() && rbsp[p] == 0xff {
+                v += 255;
+                p += 1;
+            }
+            let last = *rbsp.get(p)?;
+            p += 1;
+            Some(v + last as usize)
+        };
+        let (Some(ptype), Some(psize)) = (field(), field()) else {
+            return false;
+        };
+        if ptype == 137 || ptype == 144 {
+            return true;
+        }
+        p = p.saturating_add(psize);
+    }
+    false
+}
+
+/// A prefix SEI NAL (no start code) with the mastering-display (137) and content-light-level (144)
+/// messages, built from the Level 6 block of a Dolby Vision RPU: BT.2020 primaries and a D65 white
+/// point, the luminances the RPU states. The TV's Dolby demuxer faults on a Profile 8.1 stream that
+/// has an RPU and neither message (a re-encode that drops them); with them it plays. `None` when the
+/// RPU does not parse, has no L6, or states no peak.
+pub fn hdr10_static_sei_from_rpu(rpu_nal: &[u8]) -> Option<Vec<u8>> {
+    use dolby_vision::rpu::extension_metadata::blocks::ExtMetadataBlock;
+    let rpu = dolby_vision::rpu::dovi_rpu::DoviRpu::parse_unspec62_nalu(rpu_nal).ok()?;
+    let ExtMetadataBlock::Level6(l6) = rpu.vdr_dm_data.as_ref()?.get_block(6)? else {
+        return None;
+    };
+    if l6.max_display_mastering_luminance == 0 {
+        return None;
+    }
+    let mut rbsp = vec![137u8, 24];
+    // G, B, R then the white point, in 0.00002 units (the order of an HEVC mastering-display SEI).
+    for v in [8500u16, 39850, 6550, 2300, 35400, 14600, 15635, 16450] {
+        rbsp.extend_from_slice(&v.to_be_bytes());
+    }
+    rbsp.extend_from_slice(&(u32::from(l6.max_display_mastering_luminance) * 10_000).to_be_bytes());
+    rbsp.extend_from_slice(&u32::from(l6.min_display_mastering_luminance).to_be_bytes());
+    rbsp.extend_from_slice(&[144, 4]);
+    rbsp.extend_from_slice(&l6.max_content_light_level.to_be_bytes());
+    rbsp.extend_from_slice(&l6.max_frame_average_light_level.to_be_bytes());
+    rbsp.push(0x80);
+    let mut nal = vec![0x4e, 0x01];
+    let mut zeros = 0;
+    for b in rbsp {
+        if zeros >= 2 && b <= 3 {
+            nal.push(3);
+            zeros = 0;
+        }
+        zeros = if b == 0 { zeros + 1 } else { 0 };
+        nal.push(b);
+    }
+    Some(nal)
+}
+
 /// Convert one length-prefixed video packet to Annex-B (4-byte start codes) into `out` (a packet
 /// that carries start codes already is `annexb_h264_access_unit`'s: see [`NalInput`]),
 /// prepending `param` (VPS/SPS/PPS) when the AU is a keyframe (H264 IDR type 5, or a non-IDR
@@ -2763,6 +2828,29 @@ pub unsafe fn packet_to_annexb(
     if is_key.is_key() {
         out.extend_from_slice(param);
     }
+    // A Dolby Vision keyframe whose stream states no HDR10 static metadata is fed one, built from its
+    // own RPU's L6 (`hdr10_static_sei_from_rpu`), ahead of its first slice.
+    let mut hdr10_sei = if is_hevc && is_key.is_key() {
+        let (mut rpu, mut has_static, mut j) = (None, false, 0usize);
+        while j + nls <= size {
+            let mut nl = 0usize;
+            for k in 0..nls {
+                nl = (nl << 8) | d[j + k] as usize;
+            }
+            j += nls;
+            let Some(end) = nal_end(j, nl, size) else { break };
+            let nal = &d[j..end];
+            match (nal[0] >> 1) & 0x3f {
+                HEVC_NAL_DV_RPU => rpu = Some(nal),
+                39 | 40 if nal.len() > 2 => has_static |= sei_has_hdr10_static(nal),
+                _ => {}
+            }
+            j += nl;
+        }
+        if has_static { None } else { rpu.and_then(hdr10_static_sei_from_rpu) }
+    } else {
+        None
+    };
     // pass 2: emit each NAL as 00 00 00 01 + bytes, dropping per-frame HDR10+ SEI (HEVC) and, on a
     // converted Dolby Vision Profile 7, the enhancement layer (its RPUs are rewritten instead)
     let sc = [0u8, 0, 0, 1];
@@ -2777,6 +2865,12 @@ pub unsafe fn packet_to_annexb(
             break;
         };
         let nal = &d[i..end];
+        if is_hevc && ((nal[0] >> 1) & 0x3f) < 32 {
+            if let Some(sei) = hdr10_sei.take() {
+                out.extend_from_slice(&sc);
+                out.extend_from_slice(&sei);
+            }
+        }
         if is_hevc && dv_p7 {
             if is_dv_enhancement_layer(nal) {
                 let n = DV_EL_DROPPED.fetch_add(1, Ordering::Relaxed) + 1;

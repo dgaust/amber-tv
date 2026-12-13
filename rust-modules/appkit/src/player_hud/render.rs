@@ -428,14 +428,15 @@ fn lift<'c>(compiled: &Compiled, state: &'c CompiledState, base: u8, f: &Frame<'
     (out, strip_drop)
 }
 
-/// **How much of the HUD's own Chapters strip's cards show at the foot of the screen while it rests as a peek**, as
-/// a fraction of a card's height: just the top, enough to say there is more below and that Down reaches it.
-const STRIP_PEEK_SHOWN: f32 = 0.25;
+/// **How much of the HUD's own Chapters strip's cards show at the foot of the screen while it rests as a peek**, in
+/// logical pixels, whatever the cards' size: the top of them, enough to say there is more below and that Down
+/// reaches it. (A quarter of the original 108-pixel cards, kept when the cards grew.)
+const STRIP_PEEK_SHOWN: f32 = 27.0;
 
 /// How far down the strip of `state` is held to leave [`STRIP_PEEK_SHOWN`] of its cards above the screen's foot.
 fn peek_drop(state: &CompiledState) -> f32 {
     let Some(geo) = state.ops.iter().find_map(crate::player_hud::strip::Geometry::of) else { return 0.0 };
-    (plx_ui::consts::SCR_H - STRIP_PEEK_SHOWN * geo.card.h - geo.card.y).max(0.0)
+    (plx_ui::consts::SCR_H - STRIP_PEEK_SHOWN - geo.card.y).max(0.0)
 }
 
 /// Draw the transport from `compiled` into `p`. Returns false, having drawn nothing, when the package
@@ -2111,7 +2112,7 @@ mod tests {
             let state = compiled.lookup(OPEN_CHAPTERS, crate::hud_format::Slot::Discs, true, false, false).expect("the open state");
             let geo = state.ops.iter().find_map(crate::player_hud::strip::Geometry::of).expect("the reference places a strip");
             let want = super::peek_drop(state).min(lift);
-            let held = plx_ui::consts::SCR_H - super::STRIP_PEEK_SHOWN * geo.card.h - geo.card.y;
+            let held = plx_ui::consts::SCR_H - super::STRIP_PEEK_SHOWN - geo.card.y;
             assert!(held > 0.0 && lift > 0.0, "the strip is laid out above the foot of the screen: held {held}, lift {lift}");
             assert_eq!(whole_drop, 0.0, "a strip the viewer opened is whole");
             let (walked, walked_drop) = at(OPEN_CHAPTERS, Some(true));
@@ -2121,8 +2122,8 @@ mod tests {
             assert!((clock(&peeked) - (clock(&open) + want)).abs() < 0.01,
                 "a peek leaves the transport {want} lower: {} against {}", clock(&peeked), clock(&open));
             assert!((drop - held).abs() < 0.01, "the strip's layer is held {held} lower: {drop}");
-            assert!((geo.card.y + drop + super::STRIP_PEEK_SHOWN * geo.card.h - plx_ui::consts::SCR_H).abs() < 0.01,
-                "so a quarter of its cards shows above the foot of the screen");
+            assert!((geo.card.y + drop + super::STRIP_PEEK_SHOWN - plx_ui::consts::SCR_H).abs() < 0.01,
+                "so the same few pixels of its cards show above the foot of the screen whatever their size");
         }
     }
 }
