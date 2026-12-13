@@ -119,6 +119,25 @@ fn home_group_falls_back_to_provider_key_not_label_or_position() {
     assert_eq!(stable_hub_identity(&hub, &items), None);
 }
 
+/// **Two rows the provider publishes under one identifier and key are two rows**: the first keeps the identity, the
+/// repeat has none, so a page cannot give both one focus group (and bring focus back to the first).
+#[test]
+fn a_repeated_provider_row_has_no_identity_of_its_own() {
+    let items = vec![row(0, "a"), row(0, "b"), row(0, "c")];
+    let hub = |title: &str, id: &str, start: usize| HubRow { title: title.into(), hub_id: id.into(),
+        key: "/hubs/x".into(), source: String::new(), total: 0, offset: 0, more: false, start, len: 1, epoch: 0 };
+    let data = Arc::new(HomeCatalog {
+        items,
+        hubs: vec![hub("Santa's Nice List", "custom.santa", 0), hub("Santa's Nice List", "custom.santa", 1), hub("Other", "custom.other", 2)],
+        heroes: Vec::new(),
+    });
+    let view = HubsView { data: &data, generation: 1, state: HubState::Ready };
+    let want = |id| Some(HubIdentity::Identifier { sid: sid(0), id, key: "/hubs/x" });
+    assert_eq!(view.hub(0).unwrap().identity, want("custom.santa"));
+    assert_eq!(view.hub(1).unwrap().identity, None, "the repeat is not the first row");
+    assert_eq!(view.hub(2).unwrap().identity, want("custom.other"));
+}
+
 /// **An episode keeps its OWN still even when its show has no poster.** `still` used to be
 /// populated only when `grandparentThumb` was present — a proxy for "this is an episode" that
 /// fails in the one direction that matters. With the show poster absent, the episode's own 16:9

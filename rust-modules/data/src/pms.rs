@@ -1008,11 +1008,18 @@ pub struct HeroRef<'a> {
 impl<'a> HubsView<'a> {
     pub fn hub_count(self) -> usize { self.data.hubs.len() }
     pub fn hero_count(self) -> usize { self.data.heroes.len() }
+    /// Whether an earlier row already carries uid=197609(dgaust) gid=197121 groups=197121. A provider can publish two rows with one identifier and key
+    /// (the same hub twice); the page tells rows apart by identity, so the repeat has none, and is its own row for
+    /// the page's focus and scroll memory instead of sharing the first one's.
+    fn repeats_an_earlier_row(self, index: usize, id: &HubIdentity<'_>) -> bool {
+        if matches!(id, HubIdentity::ContinueWatching) { return false; }
+        self.data.hubs[..index].iter().any(|earlier| stable_hub_identity(earlier, &self.data.items).as_ref() == Some(id))
+    }
     pub fn hub(self, index: usize) -> Option<HubRef<'a>> {
         let row = self.data.hubs.get(index)?;
         let end = row.start.checked_add(row.len)?;
         Some(HubRef {
-            identity: stable_hub_identity(row, &self.data.items),
+            identity: stable_hub_identity(row, &self.data.items).filter(|id| !self.repeats_an_earlier_row(index, id)),
             title: &row.title, source: &row.source, total: row.total,
             offset: row.offset, more: row.more, epoch: row.epoch,
             items: self.data.items.get(row.start..end)?,
