@@ -342,7 +342,7 @@ fn up_lands_on_the_selected_library_then_on_the_last_control_used() {
 }
 
 #[test]
-fn back_walks_grid_to_header_to_nav_to_home_without_changing_the_library() {
+fn back_walks_grid_to_nav_to_home_without_stopping_on_the_header_or_changing_the_library() {
     let _guard = plx_base::testlock::serial();
     let (fixture, mut page, mut engine) = grid_page(2);
     let library = page.view_section(&fixture.cx(&engine));
@@ -351,17 +351,21 @@ fn back_walks_grid_to_header_to_nav_to_home_without_changing_the_library() {
     page.scroll.jump(900.0);
     fixture.step(&mut page, &mut engine, key_press(Key::Back));
     assert_eq!(page.scroll_target, 0.0, "deep grid goes to the top of the page");
-    // Top of the page: to the header.
-    fixture.step(&mut page, &mut engine, key_press(Key::Back));
-    assert!(page.is_header_elem(at(&engine)), "the top of the page goes to the header");
-    // Header: to the nav.
+    // The fixture has no navigation bar, so that Back's seat falls back to the header. Stand on the
+    // top row of the grid, where a reader who scrolled up is, and press BACK from there.
+    fixture.direction(&mut page, &mut engine, Dir::Down);
+    assert!(!page.is_header_elem(at(&engine)), "the reader is on the grid, at its top");
+    // Top of the page: straight to the nav. The library names are in the nav, so the header
+    // row (names, Collections, Recommended, Sort) is not a stop on the way.
     let mut out = Vec::new();
     let mut present = plx_machine::present::Present::new();
     page.step(&key_press(Key::Back), &fixture.cx(&engine),
         &mut Effects::new(&mut out, MachineId::Instance(InstanceId(19)), &mut present));
-    assert!(out.iter().any(|e| matches!(&e.fx,
-        Fx::Deliver(_, Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::ContainerGroup(STRIP) }))))),
-        "the header goes to the nav");
+    let seated: Vec<GroupId> = out.iter().filter_map(|e| match &e.fx {
+        Fx::Deliver(_, Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::ContainerGroup(group) }))) => Some(*group),
+        _ => None,
+    }).collect();
+    assert_eq!(seated, vec![STRIP], "the top of the page seats the nav and nothing else, not the header row: {seated:?}");
     assert!(page.pending.section().is_none() && !page.switched, "Back never changes the library");
     assert_eq!(page.view_section(&fixture.cx(&engine)), library);
 }

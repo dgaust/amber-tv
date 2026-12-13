@@ -1298,8 +1298,9 @@ impl LibraryScreen {
         });
         match step {
             BackStep::Content => self.reseat(FocusTarget::ContainerGroup(self.pair.groups_config().detail), fx),
-            BackStep::Header => self.reseat(FocusTarget::ContainerGroup(LIBRARY_GROUP), fx),
-            BackStep::Nav => self.reseat(FocusTarget::ContainerGroup(STRIP), fx),
+            // The libraries are in the navigation bar, so the header row (their names, Collections,
+            // Recommended, Sort) is not a stop on the way: BACK from the grid goes to the bar.
+            BackStep::Header | BackStep::Nav => self.reseat(FocusTarget::ContainerGroup(STRIP), fx),
             BackStep::Leave => {
                 // The Collections page was pushed over the library, so it pops to it; the library
                 // itself goes Home.
