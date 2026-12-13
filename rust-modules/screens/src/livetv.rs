@@ -157,6 +157,11 @@ const WINDOW_S: i64 = 2 * 3600;
 const HALF_HOUR: i64 = 1800;
 
 /// Amber: the remote's colour keys as this TV reports them (red 486, green 487, yellow 488, blue 489; ).
+/// How long an airing has left, in the app's one time-left wording ("47m left", "1h 47m left"), rounded up to the minute.
+fn time_left_label(ends: i64, now: i64) -> String {
+    plx_ui::fmt::time_left((ends - now).max(0) * 1000)
+}
+
 fn is_colour_key(wcode: u32) -> bool {
     matches!(wcode, 486..=489)
 }
@@ -517,7 +522,7 @@ impl LiveTvScreen {
         let mut meta = s.meta.clone();
         let channel = format!("{} {}", row.number, row.title);
         let timing = if s.begins <= self.now && self.now < s.ends {
-            format!("{}m left", ((s.ends - self.now) + 59) / 60)
+            time_left_label(s.ends, self.now)
         } else {
             format!("{} - {}", self.clock(s.begins), self.clock(s.ends))
         };
@@ -729,7 +734,7 @@ impl LiveTvScreen {
                     } else if focused && self.model.tune_failed {
                         "Couldn't tune".to_string()
                     } else if focused && s.begins <= self.now && self.now < s.ends {
-                        format!("{}m left", ((s.ends - self.now) + 59) / 60)
+                        time_left_label(s.ends, self.now)
                     } else {
                         format!("{} - {}", self.clock(s.begins), self.clock(s.ends))
                     };
@@ -1042,6 +1047,15 @@ mod tests {
     use super::*;
 
     const NOW: i64 = 1_800_000_000;
+
+    /// An airing with more than an hour left reads in hours and minutes, not "107m left".
+    #[test]
+    fn time_left_reads_in_hours_and_minutes_past_an_hour() {
+        let _g = plx_platform::i18n::language_on_this_thread_for_test(plx_platform::i18n::Preference::En);
+        assert_eq!(time_left_label(NOW + 107 * 60, NOW), "1h 47m left");
+        assert_eq!(time_left_label(NOW + 47 * 60, NOW), "47m left");
+        assert_eq!(time_left_label(NOW + 47 * 60 - 20, NOW), "47m left", "rounded up to the minute");
+    }
 
     fn row(id: &str) -> LiveRow {
         LiveRow {
