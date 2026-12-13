@@ -2271,6 +2271,14 @@ impl HomeScreen {
                 self.reseat(FocusTarget::Elem(key), cx, fx);
             }
             HomeCmd::Hero => {
+                // Only a press on the Home pill queues this, and never while Home is on top, so
+                // the page is arriving, not being watched. It lands at the hero rather than
+                // sliding up from wherever the viewer left it.
+                self.snap.jump(0.0);
+                self.snap_target = 0.0;
+                self.grid.scroll_target = 0.0;
+                self.grid.scroll_y.jump(0.0);
+                self.layout_grid();
                 self.strip_chosen = false;
                 self.reseat(FocusTarget::ContainerGroup(HERO_GROUP), cx, fx);
             }
