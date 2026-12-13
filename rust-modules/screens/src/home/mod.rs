@@ -3583,6 +3583,7 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                 }
                 self.feed_shelves(ev, cx, fx);
                 let from_loc = from.and_then(|key| self.locate(key.elem));
+                let from_sidebar = from.is_some_and(|key| key.elem >= plx_ui::dispatch::STRIP_BASE);
                 let to_loc = self.locate(to.elem);
                 if let (Some(a), Some(b)) = (from_loc, to_loc) {
                     if self.on_grid_page(a) != self.on_grid_page(b) {
@@ -3598,12 +3599,13 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                     match to_loc {
                         Some(Located::Hero(_)) => self.snap_target = 0.0,
                         // Amber: the first row stands under the billboard; arriving in it from
-                        // another row (Up), or from off the page (the bar, another page, a restore),
-                        // shows the billboard again. A move along it keeps the page.
+                        // another row (Up), or from another page or a restore, shows the billboard
+                        // again. A move along it keeps the page, and so does coming back from the
+                        // sidebar: the viewer only stepped aside and the page stays where it was.
                         Some(Located::Item(0, _) | Located::Heading(0))
                             if match from_loc {
                                 Some(l) => !matches!(l, Located::Item(0, _) | Located::Heading(0)),
-                                None => from.is_some() || matches!(by, By::Restore),
+                                None => (from.is_some() && !from_sidebar) || matches!(by, By::Restore),
                             } =>
                         {
                             self.snap_target = 0.0
@@ -3616,7 +3618,7 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                 }
                 // coming to the first row from off the page: bring the billboard in the way the viewer chose
                 let arriving_first_row = from_loc.is_none()
-                    && (from.is_some() || matches!(by, By::Restore))
+                    && ((from.is_some() && !from_sidebar) || matches!(by, By::Restore))
                     && *by != By::Pointer
                     && matches!(to_loc, Some(Located::Item(0, _) | Located::Heading(0)));
                 let was_grid = self.snap.pos > 0.5;

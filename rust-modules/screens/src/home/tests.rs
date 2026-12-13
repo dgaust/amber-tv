@@ -7070,6 +7070,24 @@ fn arriving_in_the_first_row_from_off_the_page_shows_the_billboard() {
     }
 }
 
+/// Coming back from the sidebar (RIGHT from its icon) leaves the page where it was: the viewer only stepped aside.
+#[test]
+fn returning_to_the_first_row_from_the_sidebar_keeps_the_page_where_it_was() {
+    let _guard = plx_base::testlock::serial();
+    let mut state = plx_data::pms::PmsState::default();
+    let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
+    plx_data::pms::seed_for_test(&mut state, &adapter, 2, plx_data::pms::HubState::Ready);
+    let snapshot = plx_data::pms::hubs_snapshot(&state);
+    let mut s = screen(snapshot.view());
+    s.snap.jump(1.0);
+    s.snap_target = 1.0;
+    let to = first_card(&s);
+    let from = Some(FocusKey { entry: s.entry, elem: STRIP_HOME_ELEM });
+    step(&mut s, snapshot.view(), Some(to), &ScreenEvent::FocusMoved { from, to, by: By::Dir });
+    assert_eq!(s.snap_target, 1.0, "the page stays where it was");
+    assert_eq!(s.snap.pos, 1.0, "and does not replay the arrival");
+}
+
 /// The setting picks how the billboard comes in on an arrival: a glide starts the page as the grid and lets the dive
 /// bring it down, fade and rise show it at once and bring the art in, none just shows it.
 #[test]
