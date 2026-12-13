@@ -1197,6 +1197,15 @@ pub(crate) fn return_hold_inputs(app: &mut super::App, now: u32) {
     }
 }
 
+/// **May the dark floor of a held Home let go?** When the read it waits for is in AND the page behind
+/// it is ready to be seen: the strings it will show rasterised and the art it asked for uploaded.
+/// The floor is where the page is captured; letting go earlier showed that capture with its text
+/// and bars still blank, and the page snapped into place when they landed (owner, on the TV).
+/// The hold's own bound still ends a wait that never finishes.
+fn hold_may_release(read_in: bool, refresh_hubs: bool, text_pending: bool, uploads_queued: bool) -> bool {
+    !refresh_hubs && read_in && !text_pending && !uploads_queued
+}
+
 /// The settle half, after the refetch block: the hold ends when the played item's own source has
 /// landed its read (or failed it), not when every source has (one slow friend's server must not
 /// spend the bound). An unknown source falls back to the adapter-wide count. When the dip let go on
@@ -1207,7 +1216,7 @@ pub(crate) fn return_hold_settle(app: &mut super::App, now: u32) {
             Some(sid) if sid != plx_plex::plex::ServerId::UNSET => app.bridge.hub_source_settled(sid),
             _ => !app.bridge.hubs_owed(),
         };
-        if !app.refresh_hubs && read_in {
+        if hold_may_release(read_in, app.refresh_hubs, plx_gfx::text::prewarm_pending(), app.pages.budget.has_queued_work()) {
             app.pages.nav.tabs.stack.transition.release_floor();
             app.return_hold.ended("settle", now);
         }
@@ -2350,4 +2359,19 @@ fn perform_skip_prompt(player: &mut plx_media::player::machine::Player,
                 }
             }
 
+}
+
+#[cfg(test)]
+mod hold_release_tests {
+    //! The floor hold of Home lets go only when the page behind it can be shown whole.
+    use super::hold_may_release;
+
+    #[test]
+    fn the_floor_waits_for_the_pages_text_and_art_as_well_as_its_read() {
+        assert!(hold_may_release(true, false, false, false), "read in, page ready: let go");
+        assert!(!hold_may_release(false, false, false, false), "the read is not in");
+        assert!(!hold_may_release(true, true, false, false), "a refetch is still owed");
+        assert!(!hold_may_release(true, false, true, false), "its text is still being made resident");
+        assert!(!hold_may_release(true, false, false, true), "its art is still waiting to upload");
+    }
 }
