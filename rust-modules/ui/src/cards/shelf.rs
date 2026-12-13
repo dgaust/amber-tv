@@ -244,7 +244,7 @@ impl Shelf {
     /// Whether the shelf keeps no lift now: the owner says the page is unseen, and the shelf is not
     /// returning with the seat (`seated`: the focused card, when focus is on one of this shelf's).
     fn asleep(&self, seated: Option<usize>) -> bool {
-        self.dormant && !(self.returning && seated.is_some())
+        self.dormant && !((self.returning || self.wake_whole) && seated.is_some())
     }
 
     pub fn style(&self) -> &RowStyle {
@@ -331,7 +331,7 @@ impl Shelf {
                     if *by != By::Pointer {
                         self.row.unfree();
                     }
-                    if self.returning && self.dormant {
+                    if (self.returning || self.wake_whole) && self.dormant {
                         // The seat returns to a row the page shut when it covered it (a shelf put to
                         // rest under the push's image): its scroll, band and heading settle with it,
                         // now, so the layout the owner reads on this very event (the page drawn this

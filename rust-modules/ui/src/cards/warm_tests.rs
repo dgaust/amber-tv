@@ -385,3 +385,17 @@ fn a_shelf_that_wakes_seated_is_composed_on_the_first_awake_tick_when_the_page_a
     whole.frame();
     assert_eq!(whole.shelf.band_expand(), 1.0, "the band is already open when the page is first seen");
 }
+
+/// **The image of an arriving page already shows the seat composed.** The page is captured while it is still
+/// held (dormant), before its first awake tick: a shelf that asks to wake whole keeps its seated card lifted and its
+/// caption band open THEN, so the held image is the finished layout and the live page does not step from it
+/// (owner, on the TV: the row rose by the band when a library's Home pill landed).
+#[test]
+fn a_shelf_that_wakes_whole_shows_its_seat_composed_while_the_page_is_still_held() {
+    let mut r = Rig::new(10);
+    r.shelf.wake_whole(true);
+    r.shelf.dormant(true);
+    r.focus_on(0, By::Reconcile);
+    r.frame();
+    assert_eq!(r.shelf.band_expand(), 1.0, "the band is open in the held image");
+}
