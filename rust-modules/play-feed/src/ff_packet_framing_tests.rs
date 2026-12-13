@@ -1279,65 +1279,76 @@ fn a_truncated_sei_never_panics_and_only_a_seen_header_drops_it() {
     assert_eq!(strip_hdr10plus_sei(&[39 << 1, 1, 4, 200, 0xb5]), SeiStrip::Keep);
 }
 
-// -- a Dolby Vision keyframe with no HDR10 static metadata is fed one ----------------------------
+// -- a Dolby Vision keyframe of a stream that declares an HRD carries a buffering-period SEI -------
 //
-// The TV's Dolby demuxer (webOS 4.10.2) faults on Profile 8.1 streams that carry only the RPU: no
-// mastering-display (SEI 137) and no content-light-level (SEI 144), which an encoder pass that
-// re-encodes the picture drops. The files that crashed (Tulsa King S4E9, Dexter, Percy Jackson)
-// were all such; The Agency, which carries both, plays.
+// An NVENC re-encode declares NAL HRD parameters in its SPS and writes no buffering-period SEI. The TV's
+// Dolby Vision demuxer (webOS 4.10.2, libdv_ves_dmx_m.so) faults on that a few seconds in; the same clip
+// with the SEI added plays (measured: Tulsa King S4E9, 2-minute cut).
 
-fn keyframe_with_rpu(rpu: &[u8]) -> Vec<u8> {
-    avcc(&[&[0x26u8, 0x01, 0xAA], rpu])
-}
+mod buffering_period {
+    use super::*;
 
-fn l6_of(nal: &[u8]) -> dolby_vision::rpu::extension_metadata::blocks::level6::ExtMetadataBlockLevel6 {
-    use dolby_vision::rpu::extension_metadata::blocks::ExtMetadataBlock;
-    match parse_rpu(nal).vdr_dm_data.unwrap().get_block(6) {
-        Some(ExtMetadataBlock::Level6(l)) => l.clone(),
-        _ => panic!("the fixture RPU carries an L6 block"),
+    const E9_SPS: &str = "4201010220000003009000000300000300\
+        96a001e0200661cbb6599d29084646ffc3016a1220120800001f480002ee03002ef2880001312d00000302faf082";
+    const NO_HRD_SPS: &str = "4201010220000003009000000300000300\
+        96a001e02006";
+
+    fn bytes(s: &str) -> Vec<u8> {
+        (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
     }
-}
 
-#[test]
-fn a_dv_keyframe_with_no_hdr10_static_info_is_fed_it_from_its_own_l6() {
-    let rpu = rpu_with_l5(P81, None);
-    let l6 = l6_of(&rpu);
-    let (key, out) = to_annexb(&keyframe_with_rpu(&rpu), true, &[]);
-    assert!(key);
-    assert_eq!(&out[..4], &[0, 0, 0, 1]);
-    assert_eq!(&out[4..6], &[0x4e, 0x01], "a prefix SEI comes first, ahead of the slice");
-    let end = out.windows(4).skip(4).position(|w| w == [0, 0, 0, 1]).unwrap() + 4;
-    let rbsp = sei_rbsp(&out[6..end]);
-    assert_eq!(&rbsp[..2], &[137, 24]);
-    assert_eq!(&rbsp[2 + 16..2 + 20], &(u32::from(l6.max_display_mastering_luminance) * 10_000).to_be_bytes());
-    assert_eq!(&rbsp[2 + 20..2 + 24], &u32::from(l6.min_display_mastering_luminance).to_be_bytes());
-    assert_eq!(&rbsp[26..28], &[144, 4]);
-    assert_eq!(&rbsp[28..30], &l6.max_content_light_level.to_be_bytes());
-    assert_eq!(&rbsp[30..32], &l6.max_frame_average_light_level.to_be_bytes());
-    assert_eq!(rbsp[32], 0x80);
-    assert_eq!(&out[end..end + 7], &[0, 0, 0, 1, 0x26, 0x01, 0xAA], "then the slice, untouched");
-}
+    fn param(sps: &str) -> Vec<u8> {
+        let mut p = vec![0, 0, 0, 1];
+        p.extend_from_slice(&bytes(sps));
+        p
+    }
 
-#[test]
-fn a_keyframe_that_carries_the_hdr10_static_info_is_fed_as_it_came() {
-    let rpu = rpu_with_l5(P81, None);
-    let mut sei = vec![0x4eu8, 0x01, 137, 24];
-    sei.extend_from_slice(&[0x11; 24]);
-    sei.extend_from_slice(&[144, 4, 0x03, 0xe8, 0x01, 0x90, 0x80]);
-    let pkt = avcc(&[&sei, &[0x26u8, 0x01, 0xAA], &rpu]);
-    let (_, out) = to_annexb(&pkt, true, &[]);
-    let mut want = vec![0, 0, 0, 1];
-    want.extend_from_slice(&sei);
-    want.extend_from_slice(&[0, 0, 0, 1, 0x26, 0x01, 0xAA, 0, 0, 0, 1]);
-    want.extend_from_slice(&rpu);
-    assert_eq!(out, want);
-}
+    fn idr_with_rpu() -> Vec<u8> {
+        avcc(&[&[0x4eu8, 0x01, 0x01, 0x03, 0x00, 0x00, 0x0a, 0x80], &[0x26u8, 0x01, 0xAA], &rpu_with_l5(P81, None)])
+    }
 
-#[test]
-fn only_a_dv_keyframe_is_given_the_hdr10_static_info() {
-    let rpu = rpu_with_l5(P81, None);
-    let (_, delta) = to_annexb(&avcc(&[&[0x02u8, 0x01, 0xAA], &rpu]), true, &[]);
-    assert_eq!(&delta[4..6], &[0x02, 0x01], "a non-keyframe is left alone");
-    let (_, plain) = to_annexb(&avcc(&[&[0x26u8, 0x01, 0xAA]]), true, &[]);
-    assert_eq!(&plain[4..6], &[0x26, 0x01], "a keyframe with no RPU is not Dolby Vision");
+    fn nal_types(annexb: &[u8]) -> Vec<u8> {
+        let mut t = Vec::new();
+        let mut i = 0;
+        while i + 4 < annexb.len() {
+            if annexb[i..i + 4] == [0, 0, 0, 1] {
+                t.push((annexb[i + 4] >> 1) & 0x3f);
+                i += 4;
+            } else {
+                i += 1;
+            }
+        }
+        t
+    }
+
+    #[test]
+    fn a_dv_keyframe_of_a_stream_with_an_hrd_is_given_a_buffering_period_before_its_picture_timing() {
+        let (key, out) = to_annexb(&idr_with_rpu(), true, &param(E9_SPS));
+        assert!(key);
+        // SPS, the buffering period, the stream's own picture timing, the slice, the RPU.
+        assert_eq!(nal_types(&out), vec![33, 39, 39, 19, 62], "{out:02x?}");
+        let first_sei = out.windows(5).position(|w| w == [0, 0, 0, 1, 0x4e]).unwrap();
+        assert!(crate::hevc_hrd::sei_has_payload(&out[first_sei + 4..first_sei + 4 + 14], 0));
+    }
+
+    #[test]
+    fn a_keyframe_that_already_has_one_is_fed_as_it_came() {
+        let hrd = crate::hevc_hrd::parse_sps_hrd(&bytes(E9_SPS)).unwrap();
+        let bp = crate::hevc_hrd::buffering_period_sei(&hrd).unwrap();
+        let pkt = avcc(&[&bp, &[0x26u8, 0x01, 0xAA], &rpu_with_l5(P81, None)]);
+        let (_, out) = to_annexb(&pkt, true, &param(E9_SPS));
+        assert_eq!(nal_types(&out), vec![33, 39, 19, 62]);
+    }
+
+    #[test]
+    fn nothing_is_added_without_an_hrd_a_keyframe_or_dolby_vision() {
+        let (_, no_hrd) = to_annexb(&idr_with_rpu(), true, &param(NO_HRD_SPS));
+        assert_eq!(nal_types(&no_hrd), vec![33, 39, 19, 62], "an SPS with no HRD");
+        let delta = avcc(&[&[0x02u8, 0x01, 0xAA], &rpu_with_l5(P81, None)]);
+        let (_, out) = to_annexb(&delta, true, &param(E9_SPS));
+        assert_eq!(nal_types(&out), vec![1, 62], "a non-keyframe");
+        let plain = avcc(&[&[0x26u8, 0x01, 0xAA]]);
+        let (_, out) = to_annexb(&plain, true, &param(E9_SPS));
+        assert_eq!(nal_types(&out), vec![33, 19], "no RPU: not Dolby Vision");
+    }
 }
