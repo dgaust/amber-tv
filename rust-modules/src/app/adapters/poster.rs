@@ -956,15 +956,18 @@ fn victim(slots: &[Pslot; PT_CAP], frame: c_uint) -> Option<usize> {
     }
     let mut oldest = c_uint::MAX;
     let mut pick = None;
-    for i in 0..PT_CAP {
-        let s = &slots[i];
-        if is_settled_victim(s, frame) && s.use_ < oldest {
-            oldest = s.use_;
-            pick = Some(i);
+    // A backdrop is recycled only when nothing smaller can be ([`is_backdrop`]).
+    for backdrops_too in [false, true] {
+        for i in 0..PT_CAP {
+            let s = &slots[i];
+            if is_settled_victim(s, frame) && (backdrops_too || !is_backdrop(s)) && s.use_ < oldest {
+                oldest = s.use_;
+                pick = Some(i);
+            }
         }
-    }
-    if pick.is_some() {
-        return pick;
+        if pick.is_some() {
+            return pick;
+        }
     }
     for i in 0..PT_CAP {
         let s = &slots[i];
@@ -982,6 +985,16 @@ fn victim(slots: &[Pslot; PT_CAP], frame: c_uint) -> Option<usize> {
 /// that a held scroll's dead requests (about one new card per frame at the fastest) cannot fill
 /// the store's 64 slots.
 const WANT_STALE_FRAMES: c_uint = 8;
+
+/// The decoded size from which a picture is a BACKDROP (Home's billboard art, 1600x900 and the like),
+/// not a poster (250x375 = 94 thousand pixels), a still or a logo: a quarter of a megapixel.
+const BACKDROP_PIXELS: i64 = 500_000;
+
+/// A big picture: expensive to fetch, decode and upload (a frame of its own, `budget`'s residency class), and
+/// one per page, so the store keeps it past the posters that come and go around it.
+fn is_backdrop(s: &Pslot) -> bool {
+    i64::from(s.pw) * i64::from(s.ph) >= BACKDROP_PIXELS
+}
 
 /// A settled slot (nothing in flight or queued for it) that is not a card on screen: the slots
 /// [`victim`] and [`ahead_victim`] may recycle without costing a request or a picture in view.
@@ -1034,7 +1047,7 @@ fn ahead_victim(slots: &[Pslot; PT_CAP], frame: c_uint) -> Option<usize> {
     let mut pick = None;
     for i in 0..PT_CAP {
         let s = &slots[i];
-        if !s.ahead && is_settled_victim(s, frame) && s.use_ < oldest
+        if !s.ahead && is_settled_victim(s, frame) && !is_backdrop(s) && s.use_ < oldest
             // `newer` counts every ordinary slot younger than this one, in flight or settled.
             && slots.iter().filter(|o| !o.ahead && o.state != P_EMPTY && o.use_ > s.use_).count()
                 >= AHEAD_PROTECT
@@ -3927,6 +3940,33 @@ mod tests {
         // …and so is a parked RETRY: a tile that scrolled away must not hold its slot
         failed[8].state = P_RETRY;
         assert_eq!(victim(&failed, 7), Some(8));
+    }
+
+    /// **A backdrop outlives the posters around it.** Home's billboard picture (1600x900) is fetched,
+    /// decoded and uploaded as a frame of its own, and the store has 64 slots: a Library's screenful
+    /// of posters used to age it out, so every return to Home paid for it again while the page's
+    /// animations ran (owner, on the TV). A big picture is the LAST settled slot recycled.
+    #[test]
+    fn an_old_backdrop_is_recycled_only_after_every_smaller_picture() {
+        let mut full: [Pslot; PT_CAP] = std::array::from_fn(|_| {
+            let mut s = ready(100, 1);
+            s.pw = 250;
+            s.ph = 375;
+            s
+        });
+        full[5].use_ = 1; // the oldest of all, and a backdrop
+        full[5].pw = 1600;
+        full[5].ph = 900;
+        full[17].use_ = 3;
+        assert_eq!(victim(&full, 7), Some(17), "the oldest POSTER goes, not the older backdrop");
+        assert_eq!(ahead_victim(&full, 7), Some(17), "and a lookahead claim does not take it either");
+
+        let mut only_backdrops = full;
+        for s in only_backdrops.iter_mut() {
+            s.pw = 1600;
+            s.ph = 900;
+        }
+        assert_eq!(victim(&only_backdrops, 7), Some(5), "with nothing smaller, the oldest backdrop goes");
     }
 
     /// **A transient failure is parked, not burnt** (#107): the boot's plaintext window, a refused
