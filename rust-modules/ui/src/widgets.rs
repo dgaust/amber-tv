@@ -1018,9 +1018,17 @@ pub fn card_named_led(p: Painter, frame: Rect, art: Art, fan_name: Option<&str>,
 #[allow(clippy::too_many_arguments)]
 fn card_named_led_body(p: Painter, frame: Rect, art: Art, fan_name: Option<&str>, rad: f32, focused: bool,
     scale: f32, f: f32, led: Option<ArtImage>) {
-    // Text prewarming visits an offscreen page. This leaf has no text: starting
-    // image work here would bypass on-screen admission, and pollute its history.
-    if p.is_recording() { return; }
+    // Text prewarming visits an offscreen page. This leaf has no text, and it opens no motion scope
+    // (that would pollute the card's history and bypass on-screen admission). It does ASK for the
+    // art, at the key the live draw will resolve: a page staged behind a dip is about to be shown,
+    // and a picture requested here is resident when it is, instead of being fetched and uploaded
+    // while the page's own animations are running (the jerky first arrival at Home).
+    if p.is_recording() {
+        if let Some((srv, path, w, h)) = card_art_request(&art) {
+            resolve_tex_wh_on(srv, path, w, h, 0);
+        }
+        return;
+    }
     let r = if focused { frame.scaled(scale) } else { frame };
     // All card variants resolve inside their final placement scope. Neither the
     // screen nor its springs can forget to report a new positional expression.
@@ -9966,3 +9974,7 @@ fn button_progress_ring_uses_bounded_quadrants_and_leaves_the_default_face_uncha
     let zero = crate::draw_census::capture(|| make().progress_ring(0.0).draw(&Env::inert(), Painter::recording()));
     assert_eq!(plain, zero, "zero progress adds no geometry or alternate resting face");
 }
+
+#[cfg(test)]
+#[path = "widgets_recording_art_tests.rs"]
+mod recording_art_tests;
