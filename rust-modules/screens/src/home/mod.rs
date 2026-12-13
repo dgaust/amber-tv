@@ -2067,8 +2067,17 @@ impl HomeScreen {
         // are: `step` parks it one ulp off with a velocity of ~1e-44 and keeps it there, and the
         // backdrop is named (`Backdrop::ground_key`) only while the dive's velocity is exactly 0.
         self.snap.land(snap_to, dt);
+        let arriving = self.arrive.pos < 1.0;
         self.arrive.step(1.0, K_ARRIVE, dt);
         self.arrive.land(1.0, dt);
+        if arriving {
+            // one line per frame of the arrival: where the wall clock and the spring stood, so a stall is a gap
+            let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() % 100_000);
+            plx_base::eventlog::log(&format!(
+                "home: arrival t={ms} dt={:.1}ms arrive={:.3} snap={:.3} held={}",
+                dt * 1000.0, self.arrive.pos, self.snap.pos, plx_ui::containers::transition::page_image_held()
+            ));
+        }
         if self.arrive.pos >= 1.0 {
             self.arrive_rise = false;
         }
