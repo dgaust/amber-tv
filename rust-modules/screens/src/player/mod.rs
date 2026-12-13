@@ -893,7 +893,7 @@ impl<H: PlayerLike + crate::registry::MetadataLike> Machine<H> for PlayerScreen 
             ScreenEvent::PressCommit(_) => {
                 let focused = cx.focus.current.map(|k| k.elem);
                 match focused.and_then(Self::hud_group_of) {
-                    // a chapter's card: seek to its start and put the strip away
+                    // a chapter's card: seek to its start, the strip stays open
                     Some(GROUP_STRIP) => {
                         if let Some(CardEvent::Activate(elem)) = strip_ev {
                             self.chapter_pressed(elem, cx, fx);
@@ -2287,7 +2287,8 @@ impl PlayerScreen {
         self.publish();
     }
 
-    /// **A chapter's card was pressed**: seek to where it starts, and the strip goes away.
+    /// **A chapter's card was pressed**: seek to where it starts. The strip stays open with the ring on the
+    /// card, so the viewer can keep choosing; Down or Back puts it away.
     fn chapter_pressed<H: PlayerLike + crate::registry::MetadataLike>(
         &mut self,
         elem: u32,
@@ -2298,9 +2299,8 @@ impl PlayerScreen {
         let Some(ns) = elem.checked_sub(player_hud::ELEM_CHAPTER_BASE).and_then(|i| src.start_ns(i as usize)) else {
             return;
         };
-        let chapters = plx_appkit::chapters_panel::has_chapters(H::metadata(cx));
         Self::ask(fx, PlayerReq::SeekTo(ns));
-        self.close_section(Section::Chapters, chapters, cx.tick.ms, fx);
+        self.hud.extend(cx.tick.ms, input::HUD_LINGER_MS);
     }
 
     /// **An open section's button was pressed**: its command goes to the app's performer, and the section closes.

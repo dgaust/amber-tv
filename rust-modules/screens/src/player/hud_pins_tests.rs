@@ -1792,9 +1792,10 @@ mod sections {
         );
     }
 
-    /// OK on a card seeks to where the chapter starts and puts the strip away, focus back on its tab.
+    /// OK on a card seeks to where the chapter starts and leaves the strip open, focus on the card: the viewer
+    /// can keep choosing without opening it again from its tab.
     #[test]
-    fn ok_on_a_chapter_seeks_to_its_start_and_closes_the_strip() {
+    fn ok_on_a_chapter_seeks_to_its_start_and_keeps_the_strip_open() {
         let _g = plx_base::testlock::serial();
         assert_idle_playhead();
         let _chapters = Chaptered::install();
@@ -1804,9 +1805,9 @@ mod sections {
         run.step('K');
         // the second chapter of the fixture starts at 120 s
         assert_eq!(run.asked(), vec![PlayerReq::SeekTo(120_000_000_000)]);
-        assert_eq!(run.open_sections(), Vec::<Section>::new());
-        assert_eq!((run.group(), run.screen().hud.nav.tab), (GROUP_TABS.0, 1), "the Chapters tab has the ring again");
-        assert_eq!(run.held(), Some(ELEM_TAB_BASE + 1));
+        assert_eq!(run.open_sections(), vec![Section::Chapters], "the strip stays up");
+        assert_eq!(run.group(), GROUP_STRIP.0, "the ring stays on the strip");
+        assert_eq!(run.held(), Some(ELEM_CHAPTER_BASE + 1));
     }
 
     /// **Modal Down-to-tabs**: Down off the strip's bottom edge puts the page away and lands on the tab that
@@ -3236,7 +3237,7 @@ mod sections {
     }
 
     /// **A pointer on a chapter card focuses it, and a click seeks to it** (the strip's stops are the Shelf's:
-    /// hover parks the engine on the card, the click arms its press, and the commit seeks and puts the strip away).
+    /// hover parks the engine on the card, the click arms its press, and the commit seeks and leaves the strip open).
     #[test]
     fn a_pointer_over_a_chapter_card_focuses_it_and_a_click_seeks_to_it() {
         let _g = plx_base::testlock::serial();
@@ -3254,7 +3255,7 @@ mod sections {
         run.present_stops_and_centre(ELEM_CHAPTER_BASE + 2);
         run.click(third);
         assert_eq!(run.asked(), vec![PlayerReq::SeekTo(180_000_000_000)], "the click seeks to the third chapter's start");
-        assert_eq!(run.open_sections(), Vec::<Section>::new(), "…and puts the strip away");
+        assert_eq!(run.open_sections(), vec![Section::Chapters], "…and leaves the strip open");
     }
 
     /// **A pointer on an Info button focuses it, and a click performs its command and closes the page.**
