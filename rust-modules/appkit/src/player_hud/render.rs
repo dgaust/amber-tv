@@ -428,7 +428,7 @@ fn lift<'c>(compiled: &Compiled, state: &'c CompiledState, base: u8, f: &Frame<'
 
 /// **How much of the HUD's own Chapters strip shows at the foot of the screen while it rests as a peek**, in logical
 /// pixels: its label and the top of its cards, enough to say there is more below and that Down reaches it.
-const STRIP_PEEK: f32 = 100.0;
+const STRIP_PEEK: f32 = 44.0;
 
 /// Draw the transport from `compiled` into `p`. Returns false, having drawn nothing, when the package
 /// has no state for this frame (the caller then draws what it drew before the renderer existed).
