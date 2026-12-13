@@ -145,6 +145,11 @@ const WEIGHT_EPS: f32 = 1e-3;
 struct Layers<'c> {
     /// Chapters, then Info
     appear: [f32; 2],
+    /// How far up the HUD's own Chapters strip stands (`1` whole, `0` only its top showing at the screen's foot)
+    reveal: f32,
+    /// How far the transport's bands stand above the no-strip transport in the Chapters state, the strip's whole
+    /// travel: what a peek lowers the strip's layer by, less the part left showing
+    strip_delta: f32,
     /// `(band id, move)` of the bands that stand lower than their rest place or are not seen whole, in logical
     /// pixels; the scrim is band `""` and its `dy` moves its top edge
     moves: Vec<(&'c str, Move)>,
@@ -156,18 +161,22 @@ struct Layers<'c> {
 impl<'c> Layers<'c> {
     /// Every section at rest: what a state walked on its own (a test's) draws.
     fn settled() -> Self {
-        Self { appear: [1.0; 2], moves: Vec::new(), moving: false }
+        Self { appear: [1.0; 2], reveal: 1.0, strip_delta: 0.0, moves: Vec::new(), moving: false }
     }
 
     /// The layers of `state`, the state of the `base` bits, from the motion `row` holds.
     fn of(compiled: &'c Compiled, state: &'c CompiledState, base: u8, f: &Frame<'_>, inline: bool, row: &HudMotion) -> Self {
         let appear = [row.section_appear(Section::Chapters), row.section_appear(Section::Info)];
+        let reveal = row.strip_reveal();
+        let mut strip_delta = 0.0_f32;
         let mut moves = moves_of(compiled, state, base, f, inline, row);
         if inline {
             // the lift is an inline package's travel: it rides the section's own spring, not the page's
             let mut held: Vec<&str> = Vec::new();
             for source in inline_sources(compiled, base, f) {
-                for (id, dy) in lift(compiled, source, source.key.open, f, &appear) {
+                let (lifts, delta) = lift(compiled, source, source.key.open, f, &appear, reveal);
+                strip_delta = strip_delta.max(delta);
+                for (id, dy) in lifts {
                     if held.contains(&id) || (source.key.open != base && !transport_ids(source).any(|band| band == id)) {
                         continue;
                     }
@@ -179,7 +188,7 @@ impl<'c> Layers<'c> {
                 held.extend(transport_ids(source));
             }
         }
-        Self { appear, moves, moving: row.page_moving() || row.sections_moving() }
+        Self { appear, reveal, strip_delta, moves, moving: row.page_moving() || row.sections_moving() }
     }
 
     /// The appear of the first section named in `bits`, `1` for a span of the transport.
@@ -196,10 +205,20 @@ impl<'c> Layers<'c> {
     /// `p` for a span that belongs to the sections `bits`: faded and raised as the panels were.
     fn paint(&self, bits: u8, p: Painter) -> Painter {
         let a = self.appear_of(bits);
-        if a >= 1.0 {
+        let held = self.strip_held(bits);
+        if a >= 1.0 && held == 0.0 {
             return p;
         }
-        p.alpha(a).translate(0.0, plx_ui::popover::Popover::RISE * (1.0 - a))
+        p.alpha(a).translate(0.0, plx_ui::popover::Popover::RISE * (1.0 - a) + held)
+    }
+
+    /// How far the peek holds the Chapters strip's layer below its resting place this frame.
+    fn strip_held(&self, bits: u8) -> f32 {
+        if bits & OPEN_CHAPTERS != 0 && self.reveal < 1.0 {
+            (1.0 - self.reveal) * (self.strip_delta - STRIP_PEEK).max(0.0)
+        } else {
+            0.0
+        }
     }
 
     /// How the band `id` moves: not at all (`dy` 0, seen whole) when it has no entry.
@@ -371,8 +390,9 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
 /// `state` against the same band's box in the state without the section, so it is whatever the package laid out
 /// (a keyed `gap_before` included) and nothing is tuned per package. No state is kept per op. The scrim's top edge
 /// (band `""`) rides the same delta as the bands, on the section's clock.
-fn lift<'c>(compiled: &Compiled, state: &'c CompiledState, base: u8, f: &Frame<'_>, appear: &[f32; 2]) -> Vec<(&'c str, f32)> {
+fn lift<'c>(compiled: &Compiled, state: &'c CompiledState, base: u8, f: &Frame<'_>, appear: &[f32; 2], reveal: f32) -> (Vec<(&'c str, f32)>, f32) {
     let mut out: Vec<(&'c str, f32)> = Vec::new();
+    let mut strip_delta = 0.0_f32;
     let mut add = |id: &'c str, dy: f32| match out.iter_mut().find(|(band, _)| *band == id) {
         Some(entry) => entry.1 += dy,
         None => out.push((id, dy)),
@@ -380,22 +400,35 @@ fn lift<'c>(compiled: &Compiled, state: &'c CompiledState, base: u8, f: &Frame<'
     for section in [Section::Chapters, Section::Info] {
         let bit = section.open_bit();
         let a = appear[if bit == OPEN_CHAPTERS { 0 } else { 1 }];
-        if base & bit == 0 || a >= 1.0 {
+        // the HUD's own Chapters strip rests as a peek: the bands stand `STRIP_PEEK` short of the lift while it is
+        let peeking = bit == OPEN_CHAPTERS && reveal < 1.0;
+        if base & bit == 0 || (a >= 1.0 && !peeking) {
             continue;
         }
         let Some(without) = state_for(compiled, base & !bit, f) else { continue };
+        let lowered = |delta: f32| {
+            let by_appear = (1.0 - a) * delta;
+            if peeking { by_appear.max((1.0 - reveal) * (delta - STRIP_PEEK).max(0.0)) } else { by_appear }
+        };
         if let (Some(now), Some(rest)) = (state.scrim, without.scrim) {
-            add("", (1.0 - a) * (rest.y - now.y));
+            add("", lowered(rest.y - now.y));
         }
         let owned = |id: &str| state.spans.iter().any(|span| span.section & bit != 0 && span.band == id);
         let Some(first) = state.bands.iter().position(|(id, _)| owned(id)) else { continue };
         for (id, rect) in &state.bands[..first] {
             let Some((_, rest)) = without.bands.iter().find(|(other, _)| other == id) else { continue };
-            add(id.as_str(), (1.0 - a) * (rest.y - rect.y));
+            if bit == OPEN_CHAPTERS {
+                strip_delta = strip_delta.max(rest.y - rect.y);
+            }
+            add(id.as_str(), lowered(rest.y - rect.y));
         }
     }
-    out
+    (out, strip_delta)
 }
+
+/// **How much of the HUD's own Chapters strip shows at the foot of the screen while it rests as a peek**, in logical
+/// pixels: its label and the top of its cards, enough to say there is more below and that Down reaches it.
+const STRIP_PEEK: f32 = 100.0;
 
 /// Draw the transport from `compiled` into `p`. Returns false, having drawn nothing, when the package
 /// has no state for this frame (the caller then draws what it drew before the renderer existed).
@@ -434,6 +467,7 @@ where
     let base = if inline { f.open | presented } else { f.open };
     let Some(state) = state_for(compiled, base, f) else { return DrawReceipt::default() };
     let layers = Layers::of(compiled, state, base, f, inline, row);
+    row.strip_drop = layers.strip_held(OPEN_CHAPTERS);
     let compact = state_for(compiled, 0, f);
     if inline {
         let mut held: Vec<&str> = transport_ids(state).collect();
@@ -2034,6 +2068,48 @@ mod tests {
                     "appear {appear}: the play disc stands at {} where the open state's {} plus {owed} puts it", disc(&drawn), disc(&open)
                 );
             }
+        }
+
+        /// **The HUD's own Chapters strip rests as a peek**: with it open and not walked into, the bands above it stand
+        /// the strip's whole lift lower, less `STRIP_PEEK` left showing; walked into, they stand where the open state
+        /// puts them, and the strip's layer is held down by the same amount while it is a peek.
+        #[test]
+        fn the_hud_s_own_chapters_strip_rests_as_a_peek_and_comes_up_when_walked_into() {
+            use crate::hud_format::compile::OPEN_CHAPTERS;
+            let compiled = reference();
+            let at = |open: u8, peek: Option<bool>| -> (Census, f32) {
+                let ps = plx_media::route::PlaybackSession::IDLE;
+                let store = plx_data::stores::metadata::MetadataStore::default();
+                let up = Countdown::default();
+                let model = model();
+                let mut row = HudMotion::new();
+                if open != 0 {
+                    row.set_section_appear_for_test(Section::Chapters, 1.0);
+                }
+                if let Some(revealed) = peek {
+                    row.set_peek(true, revealed);
+                }
+                let frame = Frame { press: Default::default(),
+                    entry: EntryId(0), ps: &ps, model: &model, up: &up, slot: ControlSlot::Discs(Controls::NONE), busy: Busy::None,
+                    focus: GROUP_SCRUB, btn: 0, tab: 0, open, now: 1_000, transport: true, measure: &FM, meta: store.view(),
+                };
+                let drawn = census(|| assert!(with_df(|df| draw(&compiled, &frame, df, &mut row, Painter::root()))));
+                (drawn, row.strip_drop())
+            };
+            let clock = |c: &Census| c.1.iter().find(|r| r.text == "1:30").map(|r| r.at.y).expect("the bar's elapsed clock");
+            let closed = at(0, None).0;
+            let (open, whole_drop) = at(OPEN_CHAPTERS, None);
+            let lift = clock(&closed) - clock(&open);
+            assert!(lift > super::STRIP_PEEK, "the strip's lift is more than the peek: {lift}");
+            assert_eq!(whole_drop, 0.0, "a strip the viewer opened is whole");
+            let (walked, walked_drop) = at(OPEN_CHAPTERS, Some(true));
+            assert!((clock(&walked) - clock(&open)).abs() < 0.01, "walked into, the transport stands where the open state puts it");
+            assert_eq!(walked_drop, 0.0);
+            let (peeked, drop) = at(OPEN_CHAPTERS, Some(false));
+            let want = lift - super::STRIP_PEEK;
+            assert!((clock(&peeked) - (clock(&open) + want)).abs() < 0.01,
+                "a peek leaves the transport {want} lower: {} against {}", clock(&peeked), clock(&open));
+            assert!((drop - want).abs() < 0.01, "and the strip's layer {want} lower: {drop}");
         }
     }
 }

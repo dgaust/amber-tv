@@ -2249,6 +2249,7 @@ mod sections {
         run.step('U');
         assert_eq!(run.open_sections(), vec![Section::Chapters], "the strip came up with the controls");
         assert_ne!(run.group(), GROUP_STRIP.0, "and focus stayed where it was");
+        assert!(run.screen().row.strip_reveal() < 0.05, "it rests as a peek: the viewer scrolls down to it");
         for _ in 0..4 {
             if run.group() == GROUP_STRIP.0 {
                 break;
@@ -2256,6 +2257,14 @@ mod sections {
             run.step('D');
         }
         assert_eq!(run.group(), GROUP_STRIP.0, "Down walks into the strip");
+        let at = run.now;
+        run.settle(at);
+        assert!(run.screen().row.strip_reveal() > 0.9, "and brings it (nearly) fully into view");
+        run.step('U');
+        let at = run.now;
+        run.settle(at);
+        assert!(run.screen().row.strip_reveal() < 0.1, "Up out of it lets it settle back to a peek");
+        run.step('D');
         // the timer runs out: the strip does not hold the transport up
         let until = run.screen().hud.until;
         run.frame(until + 2_000, vec![]);

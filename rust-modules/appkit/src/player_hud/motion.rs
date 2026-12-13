@@ -165,6 +165,15 @@ pub struct HudMotion {
     /// opens or fades. LOGICAL state like the Shelf's springs, stepped by [`step_appear`](Self::step_appear) from
     /// the screen's tick and only read by a draw. Its target follows `HudState::sections` ([`follow`](Self::follow)).
     appear: [PopoverMotion; 2],
+    /// **How far the Chapters strip the HUD opened by itself is brought up from its peek** (`0` the top of it showing
+    /// at the foot of the screen, `1` whole): the viewer scrolls down to it with Down. `1` and unread for a strip
+    /// the viewer opened ([`strip_reveal`](Self::strip_reveal)).
+    reveal: PopoverMotion,
+    /// Is the open strip the HUD's own, resting as a peek until it is walked into ([`set_peek`](Self::set_peek))?
+    peek_auto: bool,
+    /// How far down the peek has left the strip's layer this frame, in logical pixels: what the draw last painted, so
+    /// the strip's stops stand where the cards are drawn.
+    pub(super) strip_drop: f32,
     /// **How far the PAGE is up**: one more `PopoverMotion`, aimed at `1` while ANY section is wanted and at `0`
     /// otherwise, so a switch from one section to the other keeps it at `1` (the two section springs do not sum to
     /// `1`: the rising one holds a frame). What the draw moves the transport's bands on, in a package whose
@@ -225,6 +234,9 @@ impl HudMotion {
             spring: KnobSpring::new(),
             strip: None,
             appear: [PopoverMotion::at(0.0); 2],
+            reveal: PopoverMotion::at(1.0),
+            peek_auto: false,
+            strip_drop: 0.0,
             page: PopoverMotion::at(0.0),
             wants: 0,
             held: [None; 2],
@@ -282,6 +294,9 @@ impl HudMotion {
     /// `ModalStack::hide` makes): a failed playback, a new film, the page leaving. The strip's Shelf goes with them.
     pub fn cut_sections(&mut self) {
         self.appear = [PopoverMotion::at(0.0); 2];
+        self.reveal = PopoverMotion::at(1.0);
+        self.peek_auto = false;
+        self.strip_drop = 0.0;
         self.page = PopoverMotion::at(0.0);
         self.wants = 0;
         self.held = [None; 2];
@@ -350,6 +365,7 @@ impl HudMotion {
             }
             spring.tick(t, present);
         }
+        self.reveal.tick(t, present);
         // the page takes the same pause on a dismissal frame, so it falls as the section does
         if self.dismissed.contains(&Some(t.ms)) {
             present.note(plx_machine::present::PresentEvent::Motion);
@@ -393,7 +409,32 @@ impl HudMotion {
 
     /// Is any section's spring still moving, or held at its first frame?
     pub fn sections_moving(&self) -> bool {
-        self.appear.iter().any(|spring| !spring.settled() || spring.held())
+        self.appear.iter().any(|spring| !spring.settled() || spring.held()) || !self.reveal.settled()
+    }
+
+    /// **Aim the strip's peek**: `auto` is whether the open strip is the HUD's own, and `revealed` whether the viewer
+    /// has walked into it. An auto strip rests with only its top at the foot of the screen and comes up whole while
+    /// it holds focus; any other strip is whole. The strip starts as a peek (no travel from whole) when it first
+    /// becomes the HUD's own.
+    pub fn set_peek(&mut self, auto: bool, revealed: bool) {
+        if auto && !self.peek_auto {
+            self.reveal = PopoverMotion::at(if revealed { 1.0 } else { 0.0 });
+        }
+        if !auto {
+            self.reveal = PopoverMotion::at(1.0);
+        }
+        self.peek_auto = auto;
+        self.reveal.to(if revealed || !auto { 1.0 } else { 0.0 });
+    }
+
+    /// How far up the strip stands: `1` whole, `0` only its top showing. Always `1` for a strip the viewer opened.
+    pub fn strip_reveal(&self) -> f32 {
+        if self.peek_auto { self.reveal.appear.clamp(0.0, 1.0) } else { 1.0 }
+    }
+
+    /// How far the peek holds the strip's cards below where they rest, as last drawn (`0` when whole).
+    pub fn strip_drop(&self) -> f32 {
+        self.strip_drop
     }
 
     /// Put `section` at appear `a`, opening: the springs a test draws at a chosen point of the motion instead of

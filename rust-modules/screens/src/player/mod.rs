@@ -275,8 +275,14 @@ impl PlayerScreen {
             // the viewer put it away themselves
             self.hud.auto_chapters = false;
         }
+        if !self.hud.auto_chapters && self.row.presented() & Section::Chapters.open_bit() == 0 {
+            // gone: the next strip is whole unless the HUD opens it
+            self.row.set_peek(false, true);
+        }
         if self.hud.auto_chapters {
             if up && discs && chapters {
+                // the strip rests as a peek and comes up while the viewer is in it
+                self.row.set_peek(true, self.hud.nav.focus == GROUP_STRIP);
                 return;
             }
             // the controls have gone (or an offer took their row): the strip fades out with them, on the focus it had
@@ -304,6 +310,7 @@ impl PlayerScreen {
             return;
         }
         self.hud.auto_chapters = true;
+        self.row.set_peek(true, false);
         self.row.follow(self.hud.sections.bits());
         self.row.drop_strip();
         if let Some((geo, _)) = self.strip_source(cx) {
@@ -509,7 +516,7 @@ impl PlayerScreen {
             // paints them (`Shelf::record_stops`), so a card's stop is its drawn rect at every scroll.
             if g.id == GROUP_STRIP {
                 if let (Some((geo, src)), Some(shelf)) = (self.strip_source(f.cx), self.row.strip_shelf()) {
-                    shelf.record_stops(f, plx_ui::Painter::root(), &src, Self::strip_frame(&geo));
+                    shelf.record_stops(f, plx_ui::Painter::root(), &src, self.strip_frame(&geo));
                 }
                 continue;
             }
@@ -2054,8 +2061,9 @@ impl PlayerScreen {
     }
 
     /// Where the strip's cards sit in screen space, as the Shelf's frame.
-    fn strip_frame(geo: &player_hud::strip::Geometry) -> SectionFrame {
-        SectionFrame::new(geo.card.y, geo.rect)
+    fn strip_frame(&self, geo: &player_hud::strip::Geometry) -> SectionFrame {
+        // a strip resting as a peek is drawn lower than it is laid out: its stops stand where its cards are
+        SectionFrame::new(geo.card.y + self.row.strip_drop(), geo.rect)
     }
 
     /// **The open Chapters strip's geometry and cards**, read the one way the draw reads them
@@ -2636,7 +2644,7 @@ impl<H: PlayerLike + crate::registry::MetadataLike> Focusable<H> for PlayerScree
     fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
         if Self::hud_group_of(*key) == Some(GROUP_STRIP) {
             let (geo, src) = self.strip_source(cx)?;
-            return self.row.strip_shelf()?.place(cx, &src, key, Self::strip_frame(&geo), at);
+            return self.row.strip_shelf()?.place(cx, &src, key, self.strip_frame(&geo), at);
         }
         let geo = self.hud_geometry(cx);
         self.place_in(&geo, key, cx)
