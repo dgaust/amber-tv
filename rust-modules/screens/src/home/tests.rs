@@ -7150,3 +7150,36 @@ fn an_arrival_lands_and_the_backdrop_can_be_cached_again() {
     assert_eq!(settled[1], settled[0], "fade: the first card is where it is with no animation");
     assert_eq!(settled[2], settled[0], "rise: the first card is where it is with no animation");
 }
+
+/// **The arrival plays where it can be seen.** A page that arrives through a dip is a held image until it is still; an
+/// arrival that runs under that image plays unseen (the TV log: all of it, ~830 ms, with the image held) and the held
+/// start state is then replaced by the finished page in one step. The arrival waits for the image to be released.
+#[test]
+fn the_arrival_does_not_play_under_a_held_page_image() {
+    let _guard = plx_base::testlock::serial();
+    let mut state = plx_data::pms::PmsState::default();
+    let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
+    plx_data::pms::seed_for_test(&mut state, &adapter, 2, plx_data::pms::HubState::Ready);
+    let snapshot = plx_data::pms::hubs_snapshot(&state);
+    let was = plx_data::layout::get().home_arrival;
+    plx_data::layout::update(|l| l.home_arrival = Some(2));
+    let mut s = screen(snapshot.view());
+    s.snap.jump(1.0);
+    s.snap_target = 1.0;
+    let to = first_card(&s);
+    let from = Some(FocusKey { entry: s.entry, elem: 9_999_999 });
+    step(&mut s, snapshot.view(), Some(to), &ScreenEvent::FocusMoved { from, to, by: By::Dir });
+    plx_ui::containers::transition::set_page_image_held(true);
+    for frame in 0..60u32 {
+        step(&mut s, snapshot.view(), Some(to), &ScreenEvent::Tick(Tick { ms: frame * 16, dt_us: 16_667 }));
+    }
+    let held_pos = s.arrive.pos;
+    plx_ui::containers::transition::set_page_image_held(false);
+    for frame in 60..120u32 {
+        step(&mut s, snapshot.view(), Some(to), &ScreenEvent::Tick(Tick { ms: frame * 16, dt_us: 16_667 }));
+    }
+    let after = s.arrive.pos;
+    plx_data::layout::update(|l| l.home_arrival = was);
+    assert_eq!(held_pos, 0.0, "nothing of the arrival plays under the held image");
+    assert!(after > 0.5, "it plays once the image is released ({after})");
+}
