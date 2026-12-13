@@ -2919,6 +2919,14 @@ pub fn page_shift(chrome_alpha: f32) -> f32 {
     (PAGE_SHIFT_CLOSED + (PAGE_SHIFT_OPEN - PAGE_SHIFT_CLOSED) * open) * shown
 }
 
+/// Where a page stands, given whether its own route wears the sidebar. A page that wears it stands
+/// beside it however dark the chrome is this frame: the route dip's floor (chrome alpha 0) is where
+/// the arriving page is captured, and a capture drawn at the screen's edge jumps right the moment the
+/// live page replaces it. A page without the sidebar follows the chrome as before.
+pub fn page_shift_for(wears_bar: bool, chrome_alpha: f32) -> f32 {
+    page_shift(if wears_bar { 1.0 } else { chrome_alpha })
+}
+
 /// Destination `i`'s cell, of `n`. The column fits inside the safe area whatever the count: the
 /// pitch shrinks (down to [`RAIL_PITCH_MIN`]) before the last entry would cross the bottom margin,
 /// and the cell shrinks with it so two cells never touch.
@@ -9720,6 +9728,10 @@ mod glass_budget_tests;
 #[cfg(test)]
 #[path = "widgets_tab_capsule_motion_tests.rs"]
 mod tab_capsule_motion_tests;
+
+#[cfg(test)]
+#[path = "widgets_page_shift_tests.rs"]
+mod page_shift_tests;
 
 #[cfg(test)]
 #[path = "widgets_poster_mark_tests.rs"]
