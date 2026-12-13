@@ -92,6 +92,8 @@ pub struct Shelf {
     /// deliberate move and when focus lands anywhere but a card of this shelf: the reader has moved
     /// on, and the move is slept through like an entry's. Transient, like `dormant` and `slept`.
     returning: bool,
+    /// Wake a seat WHOLE: the page this shelf is on says its arrival should appear composed ([`wake_whole`](Shelf::wake_whole)).
+    wake_whole: bool,
     /// The element-keyed pop pool (`pool.rs`).
     pool: RowPool,
     /// Where the artwork warm-ahead stands ([`warm_ahead`](Shelf::warm_ahead)).
@@ -126,7 +128,7 @@ struct WalkKey {
 impl Shelf {
     pub const fn new(entry: EntryId, style: RowStyle) -> Self {
         Self { entry, style, row: CardRow::new(), seen: Seen::Nothing, landed: None, left: false, asked: None, asked_before: None, in_flight: None, retry: Retry::new(), epoch: 0, head: 0, anchor: None,
-            margin: 0.0, dormant: false, slept: false, returning: false, pool: RowPool::new(),
+            margin: 0.0, dormant: false, slept: false, returning: false, wake_whole: false, pool: RowPool::new(),
             warm: Warm { last: None, forward: true, walk: None }, landing: Landing::new() }
     }
 
@@ -229,6 +231,14 @@ impl Shelf {
     /// image.
     pub fn dormant(&mut self, held: bool) {
         self.dormant = held;
+    }
+
+    /// Have the shelf wake the card the engine has seated WHOLE (lifted, its caption band open, its heading raised) on the
+    /// first awake tick after [`dormant`](Self::dormant), instead of growing it from rest. For a page whose arrival
+    /// should appear composed: the growth otherwise plays after the page is first seen, as a row that rises by the
+    /// band while the titles come in.
+    pub fn wake_whole(&mut self, on: bool) {
+        self.wake_whole = on;
     }
 
     /// Whether the shelf keeps no lift now: the owner says the page is unseen, and the shelf is not
@@ -406,7 +416,12 @@ impl Shelf {
             // an arrival announced since the last dormant tick (a restore, a reconcile) keeps its
             // own rule; only a focus no event told the shelf about wakes growing from rest
             if let (Some(i), Seen::Nothing) = (focus, self.seen) {
-                self.seen = Seen::Deliberate(i);
+                if self.wake_whole {
+                    self.row.settle_seat(i, src.len(), &self.style);
+                    self.seen = Seen::Other;
+                } else {
+                    self.seen = Seen::Deliberate(i);
+                }
             }
         }
         // the element-keyed pool: springs follow their elements before anything reads a cell

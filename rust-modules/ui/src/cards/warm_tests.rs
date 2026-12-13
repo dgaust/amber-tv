@@ -361,3 +361,27 @@ fn a_held_left_warms_the_cards_behind_it_and_none_ahead() {
     let late: Vec<usize> = log(|l| l.first_draw_held.iter().filter(|&&(c, was)| c < 40 && !was).map(|&(c, _)| c).collect());
     assert!(late.is_empty(), "cards drawn for the first time with no request already made: {late:?}");
 }
+
+/// **A page that arrives under a held image appears composed.** The shelf was kept asleep while the page dissolved in,
+/// and the first awake tick started the seated card's pop and its caption band from rest, so the row stood low and bare
+/// for the dissolve and then rose by the band as the titles came in (owner, on the TV). A page that says so wakes
+/// its seat WHOLE: the band open and the card lifted on the first awake tick.
+#[test]
+fn a_shelf_that_wakes_seated_is_composed_on_the_first_awake_tick_when_the_page_asks() {
+    let mut grows = Rig::new(10);
+    grows.shelf.dormant(true);
+    grows.focus_on(0, By::Restore);
+    grows.frame();
+    grows.shelf.dormant(false);
+    grows.frame();
+    assert!(grows.shelf.band_expand() < 0.5, "premise: by default the band opens from rest ({})", grows.shelf.band_expand());
+
+    let mut whole = Rig::new(10);
+    whole.shelf.wake_whole(true);
+    whole.shelf.dormant(true);
+    whole.focus_on(0, By::Restore);
+    whole.frame();
+    whole.shelf.dormant(false);
+    whole.frame();
+    assert_eq!(whole.shelf.band_expand(), 1.0, "the band is already open when the page is first seen");
+}

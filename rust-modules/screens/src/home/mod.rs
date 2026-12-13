@@ -1889,6 +1889,7 @@ impl HomeScreen {
         for (row, shelf) in shelves.iter_mut().enumerate() {
             // the Continue Watching row stands in view on the hero's page: it is live there
             let asleep = dormant && !self.holds_page(row);
+            shelf.wake_whole(true);
             shelf.dormant(asleep);
             let top = heading_y(shelf.base_y(), shelf.heading_lift());
             let bottom = shelf.base_y() + self.row_style(row).h + shelf.under_band();
