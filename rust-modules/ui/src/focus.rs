@@ -53,6 +53,9 @@ pub enum Outcome<K> {
 pub struct FocusEngine<K> {
     scopes: Vec<(InputOwner, FocusKey<K>, Option<GroupId>)>,
     remembered: Vec<((EntryId, GroupId), K)>,
+    /// Geometric crossings taken: `((entry, destination), (origin, direction taken))`. Pressing back the way a crossing
+    /// came returns to the group it left, not to whichever group the geometry then favours.
+    doors: Vec<((EntryId, GroupId), (GroupId, Dir))>,
     /// Derived read projections; canonical state remains the ordered memory above.
     read_snapshots: Vec<(EntryId, Arc<[(GroupId, K)]>)>,
     empty_snapshot: Arc<[(GroupId, K)]>,
@@ -71,6 +74,7 @@ impl<K: Copy + Eq + Hash> FocusEngine<K> {
         Self {
             scopes: Vec::new(),
             remembered: Vec::new(),
+            doors: Vec::new(),
             read_snapshots: Vec::new(),
             empty_snapshot: Arc::from([]),
             fell_back: false,
@@ -370,10 +374,24 @@ impl<K: Copy + Eq + Hash> FocusEngine<K> {
                 let Some(from) = f.place(&cur.elem, cx, At::SpringTarget) else {
                     return Outcome::Nothing;
                 };
-                let Some(dest) = geometric(&groups, cur_group, from.rect, dir) else {
+                let back = |d: Dir| match d {
+                    Dir::Up => Dir::Down,
+                    Dir::Down => Dir::Up,
+                    Dir::Left => Dir::Right,
+                    Dir::Right => Dir::Left,
+                };
+                // pressing back the way a crossing came returns through the group it left
+                let door = self.doors.iter()
+                    .find(|((entry, dest), (_, taken))| *entry == cur.entry && *dest == cur_group && back(*taken) == dir)
+                    .and_then(|(_, (origin, _))| groups.iter().find(|s| s.id == *origin && s.len > 0));
+                let Some(dest) = door.or_else(|| geometric(&groups, cur_group, from.rect, dir)) else {
                     return Outcome::Nothing;
                 };
                 let key = self.seat_in(f, &groups, dest, from, Some(dir), cx);
+                match self.doors.iter_mut().find(|((entry, to), _)| *entry == cur.entry && *to == dest.id) {
+                    Some(slot) => slot.1 = (cur_group, dir),
+                    None => self.doors.push(((cur.entry, dest.id), (cur_group, dir))),
+                }
                 self.set(owner, key, Some(dest.id), By::Dir)
             }
         }
@@ -941,6 +959,26 @@ mod tests {
             panic!("a move");
         };
         assert_eq!(split(to.elem), (2, 35), "the remembered row, however far");
+    }
+
+    /// **A door taken back is taken back through**: leaving a lower row for the sidebar to its left and pressing
+    /// RIGHT returns to that row, not to whichever row the sidebar item happens to stand level with.
+    #[test]
+    fn a_geometric_door_returns_through_the_group_it_left() {
+        rig!(m, v, cx);
+        let mut t = Tree::new(E);
+        t.row(1, 4, 200.0, 100.0, 220.0, 100.0, 240.0);
+        t.row(2, 4, 200.0, 500.0, 220.0, 100.0, 240.0);
+        // the sidebar: one item beside the TOP row
+        t.group(9, GroupKind::Column, Seat::Nearest, vec![Rect::new(0.0, 100.0, 96.0, 100.0)]);
+        let mut e = FocusEngine::new();
+        e.set(OWNER, key(E, 2, 0), Some(GroupId(2)), By::Restore);
+        let mut walk = |dir| match e.move_dir(OWNER, &t, &[], dir, &cx) {
+            Outcome::Moved { to, .. } => split(to.elem),
+            other => panic!("{dir:?}: {other:?}"),
+        };
+        assert_eq!(walk(Dir::Left), (9, 0), "out to the sidebar");
+        assert_eq!(walk(Dir::Right).0, 2, "back to the row it left, not the top row beside the sidebar item");
     }
 
     /// `RememberedNear{rows}` chases the cursor only within `rows`; beyond that it is Nearest.
