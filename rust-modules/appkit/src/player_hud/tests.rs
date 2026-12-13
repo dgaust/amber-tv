@@ -1843,6 +1843,22 @@ fn chapter(start_ms: i64) -> plx_data::metadata::Chapter {
     plx_data::metadata::Chapter { index: 0, start_ms, title: String::new(), thumb: String::new() }
 }
 
+/// **A chapter the server made no thumbnail for shows the preview still at its start**; one it did make keeps its own.
+#[test]
+fn a_chapter_without_a_thumbnail_falls_back_to_the_preview_still_at_its_start() {
+    let mut own = chapter(60_000);
+    own.thumb = "/library/media/9/chapterImages/2".into();
+    let chapters = [chapter(0), own, chapter(125_400)];
+    let r = plx_ui::Rect::new(0.0, 0.0, 100.0, 50.0);
+    let geo = super::strip::Geometry::new(r, r, 10.0, 4.0, &[]);
+    let with = super::strip::Cards::<u32>::new(&chapters, 1, geo).with_part(7459);
+    assert_eq!(with.key(0), "/library/parts/7459/indexes/sd/0");
+    assert_eq!(with.key(1), "/library/media/9/chapterImages/2", "the server's own thumbnail wins");
+    assert_eq!(with.key(2), "/library/parts/7459/indexes/sd/125000");
+    let without = super::strip::Cards::<u32>::new(&chapters, 1, geo);
+    assert_eq!((without.key(0), without.key(1)), ("", "/library/media/9/chapterImages/2"), "no part: nothing to ask for");
+}
+
 #[test]
 fn chapters_seat_on_the_chapter_that_holds_the_position_the_bar_shows() {
     let chapters = [chapter(0), chapter(60_000), chapter(120_000)];

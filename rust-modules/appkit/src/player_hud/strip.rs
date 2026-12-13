@@ -140,7 +140,21 @@ pub fn cards_for<'a, E>(
     if chapters.is_empty() {
         return None;
     }
-    Some(Cards::new(chapters, plx_media::route::item_sid(plx_media::route::cur_sid(ps)).raw(), geo))
+    Some(Cards::new(chapters, plx_media::route::item_sid(plx_media::route::cur_sid(ps)).raw(), geo).with_part(plx_media::route::cur_part_id(ps)))
+}
+
+/// **The art key of a chapter's card.** The server's own chapter thumbnail when it generated one; else, when the
+/// part has a preview index, the still at the chapter's start (the same stills the scrub preview shows): a library
+/// with chapter thumbnails off still has video preview thumbnails on, and the cards would otherwise be blank.
+/// Empty only when neither exists.
+fn card_key(chapter: &Chapter, part: i64) -> String {
+    if !chapter.thumb.is_empty() {
+        chapter.thumb.clone()
+    } else if part > 0 {
+        crate::scrub_preview::still_path(part, crate::scrub_preview::still_ms(chapter.start_ms.saturating_mul(1_000_000)))
+    } else {
+        String::new()
+    }
 }
 
 /// **The chapter that holds the position the HUD shows** (D6: opening Chapters seats focus there): the last
@@ -157,6 +171,8 @@ pub fn chapter_at_shown(chapters: &[Chapter], model: &HudModel) -> usize {
 /// an index (a chapter is its position).
 pub struct Cards<'a, E> {
     chapters: &'a [Chapter],
+    /// each card's art key ([]), parallel to 
+    keys: Vec<String>,
     /// the server the stills live on
     sid: u16,
     geo: Geometry,
@@ -171,7 +187,18 @@ pub struct Cards<'a, E> {
 
 impl<'a, E> Cards<'a, E> {
     pub fn new(chapters: &'a [Chapter], sid: u16, geo: Geometry) -> Self {
-        Cards { chapters, sid, geo, elem: PhantomData, template: None, groups: &[], context: None, current: 0, paused: false, episode: false }
+        Cards { keys: chapters.iter().map(|c| card_key(c, 0)).collect(), chapters, sid, geo, elem: PhantomData, template: None, groups: &[], context: None, current: 0, paused: false, episode: false }
+    }
+
+    /// The part the item plays, whose preview stills stand in for chapters the server made no thumbnail for.
+    pub fn with_part(mut self, part: i64) -> Self {
+        self.keys = self.chapters.iter().map(|c| card_key(c, part)).collect();
+        self
+    }
+
+    /// Card 's art key.
+    pub fn key(&self, i: usize) -> &str {
+        &self.keys[i]
     }
 
     /// Bind the compiled card declaration and the same parent predicates as the surrounding HUD.
@@ -271,7 +298,7 @@ impl<'a, E> Cards<'a, E> {
         let Some((compiled, frame)) = self.context else { return };
         match op {
             DrawOp::Image { bind, rect, radius } if bind == "item.thumb" => {
-                super::sections::still(paint, *rect, *radius, self.sid, &self.chapters[i].thumb, plx_ui::placeholder::Reason::CardGround);
+                super::sections::still(paint, *rect, *radius, self.sid, &self.keys[i], plx_ui::placeholder::Reason::CardGround);
             }
             _ => super::sections::decor(compiled, frame, paint, op, holds),
         }
@@ -323,7 +350,7 @@ where
         e.index().and_then(|i| i.checked_sub(ELEM_CHAPTER_BASE)).map(|i| i as usize).filter(|&i| i < self.chapters.len())
     }
     fn art(&self, i: usize) -> Art<'_> {
-        Art::Thumb { sid: self.sid, key: &self.chapters[i].thumb, res: STILL_RES }
+        Art::Thumb { sid: self.sid, key: &self.keys[i], res: STILL_RES }
     }
     /// The focused card's name: the Shelf hangs it under the card and glides it when it does not fit.
     fn label(&self, i: usize) -> TileLabel {
