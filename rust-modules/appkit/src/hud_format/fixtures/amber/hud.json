@@ -142,16 +142,6 @@
                   "tab": "audio"
                 },
                 {
-                  "id": "chapters",
-                  "command": "toggle_section",
-                  "widget": "disc",
-                  "size": 56,
-                  "rest": "bare",
-                  "focus": "accent",
-                  "face": "list",
-                  "section": "chapters"
-                },
-                {
                   "id": "info",
                   "command": "toggle_section",
                   "widget": "disc",

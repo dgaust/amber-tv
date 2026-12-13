@@ -10,7 +10,6 @@
     "entry": "hud.json"
   },
   "resources": {
-    "list": "assets/list.svg",
     "eq": "assets/eq.svg"
   }
 }
