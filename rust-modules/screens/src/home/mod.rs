@@ -2272,13 +2272,8 @@ impl HomeScreen {
             }
             HomeCmd::Hero => {
                 // Only a press on the Home pill queues this, and never while Home is on top, so
-                // the page is arriving, not being watched. It lands at the hero rather than
-                // sliding up from wherever the viewer left it.
-                self.snap.jump(0.0);
-                self.snap_target = 0.0;
-                self.grid.scroll_target = 0.0;
-                self.grid.scroll_y.jump(0.0);
-                self.layout_grid();
+                // the page is arriving, not being watched.
+                self.arrive_at_hero();
                 self.strip_chosen = false;
                 self.reseat(FocusTarget::ContainerGroup(HERO_GROUP), cx, fx);
             }
@@ -2873,6 +2868,17 @@ impl HomeScreen {
 
     pub fn snap_target(&self) -> f32 {
         self.snap_target
+    }
+
+    /// Stand at the hero at once, with no slide from where the page was left. The Home pill is a
+    /// fresh arrival, so a page that comes back from under another one must not show its old
+    /// position for the frames before it is told to seat the hero.
+    pub fn arrive_at_hero(&mut self) {
+        self.snap.jump(0.0);
+        self.snap_target = 0.0;
+        self.grid.scroll_target = 0.0;
+        self.grid.scroll_y.jump(0.0);
+        self.layout_grid();
     }
 
     /// Where the hero-to-grid dive actually IS this frame (`snap_target` is where it is going).

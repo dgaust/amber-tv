@@ -5372,8 +5372,25 @@ pub(crate) fn nav_home_pill(
     // Already on Home: nothing to do. Seating the hero here would scroll the page back to its top and move focus off
     // the card the viewer was on, for a press that asks to go where they already are.
     if home_is_top(d) { return; }
+    forget_home_position(d);
     rig.home_command(HomeCmd::Hero);
     nav_peer(d, AppArg::Home, ret);
+}
+
+/// A press on the Home pill arrives at the hero, so a Home page that is still in the stack must not
+/// come back showing where it was left: a live body jumps to the hero now, and an evicted one loses
+/// the position it would restore. The queued `HomeCmd::Hero` then only seats focus, a frame later.
+fn forget_home_position(d: &mut Dispatcher<AppHost>) {
+    use plx_ui::screen::ScreenArg;
+    for entry in d.nav.tabs.stack.entries.iter_mut().filter(|e| e.arg.same_instance(&AppArg::Home)) {
+        entry.ret = Default::default();
+        if let Some(home) = entry.inst.as_mut()
+            .and_then(|inst| inst.screen.as_any_mut())
+            .and_then(|any| any.downcast_mut::<plx_screens::home::HomeScreen>())
+        {
+            home.arrive_at_hero();
+        }
+    }
 }
 
 /// Home is the page on top.

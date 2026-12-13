@@ -41,16 +41,18 @@ fn the_home_pill_arrives_at_the_hero_instead_of_sliding_up_from_the_old_position
     super::frame(&mut d, &mut rig, tick(40), vec![]);
     nav_home_pill(&mut d, &mut rig, None);
 
-    // The frame where Home is told to head for the hero: it must already be standing there.
-    let mut seated = None;
+    // Every frame from the first one Home is on top, until the hero is seated: it must already be
+    // standing at the hero, never showing the old position for a frame first.
+    let mut frames = Vec::new();
     for i in 41..120 {
         super::frame(&mut d, &mut rig, tick(i), vec![]);
         if !d.nav.top_page().is_some_and(|e| e.arg == AppArg::Home) { continue; }
         if let Some((pos, target)) = rig.with_home(&d, |home, _, _| (home.snap_pos(), home.snap_target())) {
-            if target == 0.0 { seated = Some(pos); break; }
+            frames.push((pos, target));
+            if target == 0.0 { break; }
         }
     }
-    let pos = seated.expect("Home must come back on top and seat the hero");
-    assert_eq!(pos, 0.0,
-        "the pill press must land on the hero, not slide up from where Home was left");
+    assert!(!frames.is_empty(), "Home must come back on top");
+    assert!(frames.iter().all(|&(pos, _)| pos == 0.0),
+        "the pill press must land on the hero, never showing where Home was left first: {frames:?}");
 }
