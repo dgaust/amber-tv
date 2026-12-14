@@ -399,7 +399,8 @@ impl<H: SearchLike> Machine<H> for SearchScreen {
                     }
                 }
                 InputKind::Key { key, sym, edge, .. } if *edge != Edge::Up => {
-                    if self.editing {
+                    // at the front of the text Left has no caret to move: it goes on to the focus move (the bar)
+                    if self.editing && !(*key == Key::Left && self.draft.caret() == 0) {
                         let edit = match (*key, *sym) {
                             (Key::Left, _) => Some(TextEdit::Left), (Key::Right, _) => Some(TextEdit::Right),
                             (_, plx_ui::consts::SDLK_BACKSPACE) => Some(TextEdit::Backspace),

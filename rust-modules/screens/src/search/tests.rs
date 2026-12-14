@@ -1680,3 +1680,26 @@ fn the_edge_glide_moves_the_results_by_poster_rows_and_a_wheel_notch_by_a_table_
     assert!((screen.stack.target() - glided - plx_ui::table::ROW_H).abs() < 0.01,
         "a wheel notch moves one table row: {} -> {}", glided, screen.stack.target());
 }
+
+/// **Left from the front of the field reaches the navigation bar.** With the television's keyboard up, Left walks the
+/// caret back; at the front of the text it used to be consumed anyway (the caret clamped, nothing happened), so the
+/// bar could only be reached by Back first. At the front, Left is the page's no more: the key goes on to the focus move.
+#[test]
+fn left_at_the_front_of_the_field_is_not_swallowed_by_the_keyboard() {
+    let _serial = plx_base::testlock::serial();
+    let fixture = Fixture::new();
+    let mut screen = fixture.screen();
+    let field = Some(FocusKey { entry: ENTRY, elem: FIELD });
+    deliver(&mut screen, &fixture, field, ScreenEvent::Activate(FIELD));
+    assert!(screen.editing, "the panel is up");
+    // an empty field: the caret is at the front
+    let (handled, _, _) = deliver(&mut screen, &fixture, field, key_event(Key::Left, 0));
+    assert_eq!(handled, Handled::No, "at the front of an empty field Left leaves it");
+    // with text, Left walks the caret back, and leaves only once it is at the front
+    deliver(&mut screen, &fixture, field, text_event(TextEdit::Commit("ab".into())));
+    let (handled, _, _) = deliver(&mut screen, &fixture, field, key_event(Key::Left, 0));
+    assert_eq!((handled, screen.draft.caret()), (Handled::Yes, 1), "inside the text it moves the caret");
+    deliver(&mut screen, &fixture, field, key_event(Key::Left, 0));
+    let (handled, _, _) = deliver(&mut screen, &fixture, field, key_event(Key::Left, 0));
+    assert_eq!(handled, Handled::No, "at the front it goes on");
+}
