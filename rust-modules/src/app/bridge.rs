@@ -6285,9 +6285,6 @@ mod person_admission_tests;
 // The route-test lanes: key-driven tests of the Library / Collections redesign's routes, over one
 // shared driver (`test_support::World`).
 #[cfg(test)]
-#[path = "library_switch_route_tests.rs"]
-mod library_switch_route_tests;
-#[cfg(test)]
 #[path = "library_scroll_route_tests.rs"]
 mod library_scroll_route_tests;
 #[cfg(test)]

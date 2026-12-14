@@ -9,7 +9,7 @@
 //! it, and the frames after the switch settles build none.
 
 use super::*;
-use super::test_support::{World, FILM_CLUB};
+use super::test_support::World;
 
 /// Keys that move the focus and scroll the page, none of which changes what the row is made of:
 /// up toward the header and the nav, along the row, and back down.
@@ -32,20 +32,4 @@ fn idle_frames_and_a_key_walk_build_no_header_row_on_any_page_that_wears_one() {
     quiet("Collections", World::collections("header-cache-quiet", true));
     quiet("Recommended", World::recommended("header-cache-quiet"));
     quiet("Watchlist", World::watchlist("header-cache-quiet"));
-}
-
-#[test]
-fn a_library_switch_builds_the_row_and_the_frames_after_it_settle_build_none() {
-    let mut r = World::movies_library("header-cache-switch", true);
-    let before = r.header_builds();
-    let film_club = r.library().probe_libraries().iter().find(|(_, section)| *section == FILM_CLUB).map(|(elem, _)| *elem)
-        .expect("premise: Film Club names a stop");
-    r.walk_header_to(film_club);
-    assert_eq!(r.header_builds(), before, "focus alone on the second name builds no row");
-    r.press(Key::Ok);
-    r.frames(90);
-    let settled = r.header_builds();
-    assert!(settled > before, "the switch is an input of the row: it was rebuilt for the new library");
-    r.frames(90);
-    assert_eq!(r.header_builds(), settled, "and once the switch has settled the idle frames build none");
 }

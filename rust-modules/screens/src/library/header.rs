@@ -15,44 +15,7 @@
 //! controls inside the cluster stand by what they draw, one gap apart. The row's MOTION (`header_capsules`, `header_pop`) lives on the screen, not in the
 //! row: a library switch replaces the whole row, and the pill must travel across it.
 use super::*;
-use plx_machine::machine::Measure;
-use plx_ui::hstack::{self, Align, HStack};
 use plx_ui::page_header::{self, HeaderFocus, HeaderItem, HeaderRow, PageHeader, PageHeaderSpec, Slot};
-use plx_ui::theme;
-
-/// A shared library's owner credit is atomic. An oversized credit gives its room back to the
-/// title, which uses the ordinary single-line fit.
-pub(super) fn fit_name(title: &str, owner: &str, room: f32, measure: &dyn Measure) -> String {
-    let size = theme::size::BODY;
-    let full = super::toolbar::joined_name(title, owner);
-    if measure.width_str(&full, size, false) <= room {
-        return full;
-    }
-    measure.fit_line(title, room, size, false).to_string_lossy().into_owned()
-}
-
-/// The width the names `picks` (then, with `more_w`, the options after them) stand in, one
-/// [`page_header::GAP`] apart: the ui's own [`HStack::width`]. `PageHeader::layout` places the names
-/// with the same stack and the same gap, so what is packed here and where the names stand share the
-/// gap rule (not one construction: this takes measured widths, the layout takes spec items).
-fn names_w(widths: &[f32], picks: &[usize], more_w: Option<f32>) -> f32 {
-    let names: Vec<hstack::Item> = picks.iter().map(|&i| widths[i]).chain(more_w).map(hstack::Item::new).collect();
-    HStack::new(&names, page_header::GAP, Align::Leading(0.0)).width()
-}
-
-/// Which of `n` names show when the row cannot hold them all (`budget` is text edge to text edge
-/// for names plus options). Keep a stable prefix of favorites, reserving room for the options
-/// action. Choosing another library never reorders these shortcuts.
-pub(super) fn pack_names(widths: &[f32], _selected: usize, budget: f32, more_w: f32, cap: usize) -> Vec<usize> {
-    let mut picks = Vec::new();
-    for i in 0..widths.len().min(cap) {
-        let mut next = picks.clone();
-        next.push(i);
-        if names_w(widths, &next, Some(more_w)) > budget { break; }
-        picks = next;
-    }
-    picks
-}
 
 /// What the read-out's filtered count was taken under: the library listing (the key `unfiltered`
 /// carries) and the filter terms in force. A count is only ever shown for the key it was counted under.
@@ -307,68 +270,24 @@ impl LibraryScreen {
         self.header.install(key, row);
     }
 
-    /// The row of the Library page itself: the library names that fit, then the controls.
+    /// The row of the Library page itself: the Library options opener, then the controls. **No library names**: the
+    /// sidebar lists every library, so a row of tabs for them said nothing it did not. The libraries the names would
+    /// have shown are the options' list (`self.folded`).
     fn names_header<H: LibraryLike>(&mut self, cx: &Cx<'_, H>) -> HeaderRow {
         let (right, widest) = self.header_right(cx);
         let measure = cx.measure;
-        let budget = PageHeader::new(PageHeaderSpec { right: right.clone(), ..Default::default() }, &widest, measure)
-            .layout(SCR_W - plx_ui::widgets::PAGE_SHIFT_CLOSED, measure).left_budget;
 
         self.libraries.clear();
         self.folded.clear();
-        let current = self.view_section(cx);
         let mut left = Vec::new();
-        if let Some(current) = current {
+        if let Some(current) = self.view_section(cx) {
             let directory = H::directory(cx);
-            let mut all: Vec<(u32, usize)> = Vec::new();
-            for (index, section) in directory.favorite_sections_for(current).filter(|(_, section)| section.row.pinned) {
-                let Some(sid) = section.sid else { continue };
-                let elem = self.keys.register(
-                    LibraryIdentity::Library(LibrarySectionIdentity { sid, key: section.key }),
-                    LIBRARY_GROUP, all.len());
-                all.push((elem, index));
-            }
-            let more = HeaderItem { glyph: Some(plx_ui::icons::Icon::More), value_only: true,
-                ..item(plx_platform::i18n::msg::browse_library_libraries()) };
-            let more_w = page_header::cluster_width(&[more.clone()], measure);
-            // Reserve a current-library slot whenever the roster can require one. The same
-            // reservation applies while a favorite is selected, so a visit never shifts or
-            // displaces the favorite shortcuts. Shared measurement/elision bounds every label.
-            let visit_slot = all.len() > 2 || directory.sections().iter().any(|section|
-                section.kind == directory.sections()[current].kind && !section.row.pinned);
-            let slots = if visit_slot { 3.0 } else { 2.0 };
-            let name_budget = ((budget - more_w - slots * page_header::GAP) / slots).max(0.0);
-            let label = |section, room| {
-                let (title, owner) = self.library_name(section, cx);
-                fit_name(title, owner, room, measure)
-            };
-            let labels: Vec<String> = all.iter().map(|(_, section)| label(*section, name_budget)).collect();
-            let widths: Vec<f32> = labels.iter().map(|label|
-                page_header::cluster_width(&[item(label.as_str())], measure)).collect();
-            let reserve = if visit_slot { name_budget + page_header::GAP } else { 0.0 };
-            let picks = pack_names(&widths, 0, budget - reserve, more_w, layout::MAX_LIBRARY_PILLS);
-            let current_room = (budget - names_w(&widths, &picks, Some(more_w)) - page_header::GAP).max(0.0);
-            let current_label = label(current, current_room);
-            self.folded = all.iter().enumerate().filter(|(i, (_, section))|
-                !picks.contains(i) && *section != current)
-                .filter_map(|(_, (_, section))| u32::try_from(*section).ok()).collect();
-            for &pick in &picks {
-                left.push(HeaderItem { selected_plate: all[pick].1 == current, ..item(labels[pick].as_str()) });
-                self.libraries.push(all[pick]);
-            }
-            // The menu belongs to the fixed shortcuts. Keep its opener in that same slot while
-            // the active visit comes and goes beside it.
-            left.push(more);
+            self.folded = directory.favorite_sections_for(current)
+                .filter(|(index, section)| *index != current && section.row.pinned)
+                .filter_map(|(index, _)| u32::try_from(index).ok()).collect();
+            left.push(HeaderItem { glyph: Some(plx_ui::icons::Icon::More), value_only: true,
+                ..item(plx_platform::i18n::msg::browse_library_libraries()) });
             self.libraries.push((MORE, usize::MAX));
-            if !self.libraries.iter().any(|(_, index)| *index == current) {
-                if let Some(sid) = directory.sections()[current].sid {
-                    let elem = self.keys.register(LibraryIdentity::Library(LibrarySectionIdentity {
-                        sid, key: directory.sections()[current].key,
-                    }), LIBRARY_GROUP, self.libraries.len());
-                    left.push(HeaderItem { selected_plate: true, ..item(current_label) });
-                    self.libraries.push((elem, current));
-                }
-            }
         }
         let page = PageHeader::new(PageHeaderSpec { left, right, ..Default::default() }, &widest, measure);
         let layout = page.layout(SCR_W - plx_ui::widgets::PAGE_SHIFT_CLOSED, measure);

@@ -31,8 +31,6 @@ mod deferred_tests;
 mod navigation_tests;
 #[cfg(test)]
 mod foreign_replacement_tests;
-#[cfg(test)]
-mod selector_matrix_tests;
 
 use std::ops::Range;
 use std::borrow::Cow;

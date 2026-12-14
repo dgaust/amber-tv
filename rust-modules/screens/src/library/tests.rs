@@ -1236,7 +1236,9 @@ fn sort_chosen_during_section_fade_commits_to_the_incoming_library() {
     let mut output = Vec::new();
     let mut present = plx_machine::present::Present::new();
     let mut fx = Effects::new(&mut output, MachineId::Instance(InstanceId(19)), &mut present);
-    page.activate(page.libraries[1].0, false, &fixture.cx(None), &mut fx);
+    page.pending.request_section(SectionTarget { epoch: 1, index: 1,
+        identity: LibrarySectionIdentity { sid, key: 2 }, kind: SecKind::Movie });
+    page.sync(&fixture.cx(None));
     page.activate(SORTFILTER, false, &fixture.cx(None), &mut fx);
     drop(fx);
     let incoming = SectionAddress { epoch: 1, sid, section: 2 };
@@ -1256,9 +1258,9 @@ fn sort_chosen_during_section_fade_commits_to_the_incoming_library() {
         }))) if *target == incoming && key == "titleSort")), "leaving flushes selection and semantic sort in one addressed store command");
 }
 
-/// A singleton keeps its direct shortcut and the Library options control.
+/// A singleton has the Library options control and names no library.
 #[test]
-fn a_single_favourite_library_keeps_its_shortcut_and_options() {
+fn a_single_library_has_the_options_and_no_name() {
     let _guard = plx_base::testlock::serial();
     let mut fixture = Fixture::new();
     fixture.directory = plx_data::browse::view::DirectorySnapshot::fixture(1, 0, vec![
@@ -1266,40 +1268,16 @@ fn a_single_favourite_library_keeps_its_shortcut_and_options() {
             kind: SecKind::Movie, row: plx_data::browse::SrcRow { section: 0, title: "Cinema".into(),
                 pinned: true, current: true, ..Default::default() } }]);
     let page = fixture.screen();
-    assert_eq!(page.libraries.len(), 2, "a library shortcut and options");
+    assert_eq!(page.libraries.len(), 1, "the Library options and no library name");
     assert!(page.layout.libraries, "the header row is always reserved, names or not");
     let cx = fixture.cx(None);
     let mut groups = Vec::new();
     page.groups(&cx, &mut groups);
-    assert_eq!(page.header_elems().len(), page.toolbar_elems().len() + 2);
+    assert_eq!(page.header_elems().len(), page.toolbar_elems().len() + 1);
     let mut draw = DrawFrame::new(&cx, plx_ui::Painter::root());
     page.record_stops(&mut draw);
     let stops = draw.into_stops();
-    assert!(stops.iter().any(|stop| region_of_elem(stop.key.elem) == Some(KeyRegion::Library)),
-        "the direct library shortcut registers its pointer stop");
-}
-
-#[test]
-fn favorite_library_row_uses_shared_strip_geometry_and_incoming_type() {
-    let _guard = plx_base::testlock::serial();
-    let mut fixture = Fixture::new();
-    let sid = plx_plex::plex::ServerId::from_raw(0);
-    fixture.directory = plx_data::browse::view::DirectorySnapshot::fixture(1, 0, (0..4).map(|i|
-        plx_data::browse::view::SectionView { sid: Some(sid), key: i as i64 + 1,
-            kind: if i < 2 { SecKind::Movie } else { SecKind::Show },
-            row: plx_data::browse::SrcRow { section: i, title: format!("Library {i}"), pinned: true,
-                current: i == 0, ..Default::default() } }).collect());
-    let mut page = fixture.screen();
-    let cx = fixture.cx(None);
-    for (elem, _) in page.libraries.clone() {
-        let rect = page.place(&elem, &cx, At::Drawn).unwrap().rect;
-        assert_eq!(rect.y + rect.h * 0.5, layout::HEADER_Y + plx_ui::page_header::HEIGHT * 0.5, "names sit in the header row");
-    }
-    page.pending.request_section(SectionTarget { epoch: 1, index: 3,
-        identity: LibrarySectionIdentity { sid, key: 4 }, kind: SecKind::Show });
-    page.sync(&cx);
-    assert_eq!(page.libraries.iter().filter(|(elem, _)| *elem != MORE).map(|(_, section)| *section).collect::<Vec<_>>(), vec![2, 3],
-        "the favorite row must not keep movie libraries beneath the incoming Shows type");
+    assert!(stops.iter().any(|stop| stop.key.elem == MORE), "the Library options opener registers its pointer stop");
 }
 
 /// **The page glyph and the Library's own live tab strip never overlap.** They used to (measured
@@ -1350,7 +1328,7 @@ fn the_page_glyph_and_the_librarys_live_tab_strip_never_overlap() {
     let mut solo = Fixture::new();
     solo.listing = solo.listing.clone().with_fetch(SecFetch::Failed, -1);
     let page = solo.screen();
-    assert_eq!(page.libraries.len(), 2, "a singleton keeps its shortcut and Library options");
+    assert_eq!(page.libraries.len(), 1, "a singleton has the Library options");
     let cx = solo.cx(Some(page.key(RETRY)));
     let (caption, reason) = page.status_text(&cx);
     let overlay = page.status_overlay(&cx, &caption, reason.as_deref());

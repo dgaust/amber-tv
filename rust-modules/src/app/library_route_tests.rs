@@ -333,7 +333,7 @@ fn the_crumb_root_pops_to_the_library_and_up_from_it_is_the_movies_pill() {
 
 // ---- R5: the "+N" list ---------------------------------------------------------------------------
 
-/// Eleven Movie libraries: the header names the first two and folds the rest behind "+N".
+/// Eleven Movie libraries: the header names none, and the Library options list holds the other ten.
 fn many_libraries(w: &mut World) {
     {
         let mut browse = w.bridge.stores.browse.borrow_mut();
@@ -345,64 +345,8 @@ fn many_libraries(w: &mut World) {
     w.open_library();
     w.climb_into_header();
     let (names, folded) = w.library().probe_names();
-    assert_eq!(names.iter().map(|(_, section)| *section).collect::<Vec<_>>(), [0, 4], "premise: the visible names");
-    assert_eq!(folded, [6, 8, 10, 12], "premise: the folded libraries");
-}
-
-/// Picking a non-favorite changes the store and preserves the favorite shortcuts and opener.
-fn the_pick_kept_the_favorite_shortcuts(w: &mut World) -> Vec<String> {
-    let (names, folded) = w.library().probe_names();
-    let visible: Vec<_> = names.iter().map(|(_, index)| *index).collect();
-    let mut fails = Vec::new();
-    if visible != [0, 4, 2] || folded != [6, 8, 10, 12] {
-        fails.push(format!("temporary selection moved the favorite prefix: {visible:?}, folded {folded:?}"));
-    }
-    if w.bridge.stores.browse.borrow().current_for_test() != 2 { fails.push("the selected non-favorite is not on view".into()); }
-    if here(w) != "header:name2" { fails.push(format!("focus missed the selected pill: {}", here(w))); }
-    if w.d.surface_up() { fails.push("the menu is still up".into()); }
-    fails
-}
-
-fn nothing_was_picked(w: &mut World) -> Vec<String> {
-    let (names, folded) = w.library().probe_names();
-    let visible: Vec<usize> = names.iter().map(|(_, section)| *section).collect();
-    let mut fails = Vec::new();
-    if visible != [0, 4] || folded != [6, 8, 10, 12] { fails.push(format!("the fold changed: names {visible:?}, list {folded:?}")); }
-    let current = w.bridge.stores.browse.borrow().current_for_test();
-    if current != 0 { fails.push(format!("the store left library 0 for {current}")); }
-    fails
-}
-
-#[test]
-fn library_options_selects_a_non_favorite_without_moving_shortcuts_and_back_selects_nothing() {
-    run(vec![
-        Row {
-            name: "r5-pick",
-            setup: many_libraries,
-            start: "header:name0",
-            steps: vec![
-                press(Key::Right, "", "library", "header:name4"),
-                press(Key::Right, "", "library", "header:more"),
-                // The list holds the folded libraries (6, 8, 10, 12) as `section:<source>:<key>`.
-                press(Key::Ok, "library:Menu { kind: Sources", "library", "menu:section:1:1"),
-                press(Key::Ok, "", "library", "header:name2"),
-            ],
-            end: |w| { w.frames(90); the_pick_kept_the_favorite_shortcuts(w) },
-        },
-        Row {
-            name: "r5-back",
-            setup: many_libraries,
-            start: "header:name0",
-            steps: vec![
-                press(Key::Right, "", "library", "header:name4"),
-                press(Key::Right, "", "library", "header:more"),
-                press(Key::Ok, "library:Menu { kind: Sources", "library", "menu:section:1:1"),
-                press(Key::Down, "", "library", "menu:section:1:11"),
-                press(Key::Back, "", "library", "header:more"),
-            ],
-            end: |w| { w.frames(90); nothing_was_picked(w) },
-        },
-    ]);
+    assert!(names.is_empty(), "premise: the row names no library");
+    assert!(!folded.is_empty(), "premise: the libraries the names would have shown are in the list");
 }
 
 /// **Every header opener stays the lifted, focused control while its menu is up** (design review
@@ -431,10 +375,8 @@ fn the_plus_n_list_and_sort_filter_both_lift_their_opener() {
         Row {
             name: "s12-plus-n",
             setup: many_libraries,
-            start: "header:name0",
+            start: "header:more",
             steps: vec![
-                press(Key::Right, "", "library", "header:name4"),
-                press(Key::Right, "", "library", "header:more"),
                 press(Key::Ok, "library:Menu { kind: Sources", "library", "menu:section:1:1"),
             ],
             end: plus_n,
