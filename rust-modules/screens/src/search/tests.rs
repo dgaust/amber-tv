@@ -1703,3 +1703,25 @@ fn left_at_the_front_of_the_field_is_not_swallowed_by_the_keyboard() {
     let (handled, _, _) = deliver(&mut screen, &fixture, field, key_event(Key::Left, 0));
     assert_eq!(handled, Handled::No, "at the front it goes on");
 }
+
+/// **Left off the page's left edge reaches the sidebar.** Every group of the page stopped Left (`EdgeRule::Stop`), so
+/// with nothing to the left of the field, the recents or a card, the key died there: only Back reached the bar. The
+/// groups hand Left to the page (`EdgeRule::Screen`), and the page seats the navigation strip, as the library's
+/// header does.
+#[test]
+fn left_off_the_pages_left_edge_seats_the_navigation_strip() {
+    let _serial = plx_base::testlock::serial();
+    let fixture = Fixture::new();
+    let mut screen = fixture.screen();
+    let field = Some(FocusKey { entry: ENTRY, elem: FIELD });
+    let spec = group(CLEAR_GROUP, GroupKind::Row { wrap: false }, 1,
+        Rect::new(0.0, 0.0, 10.0, 10.0), ElemKind::Bare, Seat::First);
+    assert_eq!(spec.edge[2], EdgeRule::Screen, "the page's groups hand Left to the page");
+    let edge_left = ScreenEvent::Input(InputEvent { at: tick(0), source: Source::Script,
+        kind: InputKind::Key { key: Key::Left, sym: 0, wcode: 0, edge: Edge::Down, at_edge: true } });
+    let (handled, out, _) = deliver(&mut screen, &fixture, field, edge_left);
+    assert_eq!(handled, Handled::Yes, "Left that found nothing to its left is the page's");
+    assert!(out.iter().any(|effect| matches!(&effect.fx, Fx::Deliver(_, Delivery::Screen(ScreenEvent::Enter(
+        Enter::Fresh { focus: FocusTarget::ContainerGroup(g) }))) if *g == plx_ui::containers::tabs::STRIP)),
+        "…and it seats the navigation strip");
+}

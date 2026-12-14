@@ -398,7 +398,7 @@ impl<H: SearchLike> Machine<H> for SearchScreen {
                         fx.invalidate(Provenance::Input);
                     }
                 }
-                InputKind::Key { key, sym, edge, .. } if *edge != Edge::Up => {
+                InputKind::Key { key, sym, edge, at_edge, .. } if *edge != Edge::Up => {
                     // at the front of the text Left has no caret to move: it goes on to the focus move (the bar)
                     if self.editing && !(*key == Key::Left && self.draft.caret() == 0) {
                         let edit = match (*key, *sym) {
@@ -416,6 +416,12 @@ impl<H: SearchLike> Machine<H> for SearchScreen {
                             }
                             return Handled::Yes;
                         }
+                    }
+                    // Left that found nothing to its left (`EdgeRule::Screen`, returned): the sidebar, as the library's header does
+                    if *key == Key::Left && *at_edge {
+                        self.keyboard(false, true, fx);
+                        self.reseat(FocusTarget::ContainerGroup(plx_ui::containers::tabs::STRIP), fx);
+                        return Handled::Yes;
                     }
                     if *key == Key::Up && cx.focus.current == Some(self.key(FIELD)) {
                         self.keyboard(false, true, fx);
@@ -643,7 +649,7 @@ impl SearchScreen {
 
 fn group(id: GroupId, kind: GroupKind, len: usize, extent: Rect, elem: ElemKind, seat: Seat) -> GroupSpec {
     GroupSpec { id, kind, seat, reachable: AxisMask::BOTH, edge: [EdgeRule::Geometric, EdgeRule::Geometric,
-        EdgeRule::Stop, EdgeRule::Stop], extent, len, elem }
+        EdgeRule::Screen, EdgeRule::Stop], extent, len, elem }
 }
 
 /// The page's stack: the standing strip owns the hits under it, the scroll follows focus when it
@@ -683,7 +689,7 @@ impl<H: SearchLike> StackPage<H> for SearchScreen {
             out.push(SectionSpec::new(Sec::Row(row.kind, self.rows_gen),
                 plx_ui::cards::Kind::Shelf { style: layout::style(row.kind), heading: layout::HEAD_TO_ROW }, row.group)
                 .seated(Seat::Projected)
-                .edges([EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop])
+                .edges([EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Screen, EdgeRule::Stop])
                 .of_kind(elem));
         }
     }

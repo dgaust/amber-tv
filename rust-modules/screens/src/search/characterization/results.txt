@@ -1,9 +1,9 @@
-0x53454100 Row { wrap: false } seat=First edge=[Geometric, Geometric, Stop, Stop] len=1 elem=Bare extent=[96.0 138.0 1728.0 80.0]
-0x53454200 Row { wrap: false } seat=Projected edge=[Geometric, Geometric, Stop, Stop] len=9 elem=Card extent=[96.0 360.0 250.0 375.0]
-0x53454201 Row { wrap: false } seat=Projected edge=[Geometric, Geometric, Stop, Stop] len=3 elem=Card extent=[96.0 835.0 250.0 375.0]
-0x53454202 Row { wrap: false } seat=Projected edge=[Geometric, Geometric, Stop, Stop] len=7 elem=Card extent=[96.0 1310.0 420.0 236.0]
-0x53454203 Row { wrap: false } seat=Projected edge=[Geometric, Geometric, Stop, Stop] len=12 elem=Bare extent=[96.0 1646.0 250.0 250.0]
-0x53454204 Row { wrap: false } seat=Projected edge=[Geometric, Geometric, Stop, Stop] len=4 elem=Bare extent=[96.0 1996.0 250.0 375.0]
+0x53454100 Row { wrap: false } seat=First edge=[Geometric, Geometric, Screen, Stop] len=1 elem=Bare extent=[96.0 138.0 1728.0 80.0]
+0x53454200 Row { wrap: false } seat=Projected edge=[Geometric, Geometric, Screen, Stop] len=9 elem=Card extent=[96.0 360.0 250.0 375.0]
+0x53454201 Row { wrap: false } seat=Projected edge=[Geometric, Geometric, Screen, Stop] len=3 elem=Card extent=[96.0 835.0 250.0 375.0]
+0x53454202 Row { wrap: false } seat=Projected edge=[Geometric, Geometric, Screen, Stop] len=7 elem=Card extent=[96.0 1310.0 420.0 236.0]
+0x53454203 Row { wrap: false } seat=Projected edge=[Geometric, Geometric, Screen, Stop] len=12 elem=Bare extent=[96.0 1646.0 250.0 250.0]
+0x53454204 Row { wrap: false } seat=Projected edge=[Geometric, Geometric, Screen, Stop] len=4 elem=Bare extent=[96.0 1996.0 250.0 375.0]
 --
 field: up=- down=- left=- right=-
 r0c0: up=- down=- left=- right=r0c1

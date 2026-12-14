@@ -62,13 +62,22 @@ fn reach(w: &mut World, title: &str, key: Key) {
     let on = |w: &mut World| caption(w).iter().any(|line| line == title);
     let mut seen = Vec::new();
     for _ in 0..6 {
-        for sweep in [Key::Left, Key::Right] {
-            for _ in 0..4 {
-                if on(w) { return; }
-                seen.push(caption(w));
-                w.press(sweep);
-            }
+        // Right along the row as far as it goes, then back by exactly the steps taken: Left off the row's first tile
+        // is the sidebar's now (the page's left edge), so no Left may be spent past it
+        let mut stepped = 0;
+        for _ in 0..4 {
+            if on(w) { return; }
+            let before = caption(w);
+            seen.push(before.clone());
+            w.press(Key::Right);
+            if caption(w) != before { stepped += 1; }
         }
+        for _ in 0..stepped {
+            if on(w) { return; }
+            seen.push(caption(w));
+            w.press(Key::Left);
+        }
+        if on(w) { return; }
         w.press(key);
     }
     panic!("focus never reached {title}: it drew {seen:?}");
