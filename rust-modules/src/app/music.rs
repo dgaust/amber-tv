@@ -1106,11 +1106,59 @@ pub(crate) fn request_album(rk: &str) {
     with(bump);
 }
 
+/// What Home's "Recently Added Albums" row shows: the library's answer once it has one (an empty answer removes the
+/// row), and until then the row the last run ended with, so the row is in Home's first publication and does not arrive a
+/// moment later, pushing the rows under it down.
+fn home_row_to_show(answer: Option<Vec<plx_data::pms::PmsMovie>>, last_run: &[plx_data::pms::PmsMovie]) -> Vec<plx_data::pms::PmsMovie> {
+    answer.unwrap_or_else(|| last_run.to_vec())
+}
+
+/// The albums row of the last run, kept on disk (as the Live TV guide is) so a launch has it for its first publication.
+fn home_row_path() -> std::path::PathBuf {
+    let dev = std::path::Path::new("/media/developer");
+    if dev.is_dir() {
+        return dev.join(format!("{}-music-home.json", plx_base::paths::app_id()));
+    }
+    plx_base::paths::runtime_dir().join("amber-music-home.json")
+}
+
+static HOME_ROW_LAST: Mutex<Option<Vec<plx_data::pms::PmsMovie>>> = Mutex::new(None);
+
+/// The row the last run ended with (read once), for the server this run is on.
+fn home_row_last_run() -> Vec<plx_data::pms::PmsMovie> {
+    let mut held = HOME_ROW_LAST.lock().unwrap_or_else(|e| e.into_inner());
+    held.get_or_insert_with(|| {
+        let sid = plx_plex::plex::current_server();
+        let mut rows: Vec<plx_data::pms::PmsMovie> = std::fs::read(home_row_path()).ok()
+            .and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        for r in &mut rows { r.sid = sid; }
+        rows
+    }).clone()
+}
+
+/// Keep `cards` for the next run when they are not what is already kept.
+fn remember_home_row(cards: &[plx_data::pms::PmsMovie]) {
+    let mut held = HOME_ROW_LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if held.as_deref() == Some(cards) { return; }
+    *held = Some(cards.to_vec());
+    drop(held);
+    let Ok(bytes) = serde_json::to_vec(cards) else { return };
+    let target = home_row_path();
+    let tmp = target.with_extension("json.tmp");
+    if std::fs::write(&tmp, bytes).is_ok() {
+        let _ = std::fs::rename(&tmp, &target);
+    }
+}
+
 /// Home's "Recently Added Albums" row: the library's newest albums, once they are here. Called every frame.
 pub(crate) fn publish_home_row() {
-    let (ready, cards) = with(|s| {
+    let (ready, answer) = with(|s| {
+        if s.status == MusicStatus::None {
+            return (false, Some(Vec::new()));
+        }
         if s.status != MusicStatus::Ready || s.section.is_none() {
-            return (false, Vec::new());
+            // not answered yet (or the load failed): no answer
+            return (false, None);
         }
         let sid = plx_plex::plex::current_server();
         let cards = s.lists.get("recent").map(|l| {
@@ -1124,12 +1172,15 @@ pub(crate) fn publish_home_row() {
                 ..Default::default()
             }).collect::<Vec<_>>()
         });
-        (true, cards.unwrap_or_default())
+        (true, cards)
     });
     if ready {
         request("recent");
     }
-    plx_data::pms::set_music_row(cards);
+    if let Some(cards) = &answer {
+        remember_home_row(cards);
+    }
+    plx_data::pms::set_music_row(home_row_to_show(answer, &home_row_last_run()));
 }
 
 /// While a track plays: its artist's and album's pictures for the screensaver (cleared when nothing plays).
@@ -1970,6 +2021,19 @@ pub(crate) fn radio(rk: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **Home's first publication already holds the albums row.** The row used to be set only once the library had
+    /// answered, a few seconds into the launch, and (opening second under Continue Watching) it pushed every row under it
+    /// down when it arrived: Home showed its content and then "refreshed". Until the library answers the row is the one
+    /// the last run ended with; an answer replaces it, and an empty answer removes it.
+    #[test]
+    fn the_albums_row_is_the_last_runs_until_the_library_answers() {
+        let album = |rk: &str| plx_data::pms::PmsMovie { rk: rk.into(), title: rk.into(), thumb: "/t".into(), ..Default::default() };
+        let last = vec![album("a1"), album("a2")];
+        assert!(home_row_to_show(None, &last) == last, "no answer yet: the last run's row");
+        assert!(home_row_to_show(Some(vec![album("b1")]), &last) == vec![album("b1")], "an answer replaces it");
+        assert!(home_row_to_show(Some(Vec::new()), &last).is_empty(), "an empty answer removes the row");
+    }
 
     #[test]
     fn a_download_runs_a_little_over_half_a_minute_ahead_and_never_outside_its_sizes() {
