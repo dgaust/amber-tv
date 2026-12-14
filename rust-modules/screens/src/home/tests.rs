@@ -7183,3 +7183,23 @@ fn the_arrival_does_not_play_under_a_held_page_image() {
     assert_eq!(held_pos, 0.0, "nothing of the arrival plays under the held image");
     assert!(after > 0.5, "it plays once the image is released ({after})");
 }
+
+/// **The arrival fades the whole page in, not the backdrop's gradient alone.** The fade used to be the hero's own
+/// (`hero_a`, which the backdrop's shade follows): the photograph, the shelves and the captions stood at full strength
+/// from the first frame and only the gradient over them came in. The page's painter carries the fade, so everything
+/// comes in together, and the shade is not faded a second time by `hero_a`.
+#[test]
+fn the_arrival_fades_the_whole_page_and_the_gradient_only_once() {
+    let _guard = plx_base::testlock::serial();
+    let mut state = plx_data::pms::PmsState::default();
+    let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
+    plx_data::pms::seed_for_test(&mut state, &adapter, 2, plx_data::pms::HubState::Ready);
+    let snapshot = plx_data::pms::hubs_snapshot(&state);
+    let mut s = screen(snapshot.view());
+    s.snap.jump(0.0);
+    s.arrive = Spring::at(0.4);
+    assert_eq!(s.arrival_alpha(), 0.4, "the page is 40% in");
+    assert_eq!(s.env(0.0).hero_a, hero_alpha(0.0, 0.55), "the hero's own fade is the dive's alone: the page carries the arrival");
+    s.arrive = Spring::at(1.0);
+    assert_eq!(s.arrival_alpha(), 1.0, "arrived: the page is whole");
+}

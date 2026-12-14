@@ -1814,11 +1814,16 @@ impl HomeScreen {
         self.snap.vel == 0.0 && self.arrive.pos == 1.0 && self.arrive.vel == 0.0
     }
 
+    /// How much of the page the arrival has brought in (the painter's alpha of the whole page).
+    fn arrival_alpha(&self) -> f32 {
+        self.arrive.pos.clamp(0.0, 1.0)
+    }
+
     fn env(&self, dt: f32) -> Env {
         let mut env = Env::inert();
         env.dt = dt;
         env.sp = self.snap.pos;
-        env.hero_a = hero_alpha(self.snap.pos, 0.55) * self.arrive.pos.clamp(0.0, 1.0);
+        env.hero_a = hero_alpha(self.snap.pos, 0.55);
         env
     }
 
@@ -2468,7 +2473,9 @@ impl HomeScreen {
         let visible_focus = self.visible_focus(f.focus.current);
         let env = self.env(0.0);
         let focus = self.focused_loc(visible_focus);
-        let p = f.painter.alpha(f.page_alpha);
+        // the arrival's fade is the whole page's: the photograph, the shelves and the captions come in together
+        let page_alpha = f.page_alpha * self.arrival_alpha();
+        let p = f.painter.alpha(page_alpha);
         plx_ui::widgets::note_page_scroll(self.grid.scroll_y.pos);
         let slide = self.slide_offsets();
         // Re-bind the art to the heroes `slide` is about: an event delivered after this frame's
@@ -2489,7 +2496,7 @@ impl HomeScreen {
                     view,
                     &env,
                     p.alpha(env.hero_a),
-                    f.page_alpha,
+                    page_alpha,
                     focus,
                     f.measure,
                     f.press,
