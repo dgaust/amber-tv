@@ -463,7 +463,7 @@ pub(crate) unsafe fn activate_card(
                     sid, expect, (mm.kind == 2).then_some(mm.season_index as i64), hud_ms, now));
             }
         }
-    } else if mm.kind == 2 {
+    } else if mm.kind == 2 && mm.leaf_count != Some(1) {
         // season: open the SHOW page with that season selected; a season of several episodes opens on the
         // first one not yet watched (Recently Added shows a season for a batch of new episodes)
         let spot = plx_data::metadata::Spot {
@@ -473,14 +473,11 @@ pub(crate) unsafe fn activate_card(
             ..Default::default()
         };
         super::bridge::open_detail_at(pages, bridge, mm.sid, &mm.show_rk, spot, None, ret.take());
-    } else if mm.kind == 3 && !mm.show_rk.is_empty() && mm.season_index != plx_data::pms::SEASON_UNKNOWN {
-        // Amber: an episode on Home opens its SHOW on the episode's season, with that episode focused
-        let spot = plx_data::metadata::Spot {
-            season: Some(i64::from(mm.season_index)),
-            section: 2,
-            ..Default::default()
-        };
-        super::bridge::open_detail_at(pages, bridge, mm.sid, &mm.show_rk, spot, Some(rk), ret.take());
+    } else if (mm.kind == 2 || mm.kind == 3) && !mm.show_rk.is_empty() && mm.season_index != plx_data::pms::SEASON_UNKNOWN {
+        // Amber: a SINGLE new item on a shelf (an episode, or a season holding just the one) opens its SHOW on that
+        // season exactly as a Continue Watching card does: focus stays on the hero, and the page is not scrolled down
+        // to the episode list. (A batch, above, is what lands on the strip.)
+        super::bridge::open_detail(pages, bridge, mm.sid, &mm.show_rk, Some(mm.season_index), ret.take());
     } else if mm.kind == 3 {
         // **An episode opens its OWN page**, which is the same page the card menu's "Go to Episode"
         // opens (`Action::GoToItem`) — `detail.rs` serves leaves. It used to open the SHOW's page
