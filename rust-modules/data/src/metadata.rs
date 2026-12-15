@@ -3925,6 +3925,20 @@ pub fn set_season_loading_for_test(adapter: &MetadataAdapter, loading: bool) {
     }
 }
 
+/// Put the DETAIL fetch in flight (`detail_loading()` true) with no worker behind it, or settle it again: the state a
+/// page is in between its open and the item landing, for a test of what the page does meanwhile.
+#[cfg(any(test, feature = "test-support"))]
+pub fn set_detail_loading_for_test(adapter: &MetadataAdapter, loading: bool) {
+    use std::sync::atomic::Ordering;
+    let gen = adapter.detail_gen.load(Ordering::SeqCst).max(1);
+    if loading {
+        adapter.detail_gen.store(gen + 1, Ordering::SeqCst);
+    } else {
+        adapter.detail_gen.store(gen, Ordering::SeqCst);
+        adapter.detail_done.store(gen, Ordering::SeqCst);
+    }
+}
+
 #[cfg(any(test, feature = "test-support"))]
 pub fn detail_generation_for_test(adapter: &MetadataAdapter) -> u32 {
     adapter.detail_gen.load(std::sync::atomic::Ordering::SeqCst)

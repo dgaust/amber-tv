@@ -3122,6 +3122,8 @@ impl DetailScreen {
         // fades every button through `chrome`'s `preview_chrome` alpha (`draw_hero`), and cutting
         // four of the five pills here a frame early defeats that fade before it can be seen.
         let (controls, n) = hero::hero_ctls(set);
+        // Play (and the restart disc) are drawn disabled until the page and its season have landed (`play_ready`).
+        let ready = self.play_ready(meta);
         let row = hero::hero_row_rect(set, y, widths);
         let row = [row.x, row.y - self.scroll.pos, row.w, row.h];
         let picture = plx_media::player::preview::view().picture;
@@ -3153,6 +3155,7 @@ impl DetailScreen {
                     rect,
                 )
                 .icon(plx_ui::icons::Icon::Play)
+                .enabled(ready)
                 .focus_mix(fill)
                 .palette(palette)
                 .ground(ground)
@@ -4691,6 +4694,13 @@ impl DetailScreen {
 
     /// Play what the hero is about. `version` is a pick off the Play Version panel
     /// ([`hero_versions`]): on a show page it is a version of the episode the hero plays.
+    /// **Has the page its item and its season's episodes?** The hero's Play is live only then: while the item is in flight
+    /// `detail()` may still hold the PREVIOUS one (a pending or failed fetch leaves it in place), and a season fetch
+    /// leaves the episode list of the season before it - a press would play the wrong thing.
+    fn play_ready(&self, meta: plx_data::metadata::MetadataView<'_>) -> bool {
+        self.detail(meta).is_some() && !meta.detail_loading() && !meta.season_loading()
+    }
+
     fn play_hero<H: ContentLike>(
         &mut self,
         from_start: bool,
@@ -4698,6 +4708,7 @@ impl DetailScreen {
         fx: &mut Effects<'_, H>,
         meta: plx_data::metadata::MetadataView<'_>,
     ) -> bool {
+        if !self.play_ready(meta) { return false; }
         let Some(d) = self.detail(meta) else { return false };
         if d.is_show {
             let i = hero::hero_episode(d).and_then(|ep| d.episodes.position(&ep.rk));

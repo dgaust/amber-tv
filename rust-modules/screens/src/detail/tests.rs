@@ -5776,3 +5776,35 @@ fn only_an_episode_page_gets_a_go_to_show_disc() {
 
 #[path = "hero_shade_tests.rs"]
 mod hero_shade;
+
+/// **The Play button does nothing while the page's information is loading**: a press on a page whose item has not landed
+/// (or whose season is being fetched) would play whatever detail the page still holds - the previous item's, after a
+/// failed or pending fetch. It plays again once everything has landed, and is drawn disabled meanwhile.
+#[test]
+fn the_play_button_waits_for_the_page_and_its_season_to_load() {
+    let sid = ServerId::UNSET;
+    let _guard = install(Detail {
+        sid,
+        rk: "movie".into(),
+        kind: "movie".into(),
+        title: "Movie".into(),
+        part: "/library/parts/movie".into(),
+        ..Default::default()
+    });
+    let mut screen = bare(&_guard, sid, "movie");
+    let press = |screen: &mut DetailScreen| {
+        let (_, effects) = step(screen, &ScreenEvent::Activate(hero::ELEM_PLAY), Some(hero::ELEM_PLAY));
+        play_item(&effects).is_some()
+    };
+    assert!(press(&mut screen), "a loaded page plays");
+    let adapter = test_store().adapter_ref();
+    plx_data::metadata::set_detail_loading_for_test(adapter, true);
+    assert!(!screen.play_ready(test_store().view()), "not ready while the item is in flight");
+    assert!(!press(&mut screen), "no play while the page loads");
+    plx_data::metadata::set_detail_loading_for_test(adapter, false);
+    plx_data::metadata::set_season_loading_for_test(adapter, true);
+    assert!(!press(&mut screen), "no play while the season loads");
+    plx_data::metadata::set_season_loading_for_test(adapter, false);
+    assert!(press(&mut screen), "plays again once everything has landed");
+    clear();
+}
