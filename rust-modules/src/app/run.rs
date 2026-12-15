@@ -593,8 +593,11 @@ unsafe fn prepare_window(app: &mut App, fr: &mut Frame) {
     }
     // Admission snapshots pending generations but consumes nothing. A lifecycle or
     // backbuffer refusal leaves the same work pending, including worker-only wakes.
-    let demand = app.pages.present.take(fr.now) || app.pages.budget.has_queued_work();
-    fr.present = !plx_gfx::gfx::snapshot_pending()
+    // The first frame waits for Home's answers (`startup.rs`): the splash stays up meanwhile. Asked BEFORE the take, so a
+    // held frame loses none of the damage it will be shown for.
+    let holding = !app.startup.released() && app.startup.holding(u64::from(fr.now), super::startup_answers());
+    let demand = !holding && (app.pages.present.take(fr.now) || app.pages.budget.has_queued_work());
+    fr.present = !holding && !plx_gfx::gfx::snapshot_pending()
         && app.window_activity.allow_present(demand);
     // Read-only: was the fence the only thing standing between this iteration and a present? An
     // inactive window would not have presented either way. (`should_present` is deliberately not
@@ -4064,6 +4067,7 @@ mod lifecycle_regression_tests {
             dev_hud: Default::default(),
             running: Default::default(),
             window_activity: crate::app::window_activity::WindowActivity::new(),
+            startup: crate::app::startup::StartupHold::off(),
             #[cfg(feature = "devtools")]
             buffer_flip_count: Default::default(),
             down_sym: Default::default(),

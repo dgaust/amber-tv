@@ -30,7 +30,7 @@ use plx_machine::machine::{Addr, MachineId, RequestId};
 use plx_plex::plex::{ClientKey, ClientKeys, ServerId};
 use std::os::raw::c_int;
 use std::panic::catch_unwind;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
 pub mod record;
@@ -3402,6 +3402,13 @@ fn sync_roster_with_scope(state: &mut PmsState, scope: &BrowseScope) {
 ///
 /// MAIN THREAD, and callers release the [`SRCS`] guard first: the re-selection re-enters this
 /// module ([`index_of_rk`]) to walk the catalog just replaced.
+/// Amber, the start-up hold (`app::startup`): has Home's first read of the server begun, and has it put anything on the
+/// shelves? Set once and never cleared; the hold reads them while the window waits to show its first frame.
+static HUBS_ASKED: AtomicBool = AtomicBool::new(false);
+static HUBS_LANDED: AtomicBool = AtomicBool::new(false);
+pub fn hubs_asked() -> bool { HUBS_ASKED.load(Ordering::Relaxed) }
+pub fn hubs_landed() -> bool { HUBS_LANDED.load(Ordering::Relaxed) }
+
 fn commit(state: &mut PmsState, mut build: HubBuild) -> c_int {
     // Amber: the viewer's row order, hidden rows and the On Now row belong to EVERY publication,
     // not just the one a landing makes - a republish that skipped them (coming back to Home) lost
@@ -3409,6 +3416,7 @@ fn commit(state: &mut PmsState, mut build: HubBuild) -> c_int {
     apply_home_layout(&mut build);
     let (new_cat, new_hubs, new_pool) = build;
     let n = new_cat.len();
+    if n > 0 { HUBS_LANDED.store(true, Ordering::Relaxed); }
     state.published = Some(Arc::new(HomeCatalog { items: new_cat, hubs: new_hubs, heroes: new_pool }));
     state.catalog_gen = state.catalog_gen.wrapping_add(1);
 
@@ -3505,6 +3513,7 @@ fn kick_with(gen: u32, adapter: &PmsAdapter, s: &mut Src, scope: &BrowseScope, l
         || adapter.next_request.fetch_add(1, Ordering::Relaxed)) else { return None };
     for (window, _, _) in &mut request.windows { window.hidden = hidden_sections(scope, request.sid); }
     if let Some((_, hidden)) = &mut request.lane { *hidden = hidden_sections(scope, request.sid); }
+    HUBS_ASKED.store(true, Ordering::Relaxed);
     plx_base::eventlog::log(&format!("hubs: source {} fetching (off-thread)", request.sid.raw()));
     launch(request);
     None

@@ -86,6 +86,12 @@ fn save_cache(now: i64) {
     }
 }
 
+/// Has the guide answered (from the last run's copy or the server), so Home's On Now row is decided? The start-up hold
+/// waits for it.
+pub(crate) fn settled() -> bool {
+    with(|s| s.status != LiveStatus::Loading)
+}
+
 /// Does the current server have a DVR? (`false` until the first load answers.)
 pub(crate) fn available() -> bool {
     with(|s| s.dvr.is_some())

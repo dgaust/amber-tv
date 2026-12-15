@@ -1150,6 +1150,16 @@ fn remember_home_row(cards: &[plx_data::pms::PmsMovie]) {
     }
 }
 
+/// Has the music library answered what Home's albums row needs: there is none, the load failed, or the newest albums are in?
+/// The start-up hold waits for it, so the row is in the first picture and does not arrive under it.
+pub(crate) fn home_row_settled() -> bool {
+    with(|s| match s.status {
+        MusicStatus::Loading => false,
+        MusicStatus::None | MusicStatus::Failed => true,
+        MusicStatus::Ready => s.section.is_none() || s.lists.get("recent").is_some_and(|l| l.loaded || l.failed),
+    })
+}
+
 /// Home's "Recently Added Albums" row: the library's newest albums, once they are here. Called every frame.
 pub(crate) fn publish_home_row() {
     let (ready, answer) = with(|s| {

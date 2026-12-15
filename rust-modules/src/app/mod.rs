@@ -128,6 +128,17 @@ pub(crate) mod clock;
 mod clock_notice;
 mod hint_taught;
 mod recorder;
+mod startup;
+
+/// What the start-up hold waits for, read from the data layer and the two Home rows' sources.
+fn startup_answers() -> startup::Answers {
+    startup::Answers {
+        hubs_asked: plx_data::pms::hubs_asked(),
+        hubs_landed: plx_data::pms::hubs_landed(),
+        music_settled: music::home_row_settled(),
+        live_settled: livetv::settled(),
+    }
+}
 mod window_activity;
 pub(crate) mod events;
 pub(crate) mod lifecycle;
@@ -265,6 +276,8 @@ pub(crate) struct App {
     dev_hud: plx_appkit::player_hud::loaded::DevHud,
     running: bool,
     window_activity: window_activity::WindowActivity,
+    /// Withholds the first frame until Home has what it will show (`startup.rs`).
+    startup: startup::StartupHold,
     #[cfg(feature = "devtools")]
     buffer_flip_count: u8,
     /// The sym we believe is PHYSICALLY DOWN right now — set by a fresh key-down, cleared by its
