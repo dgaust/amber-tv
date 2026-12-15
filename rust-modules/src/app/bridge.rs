@@ -5203,6 +5203,13 @@ pub(crate) fn nav_push(d: &mut Dispatcher<AppHost>, arg: AppArg) {
 
 /// …with the outgoing page's `ReturnState` supplied rather than read off the engine, for a request
 /// an owned screen froze on ITS press frame (`content::freeze_request`'s successor).
+/// The page on top replaced by `arg` (the library's three tabs swap its listing pages in place).
+pub(crate) fn nav_replace_with_return(
+    d: &mut Dispatcher<AppHost>, arg: AppArg, ret: ReturnState<u32, PageMemory>,
+) {
+    d.request_with_return(MachineId::Nav, NavOp::Replace(arg), ret);
+}
+
 pub(crate) fn nav_push_with_return(
     d: &mut Dispatcher<AppHost>, arg: AppArg, ret: ReturnState<u32, PageMemory>,
 ) {

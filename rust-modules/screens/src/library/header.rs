@@ -132,6 +132,18 @@ impl LibraryScreen {
         Some(plx_platform::i18n::msg::library_header_filtered_of(&locale.number(matching), &of_total))
     }
 
+    /// The Collections page's right side: Sort, only when the server declares more than one sort for collections
+    /// ([`super::collections_page::sort_visible`]). Until the store has switched the section to the collections listing
+    /// `sorts()` is still the films' list, so none counts then.
+    fn collections_right<H: LibraryLike>(&mut self, cx: &Cx<'_, H>) -> (Vec<HeaderItem>, Vec<HeaderItem>) {
+        let declared = if self.listed == plx_data::browse::LibraryType::Collections { H::listing(cx).sorts().len() } else { 0 };
+        self.collections_sort = super::collections_page::sort_visible(declared);
+        let right: Vec<HeaderItem> = if self.collections_sort {
+            vec![HeaderItem::sort_control(plx_platform::i18n::msg::library_header_sort_filter(), self.sort_value(cx))]
+        } else { Vec::new() };
+        (right.clone(), right)
+    }
+
     /// The right cluster as it is now, and in its widest case (every value at its longest), which
     /// fixes the cluster's BUDGET so the room the library names may use does not change when a
     /// value does.
@@ -217,7 +229,7 @@ impl LibraryScreen {
         // of the things it is made of changed.
         let key = self.header_key(cx);
         if self.header.is_current(key) { return; }
-        let row = if self.listing == Listing::Collections { self.collections_header(cx) } else { self.names_header(cx) };
+        let row = self.names_header(cx);
         if let Some(old) = self.header.row() {
             // The same library's row changing fades what comes and goes; a row for ANOTHER library
             // is the new page's own, and shows nothing of the one left (see `HeaderSwap::begin_switch`).
@@ -232,7 +244,7 @@ impl LibraryScreen {
     /// sidebar lists every library, so a row of tabs for them said nothing it did not. The libraries the names would
     /// have shown are the options' list (`self.folded`).
     fn names_header<H: LibraryLike>(&mut self, cx: &Cx<'_, H>) -> HeaderRow {
-        let (right, widest) = self.header_right(cx);
+        let (right, widest) = if self.listing == Listing::Collections { self.collections_right(cx) } else { self.header_right(cx) };
         let measure = cx.measure;
 
         // The three tabs, in this order: Library (the page the row is on, so its plate is the selection), then
@@ -244,7 +256,8 @@ impl LibraryScreen {
         self.libraries.push((LIBRARY_TAB, usize::MAX));
         left.push(tab(plx_platform::i18n::msg::library_header_recommended().to_owned(), self.listing == Listing::Recommended));
         self.libraries.push((RECOMMENDED, usize::MAX));
-        if matches!(self.collections, CollectionsControl::Count(_)) {
+        // on the Collections page the tab is the page itself, there whatever the probe reads
+        if matches!(self.collections, CollectionsControl::Count(_)) || self.listing == Listing::Collections {
             left.push(tab(plx_platform::i18n::msg::library_header_collections().to_owned(), self.listing == Listing::Collections));
             self.libraries.push((COLLECTIONS, usize::MAX));
         }
@@ -255,8 +268,7 @@ impl LibraryScreen {
 
     /// The built row: which element each focusable item of `layout` is. The names and options are
     /// `self.libraries`, the controls are [`Self::toolbar_elems`] (the first focusable right item is
-    /// the first control, a read-out before it is no stop), the crumb's root is [`CRUMB_ROOT`] and
-    /// its page name, the title, is none.
+    /// the first control, a read-out before it is no stop), 
     fn header_row(&self, page: PageHeader, layout: page_header::HeaderLayout) -> HeaderRow {
         let controls = self.toolbar_elems();
         let stops = layout.items.iter().enumerate().filter(|(_, rect)| rect.focusable).filter_map(|(index, rect)| {
@@ -268,27 +280,11 @@ impl LibraryScreen {
                     let rank = page.spec().right[..i].iter().filter(|it| it.focusable).count();
                     controls.get(rank).copied()
                 }
-                Slot::CrumbRoot => Some(CRUMB_ROOT),
-                Slot::CrumbPage => None,
+                Slot::CrumbRoot | Slot::CrumbPage => None,
             };
             elem.map(|elem| (elem, index))
         }).collect();
         HeaderRow::new(page, layout, stops)
-    }
-
-    /// The Collections page's row: the crumb (its root is a stop, its page name the title) in
-    /// place of the library names, and Sort when the server declares more than one.
-    fn collections_header<H: LibraryLike>(&mut self, cx: &Cx<'_, H>) -> HeaderRow {
-        self.libraries.clear();
-        // Only the collections' own declared sorts count: until the store has switched the section
-        // to the collections listing, `sorts()` is still the films' list.
-        let declared = if self.listed == plx_data::browse::LibraryType::Collections { H::listing(cx).sorts().len() } else { 0 };
-        let library = self.view_section(cx).map(|index| self.library_label(index, cx)).unwrap_or_default();
-        let spec = super::collections_page::header_spec(&library, self.kind, declared, self.sort_value(cx));
-        self.collections_sort = super::collections_page::sort_visible(declared);
-        let page = PageHeader::new(spec, &[], cx.measure);
-        let layout = page.layout(SCR_W - plx_ui::widgets::PAGE_SHIFT_CLOSED, cx.measure);
-        self.header_row(page, layout)
     }
 
     /// The row as one focus group of this page, at its scroll: what the engine's `Focusable`

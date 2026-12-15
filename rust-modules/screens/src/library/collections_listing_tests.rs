@@ -127,34 +127,16 @@ fn the_page_that_listed_collections_is_not_asked_again() {
 }
 
 #[test]
-fn the_header_is_the_crumb_not_the_library_header() {
+fn the_header_wears_the_three_tabs_with_collections_selected() {
     let _guard = plx_base::testlock::serial();
     let fixture = as_collections(3);
     let mut page = collections_page();
     run(&mut page, &fixture, ScreenEvent::Mount);
-    assert!(page.libraries.is_empty(), "no library names on the page");
-    assert_eq!(page.header_elems(), [toolbar::CRUMB_ROOT], "the crumb's root is the one stop; PMS declares one sort");
-    for gone in [COLLECTIONS, RECOMMENDED, SORTFILTER, LIBRARY_TAB] {
-        assert!(!page.is_header_elem(gone), "{gone} is not on the Collections page's row");
-    }
+    assert_eq!(page.header_elems(), [LIBRARY_TAB, RECOMMENDED, COLLECTIONS], "the three tabs; PMS declares one sort, so no Sort");
+    assert!(!page.is_header_elem(SORTFILTER), "no Sort control on the Collections page's row");
     let header = page.header.row().expect("the row is built");
-    assert!(header.plate(toolbar::CRUMB_ROOT).is_some_and(|plate| plate.x < 100.0 && plate.h > 0.0));
+    assert!(header.plate(LIBRARY_TAB).is_some_and(|plate| plate.x < 100.0 && plate.h > 0.0));
     assert!(header.plate(SORTFILTER).is_none());
-}
-
-#[test]
-fn the_crumb_names_the_library_the_header_strip_names() {
-    let _guard = plx_base::testlock::serial();
-    let mut fixture = as_collections(3);
-    fixture.directory = plx_data::browse::view::DirectorySnapshot::fixture(1, 0, vec![
-        plx_data::browse::view::SectionView { sid: Some(plx_plex::plex::ServerId::from_raw(0)), key: 1,
-            kind: SecKind::Movie, row: plx_data::browse::SrcRow { section: 0, title: "Movies".into(),
-                pinned: true, current: true, ..Default::default() } }]);
-    let mut page = collections_page();
-    run(&mut page, &fixture, ScreenEvent::Mount);
-    let header = page.header.row().expect("the row is built");
-    let crumb = header.page.spec().crumb.as_ref().expect("the crumb");
-    assert_eq!(crumb.root, "Movies", "the library's own name, not a hard-coded 'Films'");
 }
 
 #[test]
@@ -217,7 +199,25 @@ fn a_long_collection_name_is_held_to_its_lifted_tile_with_a_fade_and_marquees() 
 }
 
 #[test]
-fn ok_on_the_crumb_root_and_back_pop_the_page() {
+fn the_recommendations_tab_asks_for_the_recommended_page_and_the_collections_tab_does_nothing() {
+    let _guard = plx_base::testlock::serial();
+    let fixture = as_collections(3);
+    let mut page = collections_page();
+    run(&mut page, &fixture, ScreenEvent::Mount);
+    let mut ask = |elem: u32| {
+        let mut out = Vec::new();
+        let mut present = plx_machine::present::Present::new();
+        page.activate(elem, false, &fixture.cx(None), &mut Effects::new(&mut out, MachineId::Instance(InstanceId(19)), &mut present));
+        out.into_iter().map(|effect| effect.fx).collect::<Vec<_>>()
+    };
+    let asked = ask(RECOMMENDED);
+    assert!(asked.iter().any(|fx| matches!(fx, Fx::App(AppFx::Library(crate::registry::LibraryReq::OpenListing { listing: Listing::Recommended, .. })))),
+        "OK on Recommendations asks for that page");
+    assert!(ask(COLLECTIONS).is_empty(), "the tab of the page it is on does nothing");
+}
+
+#[test]
+fn ok_on_the_library_tab_and_back_pop_the_page() {
     let _guard = plx_base::testlock::serial();
     let fixture = as_collections(3);
     let mut page = collections_page();
@@ -225,9 +225,9 @@ fn ok_on_the_crumb_root_and_back_pop_the_page() {
     let pops = |fx: &[Fx<HostFixture>]| fx.iter().filter(|fx| matches!(fx, Fx::App(AppFx::Content(crate::registry::ContentReq::Back)))).count();
     let mut out = Vec::new();
     let mut present = plx_machine::present::Present::new();
-    page.activate(toolbar::CRUMB_ROOT, false, &fixture.cx(None), &mut Effects::new(&mut out, MachineId::Instance(InstanceId(19)), &mut present));
+    page.activate(LIBRARY_TAB, false, &fixture.cx(None), &mut Effects::new(&mut out, MachineId::Instance(InstanceId(19)), &mut present));
     let fx: Vec<_> = out.into_iter().map(|effect| effect.fx).collect();
-    assert_eq!(pops(&fx), 1, "the root link returns to the library page");
+    assert_eq!(pops(&fx), 1, "the Library tab returns to the library page");
     // With no focus on the page (the nav holds it) BACK leaves the page, not the library.
     assert_eq!(pops(&run(&mut page, &fixture, back_key())), 1);
 }

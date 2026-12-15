@@ -1110,7 +1110,13 @@ pub(crate) fn library_navigation(
                 // The full grid is the page underneath: nothing pushes it.
                 Listing::All => return None,
             };
-            bridge::nav_push_with_return(pages, arg, ret);
+            // From one of the library's own listing pages the tab REPLACES it, so Back from either goes to the Library
+            // page below, not to the tab left; from the Library page it is pushed.
+            if matches!(pages.top_arg(), Some(AppArg::LibraryCollections { .. } | AppArg::LibraryRecommended { .. })) {
+                bridge::nav_replace_with_return(pages, arg, ret);
+            } else {
+                bridge::nav_push_with_return(pages, arg, ret);
+            }
         }
         LibraryReq::Account => chip_activate(pages),
         LibraryReq::BackToHome { .. } => {

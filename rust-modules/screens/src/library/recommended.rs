@@ -42,7 +42,6 @@ use plx_ui::screen::{
 };
 use plx_ui::page_regions::{Arrival, BackStep, PageRegions};
 use plx_ui::page_header::{HeaderFocus, HeaderRow, PageHeader, PageHeaderSpec, Slot};
-use plx_ui::breadcrumb::Crumb;
 use plx_ui::widgets::Art;
 use plx_ui::xfade::Xfade;
 use plx_ui::{on_axis, Env, Rect, Spring, View};
@@ -69,7 +68,10 @@ const STRIP: GroupId = plx_ui::containers::tabs::STRIP;
 
 /// The crumb's root link ("Movies"): the page's one control above the rows, a fixed element and
 /// group of its own (the same element the Collections page's crumb root has on the library page).
-const CRUMB_ELEM: u32 = super::toolbar::CRUMB_ROOT;
+use super::toolbar::{COLLECTIONS, LIBRARY_TAB, RECOMMENDED};
+/// The three tabs of the row, left to right (the Collections tab only for a library with some): the page's own header stops.
+const TABS: [u32; 3] = [LIBRARY_TAB, RECOMMENDED, COLLECTIONS];
+fn is_tab(elem: u32) -> bool { TABS.contains(&elem) }
 const CRUMB_GROUP: GroupId = super::LIBRARY_GROUP;
 /// The shelves' place before any row has landed: declared empty (`PageRegions::declare_pending`), so
 /// a page whose hubs are still loading can hold no seat (`PageRegions::unseat`).
@@ -745,7 +747,7 @@ impl RecommendedScreen {
         }
         let region = match elem {
             Some(elem) if self.shelves.iter().any(|row| row.heading_elem() == Some(elem)) => "heading",
-            Some(CRUMB_ELEM) => "crumb",
+            Some(elem) if is_tab(elem) => "tabs",
             Some(elem) if elem >= plx_ui::dispatch::STRIP_BASE => "strip",
             Some(_) => "library",
             None => "none",
@@ -761,10 +763,10 @@ impl RecommendedScreen {
     #[cfg(any(test, feature = "test-support"))]
     pub fn probe_header_builds(&self) -> u32 { self.header_row.builds() }
 
-    /// The header row's group and its stops (the crumb root alone), as the library page's
+    /// The header row's group and its stops (the three tabs), as the library page's
     /// `toolbar_group` / `probe_header_stops` answer for theirs.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn probe_header(&self) -> (GroupId, Vec<(&'static str, u32)>) { (CRUMB_GROUP, vec![("crumb", CRUMB_ELEM)]) }
+    pub fn probe_header(&self) -> (GroupId, Vec<(&'static str, u32)>) { (CRUMB_GROUP, vec![("library", LIBRARY_TAB), ("recommended", RECOMMENDED), ("collections", COLLECTIONS)]) }
 
     /// Every card's pop as the draw paints it, shelf by shelf: the page's answer to `HomeScreen::probe_card_pops`.
     #[cfg(any(test, feature = "test-support"))]
@@ -922,9 +924,17 @@ impl RecommendedScreen {
     }
 
     fn activate<H: LibraryLike>(&mut self, elem: u32, held: bool, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
-        if elem == CRUMB_ELEM {
-            // The crumb's root link: back to the library page below.
-            fx.push(Fx::App(AppFx::Content(ContentReq::Back)));
+        if is_tab(elem) {
+            match elem {
+                // the Library tab is the page below: back to it
+                LIBRARY_TAB => fx.push(Fx::App(AppFx::Content(ContentReq::Back))),
+                // Collections replaces this page with the collections page (the app swaps the two listing pages)
+                COLLECTIONS => if let Some(section) = self.section.as_ref().and_then(|section| u32::try_from(section.key).ok()) {
+                    fx.push(Fx::App(AppFx::Library(crate::registry::LibraryReq::OpenListing { listing: super::Listing::Collections, section })));
+                },
+                // this page
+                _ => {}
+            }
             return Handled::Yes;
         }
         if let Some(index) = self.shelves.iter().position(|row| row.heading_elem() == Some(elem)) {
@@ -1123,7 +1133,7 @@ impl<H: LibraryLike> Machine<H> for RecommendedScreen {
 impl RecommendedScreen {
     fn row_elems(&self, group: Option<GroupId>) -> Vec<u32> {
         let Some(group) = group else { return Vec::new() };
-        if group == CRUMB_GROUP { return vec![CRUMB_ELEM]; }
+        if group == CRUMB_GROUP { return TABS.to_vec(); }
         self.shelves.iter().find_map(|row| {
             if row.group == group { return Some(row.elems.clone()); }
             row.heading.filter(|(heading, _)| *heading == group).map(|(_, elem)| vec![elem])
@@ -1209,16 +1219,16 @@ impl<H: LibraryLike> Focusable<H> for RecommendedScreen {
         self.with_regions(|regions| regions.declare_pending(out));
     }
     fn group_of(&self, elem: &u32, _cx: &Cx<'_, H>) -> Option<GroupId> {
-        if *elem == CRUMB_ELEM { return Some(CRUMB_GROUP); }
+        if is_tab(*elem) { return Some(CRUMB_GROUP); }
         if let Some(row) = self.shelves.iter().find(|row| row.elems.contains(elem)) { return Some(row.group); }
         self.shelves.iter().find_map(|row| row.heading.filter(|(_, e)| e == elem)).map(|(group, _)| group)
     }
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, cx: &Cx<'_, H>) -> Step<u32> {
-        if key.elem == CRUMB_ELEM { return self.header_focus(&self.header(cx)).neighbour(key, dir); }
+        if is_tab(key.elem) { return self.header_focus(&self.header(cx)).neighbour(key, dir); }
         plx_ui::page_regions::row_neighbour(self.entry, &self.row_elems(self.group_of(&key.elem, cx)), key, dir)
     }
     fn place(&self, elem: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
-        let rect = if *elem == CRUMB_ELEM {
+        let rect = if is_tab(*elem) {
             return self.header_focus(&self.header(cx)).place(*elem, at);
         } else if let Some((row, col)) = self.cell_of(*elem) {
             if at == At::Drawn { return self.shelf_placed(row, elem, cx); }
@@ -1266,21 +1276,34 @@ impl RecommendedScreen {
         f.painter.alpha(f.page_alpha * self.fade.alpha())
     }
 
-    /// The page's header row, "<Library> › Recommended": the shared `PageHeader` configured with a
-    /// crumb (the library's name is the link back, the page's name sits on the selected plate), the
-    /// same row the Collections page wears. Built from the library's name when that, the kind or
-    /// the locale changes and held until then ([`Self::header_key`]); its one stop is the crumb's
-    /// root.
+    /// The page's header row: the same three tabs the Library and Collections pages wear (Library, Recommendations,
+    /// Collections), this page's on the selection plate. Collections is a tab only for a library known to have some. Built
+    /// when the locale or the Collections answer changes and held until then ([`Self::header_key`]).
     fn header<H: LibraryLike>(&self, cx: &Cx<'_, H>) -> std::rc::Rc<HeaderRow> {
         self.header_row.get(self.header_key(cx), || {
-            let crumb = Crumb::new(
-                super::collections_page::root_label(Self::library_title(cx), self.kind),
-                plx_platform::i18n::msg::library_header_recommended());
-            let page = PageHeader::new(PageHeaderSpec { crumb: Some(crumb), ..Default::default() }, &[], cx.measure);
+            use plx_platform::i18n::msg;
+            let tab = |label: &str, selected: bool| plx_ui::page_header::HeaderItem {
+                label: label.to_owned(), focusable: true, selected_plate: selected, ..Default::default() };
+            let mut left = vec![tab(msg::browse_library_name(), false), tab(msg::library_header_recommended(), true)];
+            let mut elems = vec![LIBRARY_TAB, RECOMMENDED];
+            if self.has_collections(cx) {
+                left.push(tab(msg::library_header_collections(), false));
+                elems.push(COLLECTIONS);
+            }
+            let page = PageHeader::new(PageHeaderSpec { left, ..Default::default() }, &[], cx.measure);
             let layout = page.layout(SCR_W - plx_ui::widgets::PAGE_SHIFT_CLOSED, cx.measure);
-            let root = layout.items.iter().position(|item| item.slot == Slot::CrumbRoot).unwrap_or(0);
-            HeaderRow::new(page, layout, vec![(CRUMB_ELEM, root)])
+            let stops = layout.items.iter().enumerate().filter_map(|(index, item)| match item.slot {
+                Slot::Left(i) => elems.get(i).map(|elem| (*elem, index)),
+                _ => None,
+            }).collect();
+            HeaderRow::new(page, layout, stops)
         })
+    }
+
+    /// Does the library on view have collections (its probe answered with a count)?
+    fn has_collections<H: LibraryLike>(&self, cx: &Cx<'_, H>) -> bool {
+        H::directory(cx).current().is_some_and(|index| matches!(
+            super::toolbar::CollectionsControl::of(H::collections_count(cx, index)), super::toolbar::CollectionsControl::Count(_)))
     }
 
     /// A fingerprint of everything [`Self::header`] builds the row from: the locale (the page's
@@ -1289,8 +1312,7 @@ impl RecommendedScreen {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         (std::ptr::from_ref(plx_platform::i18n::current()) as usize).hash(&mut h);
-        Self::library_title(cx).hash(&mut h);
-        matches!(self.kind, SecKind::Movie).hash(&mut h);
+        self.has_collections(cx).hash(&mut h);
         h.finish()
     }
 
@@ -1299,15 +1321,10 @@ impl RecommendedScreen {
         row.focus(self.entry, CRUMB_GROUP, (self.scroll.pos, self.scroll_target), content_clip())
     }
 
-    /// The page's title row: "<Library> › Recommended".
+    /// The page's tab row.
     pub(super) fn draw_title<H: LibraryLike>(&self, f: &DrawFrame<'_, '_, H>) {
         self.header(f.cx).draw(f.painter.alpha(f.page_alpha), self.scroll.pos, &self.header_capsules,
             self.header_pop.scale_with(0, f.press), None);
-    }
-
-    fn library_title<'a, H: LibraryLike>(cx: &Cx<'a, H>) -> &'a str {
-        let directory = H::directory(cx);
-        directory.current().and_then(|i| directory.sections().get(i)).map_or("", |section| section.row.title.as_str())
     }
 
     fn draw_page<H: LibraryLike>(&mut self, f: &mut DrawFrame<'_, '_, H>) {

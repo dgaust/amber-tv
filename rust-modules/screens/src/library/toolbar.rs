@@ -7,8 +7,6 @@ use super::*;
 pub(super) const COLLECTIONS: u32 = 8;
 pub(super) const RECOMMENDED: u32 = 9;
 pub(super) const SORTFILTER: u32 = 10;
-/// The Collections page's crumb root ("Films"): OK returns to the page below.
-pub(super) const CRUMB_ROOT: u32 = 11;
 /// The Library tab: the first of the three tabs the row leads with (Library, Recommendations, Collections).
 pub(super) const LIBRARY_TAB: u32 = 12;
 
@@ -47,7 +45,7 @@ impl LibraryScreen {
     /// The controls on the row, left to right. The Collections control is on it only with a known
     /// count: an unknown or hidden one is not.
     pub(super) fn toolbar_elems(&self) -> &'static [u32] {
-        // The Collections page's row: the crumb (its own element, `CRUMB_ROOT`) and, only when the
+        // The Collections page's row: the tabs and, only when the
         // server declares two sorts, the one Sort control. No Collections, Recommended or menu.
         if self.listing == Listing::Collections { return if self.collections_sort { &[SORTFILTER] } else { &[] }; }
         &[SORTFILTER]
@@ -65,19 +63,13 @@ impl LibraryScreen {
 
     /// A library's name on the header row in its two pieces, borrowed from the directory: its title
     /// and its owner's handle when someone else's (empty when it is not). Everything
-    /// [`Self::library_label`] reads, so a cache keyed on the pair cannot go stale.
+    /// the name's drawing reads, so a cache keyed on the pair cannot go stale.
     pub(super) fn library_name<'a, H: LibraryLike>(&self, section: usize, cx: &Cx<'a, H>) -> (&'a str, &'a str) {
         let directory = H::directory(cx);
         let Some(section) = directory.sections().get(section) else { return ("", "") };
         let owner = section.sid.and_then(|sid| directory.sources().iter().find(|(id, _)| *id == sid))
             .map(|(_, source)| source.handle.as_str()).unwrap_or("");
         (section.row.title.as_str(), owner)
-    }
-
-    /// A library's name on the header row: its title, and its owner's handle when someone else's.
-    pub(super) fn library_label<H: LibraryLike>(&self, section: usize, cx: &Cx<'_, H>) -> String {
-        let (title, owner) = self.library_name(section, cx);
-        joined_name(title, owner)
     }
 }
 

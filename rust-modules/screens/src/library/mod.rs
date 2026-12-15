@@ -61,7 +61,7 @@ use plx_ui::{Rect, Spring};
 use plx_ui::xfade::Xfade;
 use identity::{KeyRegistry, KeyRegion, region_of_elem};
 use layout::{Layout, Block, CONTENT_TOP};
-use toolbar::{CollectionsControl, COLLECTIONS, CRUMB_ROOT, LIBRARY_TAB, RECOMMENDED, SORTFILTER};
+use toolbar::{CollectionsControl, COLLECTIONS, LIBRARY_TAB, RECOMMENDED, SORTFILTER};
 #[cfg(test)]
 use layout::COLS;
 use parts::{GridPart, RailPart, GRID_GROUP, RAIL_GROUP};
@@ -409,7 +409,6 @@ impl LibraryScreen {
             toolbar::COLLECTIONS => "collections",
             toolbar::RECOMMENDED => "recommended",
             toolbar::SORTFILTER => "sort",
-            toolbar::CRUMB_ROOT => "crumb",
             toolbar::LIBRARY_TAB => "tab",
             _ => "library",
         }, elem)).collect()
@@ -1029,16 +1028,16 @@ impl LibraryScreen {
         // Options opens its menu; each favorite name requests a section transition.
         match elem {
             // The Library tab is the page the row is on.
+            // On the Library page it is the page the row is on; on the Collections page it is the way back to it.
+            LIBRARY_TAB if self.listing == Listing::Collections => {
+                fx.push(Fx::App(AppFx::Content(crate::registry::ContentReq::Back)));
+                return Handled::Yes;
+            }
             LIBRARY_TAB => return Handled::Yes,
             // The Collections page lists the library's collections (type 18).
             COLLECTIONS => { self.open_listing(Listing::Collections, cx, fx); return Handled::Yes; }
             // The Recommended page lists the server's hubs for the library.
             RECOMMENDED => { self.open_listing(Listing::Recommended, cx, fx); return Handled::Yes; }
-            // The crumb's root link: back to the library page below.
-            CRUMB_ROOT if self.listing == Listing::Collections => {
-                fx.push(Fx::App(AppFx::Content(crate::registry::ContentReq::Back)));
-                return Handled::Yes;
-            }
             SORTFILTER => { self.open_menu(crate::registry::LibraryMenuKind::SortFilter, elem, cx, fx); return Handled::Yes; }
             _ => {}
         }

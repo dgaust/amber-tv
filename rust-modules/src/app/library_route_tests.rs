@@ -610,6 +610,33 @@ fn wears_the_library_route(w: &World, page: &str) -> Vec<String> {
     fails
 }
 
+/// **The tabs swap the listing pages in place**: Collections, then the Recommendations tab, is one page over the Library, and
+/// Back from it is the Library, not the page the tab left.
+#[test]
+fn a_tab_replaces_the_listing_page_it_is_pressed_on() {
+    let mut w = World::new("r17-tabs-replace");
+    w.open_library();
+    w.climb_into_header();
+    header_stop(&mut w, "collections");
+    let base = w.d.nav.tabs.stack.depth();
+    w.press(Key::Ok);
+    w.frames(40);
+    assert!(w.on(&AppArg::LibraryCollections { section: 0 }), "premise: the Collections page is up");
+    assert_eq!(w.d.nav.tabs.stack.depth(), base + 1);
+    // the page seats its grid; Up reaches the tab row, Left the Recommendations tab
+    for _ in 0..8 { if here(&w).starts_with("header:") || here(&w).starts_with("tabs") { break; } w.press(Key::Up); w.frames(10); }
+    let stops = w.library().probe_header_stops();
+    let elem = stops.iter().find(|(name, _)| *name == "recommended").map(|(_, elem)| *elem).expect("the Recommendations tab is a stop");
+    w.walk_header_to(elem);
+    w.press(Key::Ok);
+    w.frames(60);
+    assert!(w.on(&AppArg::LibraryRecommended { section: 0 }), "the tab opened the Recommended page");
+    assert_eq!(w.d.nav.tabs.stack.depth(), base + 1, "in place of the Collections page, not over it");
+    w.press(Key::Back);
+    w.frames(60);
+    assert_eq!((top(&w), w.d.nav.tabs.stack.depth()), ("library", base), "Back leaves for the Library page");
+}
+
 #[test]
 fn the_three_library_pages_wear_one_route_word_and_the_tab_bar() {
     let mut w = World::new("r16-word");
@@ -723,6 +750,6 @@ fn the_recommended_page_prints_the_librarys_fingerprint_on_a_shelf_card() {
     w.press(Key::Up);
     w.press(Key::Up);
     let crumb = probe(&w);
-    assert!(crumb.contains(" region=crumb row=-1 col=-1 ") && crumb.contains(" card=0 "),
-        "the crumb row is a region of its own: {crumb}");
+    assert!(crumb.contains(" region=tabs row=-1 col=-1 ") && crumb.contains(" card=0 "),
+        "the tab row is a region of its own: {crumb}");
 }

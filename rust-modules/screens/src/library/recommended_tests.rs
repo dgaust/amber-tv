@@ -322,11 +322,10 @@ fn shelf_run_window_holds_exactly_the_shelves_meeting_the_span() {
     }
 }
 
-/// **The page's title row is the Collections page's crumb**, "<Library> › Recommended": the library
-/// name is the link back at 65% white and regular weight, the page name stands on the selected
-/// plate; the bold "Recommended · Movies" heading is gone.
+/// **The page's title row is the three tabs** the Library and Collections pages wear (Library, Recommendations,
+/// Collections when the library has some), this page's on the selection plate; there is no crumb and no heading.
 #[test]
-fn the_title_row_is_the_crumb_with_the_library_as_the_link_back() {
+fn the_title_row_is_the_three_tabs_with_recommendations_selected() {
     let _guard = plx_base::testlock::serial();
     let fixture = Fixture::shelves(&["movie.inprogress.1", "movie.recentlyadded.1"], 6);
     let page = fixture.screen();
@@ -336,15 +335,28 @@ fn the_title_row_is_the_crumb_with_the_library_as_the_link_back() {
         let frame = plx_ui::screen::DrawFrame::new(&cx, plx_ui::Painter::recording());
         page.draw_title(&frame);
     });
-    let at = |text: &str| runs.iter().find(|r| r.text == text).unwrap_or_else(|| panic!("{text:?} drawn: {:?}", runs.iter().map(|r| &r.text).collect::<Vec<_>>()));
-    let library = at("Movies");
-    assert_eq!(library.ink, plx_ui::theme::CONTROL_TEXT_REST, "the link is 65% white");
-    assert!(!library.bold);
-    assert!((library.at.x - plx_ui::page_header::TEXT_X0).abs() < 0.5, "the root starts at x 96, as on the Collections page");
-    let page_name = at(plx_platform::i18n::msg::library_header_recommended());
-    assert!(!page_name.bold, "no bold heading");
-    assert!(page_name.at.x > library.at.x + library.at.w, "the page name follows the library and the chevron");
-    assert!(runs.iter().all(|r| !r.text.contains('\u{b7}') || r.text.len() > 3), "the old 'Recommended · Movies' joined heading is gone");
+    let said: Vec<&str> = runs.iter().map(|r| r.text.as_str()).collect();
+    assert_eq!(said[..2], [plx_platform::i18n::msg::browse_library_name(), plx_platform::i18n::msg::library_header_recommended()],
+        "the Library and Recommendations tabs, in that order: {said:?}");
+    assert!(runs.iter().all(|r| !r.bold), "no bold heading");
+    let library = runs.iter().find(|r| r.text == plx_platform::i18n::msg::browse_library_name()).unwrap();
+    assert!((library.at.x - plx_ui::page_header::TEXT_X0).abs() < 40.0, "the first tab starts at the row's left edge");
+    assert_eq!(page.probe_header().1.iter().map(|(_, elem)| *elem).collect::<Vec<_>>().first(), Some(&LIBRARY_TAB));
+}
+
+/// **The Collections tab opens the collections page from here**, and the Recommendations tab is this page (nothing).
+#[test]
+fn the_collections_tab_opens_the_collections_page_and_the_recommendations_tab_does_nothing() {
+    let _guard = plx_base::testlock::serial();
+    let fixture = Fixture::shelves(&["movie.inprogress.1"], 6);
+    let mut page = fixture.screen();
+    let engine = FocusEngine::new();
+    let opens = |fx: &[Fx<HostFixture>]| fx.iter().filter(|fx| matches!(fx,
+        Fx::App(AppFx::Library(crate::registry::LibraryReq::OpenListing { listing: super::super::Listing::Collections, .. })))).count();
+    let fx = effects_of(&mut page, &fixture, &engine, ScreenEvent::Activate(COLLECTIONS));
+    assert_eq!(opens(&fx), 1, "OK on Collections asks for the collections page");
+    let fx = effects_of(&mut page, &fixture, &engine, ScreenEvent::Activate(RECOMMENDED));
+    assert!(fx.is_empty(), "OK on the tab of the page it is on does nothing: {}", fx.len());
 }
 
 /// The crumb's root is the one stop above the rows: UP from the first row reaches it, DOWN returns,
@@ -358,8 +370,8 @@ fn up_from_the_first_row_reaches_the_crumb_and_ok_on_it_goes_back() {
     let first = page.shelves[0].elems[0];
     engine.set(OWNER, FocusKey { entry: ENTRY, elem: first }, Some(page.shelves[0].group), plx_ui::screen::By::Restore);
     direction(&mut page, &mut engine, &fixture, Dir::Up);
-    assert_eq!(engine.current(OWNER), Some(FocusKey { entry: ENTRY, elem: CRUMB_ELEM }), "UP lands on the crumb root");
-    let fx = effects_of(&mut page, &fixture, &engine, ScreenEvent::Activate(CRUMB_ELEM));
+    assert_eq!(engine.current(OWNER), Some(FocusKey { entry: ENTRY, elem: RECOMMENDED }), "UP lands on this page's own tab");
+    let fx = effects_of(&mut page, &fixture, &engine, ScreenEvent::Activate(LIBRARY_TAB));
     assert!(fx.iter().any(|fx| matches!(fx, Fx::App(AppFx::Content(ContentReq::Back)))), "OK on the link is Back");
     direction(&mut page, &mut engine, &fixture, Dir::Down);
     assert_eq!(engine.current(OWNER).map(|k| k.elem), Some(first), "DOWN returns to the first row");
@@ -415,8 +427,8 @@ fn the_crumb_row_is_built_once_per_key_not_once_per_question() {
         let cx = fixture.cx(None);
         let frame = plx_ui::screen::DrawFrame::new(&cx, plx_ui::Painter::recording());
         page.draw_title(&frame);
-        Focusable::<HostFixture>::place(&page, &CRUMB_ELEM, &cx, At::Drawn).expect("the crumb root is a stop");
-        Focusable::<HostFixture>::reconcile(&page, FocusKey { entry: ENTRY, elem: CRUMB_ELEM }, &cx);
+        Focusable::<HostFixture>::place(&page, &LIBRARY_TAB, &cx, At::Drawn).expect("the crumb root is a stop");
+        Focusable::<HostFixture>::reconcile(&page, FocusKey { entry: ENTRY, elem: LIBRARY_TAB }, &cx);
     };
     ask(&fixture);
     let built = page.probe_header_builds();
@@ -428,7 +440,5 @@ fn the_crumb_row_is_built_once_per_key_not_once_per_question() {
         plx_data::browse::view::SectionView { sid: Some(sid), key: 1, kind: SecKind::Movie,
             row: plx_data::browse::SrcRow { section: 0, title: "Renamed".into(), pinned: true, current: true, ..Default::default() } }]);
     ask(&fixture);
-    assert_eq!(page.probe_header_builds(), built + 1, "the library's new name builds the row once");
-    for _ in 0..10 { ask(&fixture); }
-    assert_eq!(page.probe_header_builds(), built + 1, "and the questions after it build none");
+    assert_eq!(page.probe_header_builds(), built, "the library's name is not on the row, so a new one builds none");
 }
