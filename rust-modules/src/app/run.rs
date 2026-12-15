@@ -3196,6 +3196,13 @@ fn finish_landed_play(app: &mut App, resume_prepared: bool) {
 /// viewport, glass owners' prepare, the page pass, the surfaces bottom-to-top and the
 /// instruments. Returns the viewport for the host-side screenshot that follows the draw.
 pub(crate) unsafe fn draw(app: &mut App, fr: &mut Frame) -> (i32, i32, i32, i32) {
+    // Under a standing splash the page is not drawn at all: Home beneath it, redrawn every frame while its data landed, was
+    // the load that made the dots jerky. It draws from the frame the splash starts to fade.
+    if app.startup.covering() {
+        let v = plx_base::surface::viewport();
+        glViewport(v.0, v.1, v.2, v.3);
+        return v;
+    }
     let _card_motion_policy = app.bridge.card_motion_policy.enter(app.boot_initial.is_some());
     #[cfg(feature = "threadcheck")]
     let _draw_scope = plx_base::task::watchdog::draw_scope();

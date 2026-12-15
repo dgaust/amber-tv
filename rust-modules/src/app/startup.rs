@@ -72,6 +72,10 @@ impl StartupHold {
     /// Has the hold let go (the first frame may be shown)?
     pub(crate) fn released(&self) -> bool { self.released_at.is_some() }
 
+    /// Is the splash standing whole over the page, so that the page need not be drawn at all? (Drawing Home under it on
+    /// every frame was what made the dots jerky on the TV.)
+    pub(crate) fn covering(&self) -> bool { !self.off && self.released_at.is_none() }
+
     /// The splash's opacity at `now_ms`: 1 while the hold stands, then easing to 0 over [`FADE_MS`], `None` once it is gone
     /// (and for a hold that never stood).
     pub(crate) fn overlay(&self, now_ms: u64) -> Option<f32> {
@@ -115,6 +119,16 @@ mod tests {
         assert_eq!(hold.overlay(48 + FADE_MS), None, "then it is gone");
         let mut prev = 1.0;
         for t in 0..=FADE_MS { let a = hold.overlay(48 + t).unwrap_or(0.0); assert!(a <= prev + 1e-6, "never brightens"); prev = a; }
+    }
+
+    #[test]
+    fn the_page_is_not_drawn_under_a_standing_splash_only() {
+        let mut hold = StartupHold::new();
+        assert!(hold.covering());
+        assert!(!hold.holding(0, ALL) || hold.covering());
+        while hold.holding(16, ALL) {}
+        assert!(!hold.covering(), "a fading splash lets the page show through");
+        assert!(!StartupHold::off().covering());
     }
 
     #[test]

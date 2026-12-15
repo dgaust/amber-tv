@@ -12,8 +12,10 @@ const DOT_D: f32 = 14.0;
 const DOT_GAP: f32 = 34.0;
 /// One pulse, in ms; each dot trails the one before it by a third.
 const PULSE_MS: u64 = 1_200;
-/// The splash art's own ground (`tools/mkicons.py --splash`), for when the picture cannot be read.
-const GROUND: [f32; 4] = [0.094, 0.094, 0.094, 1.0];
+/// The splash art's own ground, rgb(24, 24, 24).
+const GROUND: [f32; 4] = [24.0 / 255.0, 24.0 / 255.0, 24.0 / 255.0, 1.0];
+/// Where the logo crop sits on the 1920x1080 panel: `(x, y, w, h)`, as in `pkg/splash.png`.
+const MARK: (f32, f32, f32, f32) = (900.0, 440.0, 148.0, 200.0);
 
 /// A dot's `(alpha, scale)` at `ms`: a soft pulse, `index` places behind the first. Pure, so it is tested.
 pub(crate) fn dot(index: usize, ms: u64) -> (f32, f32) {
@@ -33,12 +35,13 @@ pub(crate) struct Splash {
 impl Splash {
     pub(crate) const fn new() -> Self { Self { tex: 0, tried: false } }
 
-    /// Read and upload `splash.png` once, on the frame thread. An unreadable file leaves the plain ground.
+    /// Decode and upload the logo once, on the frame thread. It is the chevron cropped out of `pkg/splash.png` (148x200 at
+    /// [`MARK`]), not the whole 1080p picture: decoding and uploading that one stalled the first frames on the TV. Cropped
+    /// from the opaque picture, so it sits seamlessly on [`GROUND`].
     fn ensure(&mut self) {
         if self.tried { return; }
         self.tried = true;
-        let Ok(bytes) = std::fs::read(plx_base::paths::in_app_dir("splash.png")) else { return };
-        let Some((w, h, rgba)) = plx_gfx::img::img_decode_owned(&bytes) else { return };
+        let Some((w, h, rgba)) = plx_gfx::img::img_decode_owned(include_bytes!("splash_mark.png")) else { return };
         self.tex = plx_gfx::img::img_upload_rgba(rgba.as_ptr(), w as std::os::raw::c_int, h as std::os::raw::c_int);
     }
 
@@ -48,10 +51,9 @@ impl Splash {
         self.ensure();
         plx_gfx::gfx::clip_clear();
         let p = Painter::root().alpha(alpha.clamp(0.0, 1.0));
+        p.rrect(Rect::FULL, 0.0, 0.0, GROUND);
         if self.tex != 0 {
-            p.tex(self.tex, Rect::FULL, 0.0, [1.0; 4]);
-        } else {
-            p.rrect(Rect::FULL, 0.0, 0.0, GROUND);
+            p.tex(self.tex, Rect::new(MARK.0, MARK.1, MARK.2, MARK.3), 0.0, [1.0; 4]);
         }
         let accent = plx_ui::theme::ACCENT();
         let x0 = 960.0 - DOT_GAP;
