@@ -2481,12 +2481,7 @@ pub(crate) unsafe fn construct(
         dev_hud: Default::default(),
         running,
         window_activity: super::window_activity::WindowActivity::new(),
-        // the simulator's scripted runs and shots must not wait on a splash: it asks for one with `PLXNATIVE_SPLASH`
-        #[cfg(feature = "hostsim")]
-        startup: if std::env::var_os("PLXNATIVE_SPLASH").is_some() { super::startup::StartupHold::new() } else { super::startup::StartupHold::off() },
-        #[cfg(not(feature = "hostsim"))]
         startup: super::startup::StartupHold::new(),
-        splash: super::splash::Splash::new(),
         #[cfg(feature = "devtools")]
         buffer_flip_count,
         down_sym,
