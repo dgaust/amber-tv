@@ -799,7 +799,7 @@ fn published_library_projection_and_layout_enter_canonical_state() {
     page.target_layout.rows += 1;
     assert_ne!(prior, hash(&page), "target document geometry determines reveal and placement");
     let prior = hash(&page);
-    page.libraries.push((MORE, usize::MAX));
+    page.libraries.push((LIBRARY_TAB, usize::MAX));
     assert_ne!(prior, hash(&page), "bounded favorite window determines available controls");
     let prior = hash(&page);
     page.readout = Readout::Failed;
@@ -1258,9 +1258,9 @@ fn sort_chosen_during_section_fade_commits_to_the_incoming_library() {
         }))) if *target == incoming && key == "titleSort")), "leaving flushes selection and semantic sort in one addressed store command");
 }
 
-/// A singleton has the Library options control and names no library.
+/// A singleton has the three tabs and names no library.
 #[test]
-fn a_single_library_has_the_options_and_no_name() {
+fn a_single_library_has_the_three_tabs() {
     let _guard = plx_base::testlock::serial();
     let mut fixture = Fixture::new();
     fixture.directory = plx_data::browse::view::DirectorySnapshot::fixture(1, 0, vec![
@@ -1268,16 +1268,16 @@ fn a_single_library_has_the_options_and_no_name() {
             kind: SecKind::Movie, row: plx_data::browse::SrcRow { section: 0, title: "Cinema".into(),
                 pinned: true, current: true, ..Default::default() } }]);
     let page = fixture.screen();
-    assert_eq!(page.libraries.len(), 1, "the Library options and no library name");
+    assert_eq!(page.libraries.len(), 3, "the Library, Recommendations and Collections tabs, no library name");
     assert!(page.layout.libraries, "the header row is always reserved, names or not");
     let cx = fixture.cx(None);
     let mut groups = Vec::new();
     page.groups(&cx, &mut groups);
-    assert_eq!(page.header_elems().len(), page.toolbar_elems().len() + 1);
+    assert_eq!(page.header_elems().len(), page.toolbar_elems().len() + 3);
     let mut draw = DrawFrame::new(&cx, plx_ui::Painter::root());
     page.record_stops(&mut draw);
     let stops = draw.into_stops();
-    assert!(stops.iter().any(|stop| stop.key.elem == MORE), "the Library options opener registers its pointer stop");
+    assert!(stops.iter().any(|stop| stop.key.elem == LIBRARY_TAB), "the Library tab registers its pointer stop");
 }
 
 /// **The page glyph and the Library's own live tab strip never overlap.** They used to (measured
@@ -1328,7 +1328,7 @@ fn the_page_glyph_and_the_librarys_live_tab_strip_never_overlap() {
     let mut solo = Fixture::new();
     solo.listing = solo.listing.clone().with_fetch(SecFetch::Failed, -1);
     let page = solo.screen();
-    assert_eq!(page.libraries.len(), 1, "a singleton has the Library options");
+    assert_eq!(page.libraries.len(), 3, "a singleton has the three tabs");
     let cx = solo.cx(Some(page.key(RETRY)));
     let (caption, reason) = page.status_text(&cx);
     let overlay = page.status_overlay(&cx, &caption, reason.as_deref());

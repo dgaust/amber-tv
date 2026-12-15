@@ -1,18 +1,15 @@
-//! The library page header (redesign spec, "Header"): the library names, the Library options and the
-//! page's controls (Collections › and Recommended › as places, a divider, then the sort control:
-//! icon, the chosen criterion, a down chevron, with "Sort & Filter" as its unshown name
-//! ([`HeaderItem::sort_control`], which the Collections page's Sort and the Watchlist's wear too); on the Collections page, the
-//! crumb and its Sort) on the ui
-//! [`PageHeader`], one focus row at y 148.
+//! The library page header: three tabs on the left (Library, Recommendations, Collections), and on the right the
+//! filtered read-out when a filter is on and the sort control (icon, the chosen criterion, a down chevron, with
+//! "Sort & Filter" as its unshown name, [`HeaderItem::sort_control`], which the Collections page's Sort and the
+//! Watchlist's wear too). The Library tab is the page the row is on; the other two open their pages. Collections is
+//! a tab only for a library known to have some (a probe that has not answered, or found none, puts nothing on the
+//! row), and it is the last tab, so its arrival moves no other. On the Collections page the row is the crumb and
+//! its Sort. It is built on the ui [`PageHeader`], one focus row at y 148.
 //!
-//! This file DECLARES the row: which names, which controls, which element each focusable item is.
+//! This file DECLARES the row: which tabs, which controls, which element each focusable item is.
 //! The row is built here, once per sync, as a ui [`HeaderRow`]; its layout, paint, motion and focus
 //! group are the ui's (`plx_ui::page_header`), the same ones the Collections, Recommended and
-//! Watchlist pages wear. The names are packed against the room the right cluster leaves
-//! (`PageHeader::layout`'s `left_budget`, sized from the cluster's widest case), so the names never
-//! shift when a value changes, the Collections answer (unknown, none, a count of up to three digits)
-//! included; a library whose count needs a fourth digit widens its own budget once; the
-//! controls inside the cluster stand by what they draw, one gap apart. The row's MOTION (`header_capsules`, `header_pop`) lives on the screen, not in the
+//! Watchlist pages wear. The row's MOTION (`header_capsules`, `header_pop`) lives on the screen, not in the
 //! row: a library switch replaces the whole row, and the pill must travel across it.
 use super::*;
 use plx_ui::page_header::{self, HeaderFocus, HeaderItem, HeaderRow, PageHeader, PageHeaderSpec, Slot};
@@ -28,16 +25,6 @@ pub(super) struct FilterKey {
 
 fn item(label: impl Into<String>) -> HeaderItem {
     HeaderItem { label: label.into(), focusable: true, ..Default::default() }
-}
-
-/// A control that opens a page (Collections, Recommended): the row draws a chevron after it.
-fn place(label: impl Into<String>) -> HeaderItem {
-    HeaderItem { place: true, ..item(label) }
-}
-
-/// The hairline between the places and the sort control. Not a stop.
-fn divider() -> HeaderItem {
-    HeaderItem { divider: true, ..Default::default() }
 }
 
 impl LibraryScreen {
@@ -150,7 +137,6 @@ impl LibraryScreen {
     /// value does.
     pub(super) fn header_right<H: LibraryLike>(&self, cx: &Cx<'_, H>) -> (Vec<HeaderItem>, Vec<HeaderItem>) {
         use plx_platform::i18n::msg;
-        let locale = plx_platform::i18n::current();
         let mut right = Vec::new();
         let mut widest = Vec::new();
         if let Some(readout) = self.filtered_readout(cx) {
@@ -158,37 +144,9 @@ impl LibraryScreen {
             widest.push(item.clone());
             right.push(item);
         }
-        // The control is on the row only with its count: an unknown answer lays out as none (see
-        // [`CollectionsControl`]), so "Collections" is never drawn bare. The slot is the widest
-        // count the cluster's BUDGET allows for (THREE digits; a library whose count needs more
-        // widens only its own slot, here and in the widest case). It is no air inside the row: the
-        // control is placed by the text it draws, so the gap to "Recommended" is the row's one gap
-        // whatever the count is. The budget reserves it for EVERY answer, a library with none
-        // included: a cold cache reads Unknown for a round trip and then Hidden, and the names
-        // must not repack between the two (the room they pack into is measured once and never
-        // moves).
-        let slot_of = |count: u32| Some(locale.number(i64::from(count.max(999))));
-        let control = |value, slot| HeaderItem { value, value_slot: slot, ..place(msg::library_header_collections()) };
-        match self.collections {
-            CollectionsControl::Count(count) => {
-                let slot = slot_of(count);
-                right.push(HeaderItem { selected_plate: self.listing == Listing::Collections,
-                    ..control(Some(locale.number(i64::from(count))), slot.clone()) });
-                widest.push(control(slot.clone(), slot));
-            }
-            CollectionsControl::Unknown | CollectionsControl::Hidden => {
-                let slot = slot_of(0);
-                widest.push(control(slot.clone(), slot));
-            }
-        }
-        right.push(HeaderItem { selected_plate: self.listing == Listing::Recommended,
-            ..place(msg::library_header_recommended()) });
-        widest.push(place(msg::library_header_recommended()));
         // The divider and the sort control draw what the criterion says, with no slot for it: the
         // control ends at the row's edge and the places slide as the criterion's width changes. The
         // widest criterion only sizes the room the library names may use.
-        right.push(divider());
-        widest.push(divider());
         let sort = self.sort_value(cx);
         let longest = H::listing(cx).sorts().iter().map(|sort| sort.label()).chain([sort])
             .map(|label| (page_header::cluster_width(&[HeaderItem::sort_control("", label)], cx.measure), label))
@@ -277,17 +235,18 @@ impl LibraryScreen {
         let (right, widest) = self.header_right(cx);
         let measure = cx.measure;
 
+        // The three tabs, in this order: Library (the page the row is on, so its plate is the selection), then
+        // Recommendations and Collections, which open their pages. Collections is a tab only once its count is
+        // known and not none (see [`CollectionsControl`]); it is last, so its arrival moves no other tab.
         self.libraries.clear();
-        self.folded.clear();
-        let mut left = Vec::new();
-        if let Some(current) = self.view_section(cx) {
-            let directory = H::directory(cx);
-            self.folded = directory.favorite_sections_for(current)
-                .filter(|(index, section)| *index != current && section.row.pinned)
-                .filter_map(|(index, _)| u32::try_from(index).ok()).collect();
-            left.push(HeaderItem { glyph: Some(plx_ui::icons::Icon::More), value_only: true,
-                ..item(plx_platform::i18n::msg::browse_library_libraries()) });
-            self.libraries.push((MORE, usize::MAX));
+        let tab = |label: String, selected: bool| HeaderItem { selected_plate: selected, ..item(label) };
+        let mut left = vec![tab(plx_platform::i18n::msg::browse_library_name().to_owned(), self.listing == Listing::All)];
+        self.libraries.push((LIBRARY_TAB, usize::MAX));
+        left.push(tab(plx_platform::i18n::msg::library_header_recommended().to_owned(), self.listing == Listing::Recommended));
+        self.libraries.push((RECOMMENDED, usize::MAX));
+        if matches!(self.collections, CollectionsControl::Count(_)) {
+            left.push(tab(plx_platform::i18n::msg::library_header_collections().to_owned(), self.listing == Listing::Collections));
+            self.libraries.push((COLLECTIONS, usize::MAX));
         }
         let page = PageHeader::new(PageHeaderSpec { left, right, ..Default::default() }, &widest, measure);
         let layout = page.layout(SCR_W - plx_ui::widgets::PAGE_SHIFT_CLOSED, measure);
@@ -303,9 +262,8 @@ impl LibraryScreen {
         let stops = layout.items.iter().enumerate().filter(|(_, rect)| rect.focusable).filter_map(|(index, rect)| {
             let elem = match rect.slot {
                 Slot::Left(i) => self.libraries.get(i).map(|(elem, _)| *elem),
-                Slot::Overflow => Some(MORE),
-                // The n-th FOCUSABLE right item is the n-th control: a read-out before them and the
-                // divider among them are no stops.
+                Slot::Overflow => None,
+                // The n-th FOCUSABLE right item is the n-th control: a read-out before them is no stop.
                 Slot::Right(i) => {
                     let rank = page.spec().right[..i].iter().filter(|it| it.focusable).count();
                     controls.get(rank).copied()

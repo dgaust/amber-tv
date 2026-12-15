@@ -17,7 +17,6 @@
 use super::*;
 use super::test_support::World;
 use plx_data::browse::GenreEntry;
-use plx_data::stores::browse::SecKind;
 use plx_machine::machine::Chrome;
 use plx_ui::screen::ScreenArg;
 use plx_screens::library::menu::LibraryMenu;
@@ -48,12 +47,8 @@ fn here(w: &World) -> String {
         let readout = page.probe_readout()
             .filter(|readout| readout.contains(" of "))
             .map_or(String::new(), |readout| format!(" [{readout}]"));
-        let (names, _) = page.probe_names();
         if let Some((stop, _)) = page.probe_header_stops().into_iter().find(|(_, elem)| *elem == focus.elem) {
-            return match names.iter().find(|(elem, _)| *elem == focus.elem) {
-                Some((_, section)) => format!("header:name{section}{readout}"),
-                None => format!("header:{stop}{readout}"),
-            };
+            return format!("header:{stop}{readout}");
         }
         let (region, row, col, _, _) = page.probe_viewport(Some(focus));
         if region == "rail" {
@@ -283,7 +278,7 @@ fn recommended_opens_a_film_and_back_returns_to_the_card_then_the_control() {
         setup: library,
         start: "header:collections",
         steps: vec![
-            /* 0 */ press(Key::Right, "", "library", "header:recommended"),
+            /* 0 */ press(Key::Left, "", "library", "header:recommended"),
             /* 1 */ press(Key::Ok, "library:OpenListing { listing: Recommended", "recommended", "shelf:0,0"),
             /* 2 */ press(Key::Right, "", "recommended", "shelf:0,1"),
             /* 3 */ press(Key::Down, "", "recommended", "shelf:1,1"),
@@ -319,7 +314,7 @@ fn the_crumb_root_pops_to_the_library_and_up_from_it_is_the_movies_pill() {
             setup: library,
             start: "header:collections",
             steps: vec![
-                press(Key::Right, "", "library", "header:recommended"),
+                press(Key::Left, "", "library", "header:recommended"),
                 press(Key::Ok, "library:OpenListing { listing: Recommended", "recommended", "shelf:0,0"),
                 press(Key::Up, "", "recommended", "crumb"),
                 press(Key::Up, "", "recommended", "nav:movies"),
@@ -332,22 +327,6 @@ fn the_crumb_root_pops_to_the_library_and_up_from_it_is_the_movies_pill() {
 }
 
 // ---- R5: the "+N" list ---------------------------------------------------------------------------
-
-/// Eleven Movie libraries: the header names none, and the Library options list holds the other ten.
-fn many_libraries(w: &mut World) {
-    {
-        let mut browse = w.bridge.stores.browse.borrow_mut();
-        for k in 0..9 {
-            browse.append_section_for_test(k % 2, 10 + k as i64, &format!("Extra library number {k} of the household"), SecKind::Movie);
-        }
-    }
-    w.bridge.refresh_browse_directory();
-    w.open_library();
-    w.climb_into_header();
-    let (names, folded) = w.library().probe_names();
-    assert!(names.is_empty(), "premise: the row names no library");
-    assert!(!folded.is_empty(), "premise: the libraries the names would have shown are in the list");
-}
 
 /// **Every header opener stays the lifted, focused control while its menu is up** (design review
 /// S12): the dispatcher names the page's element as the surface's lifted opener, the one decision
@@ -367,20 +346,10 @@ fn the_menu_lifts_its_opener(stop: &'static str) -> impl Fn(&mut World) -> Vec<S
 }
 
 #[test]
-fn the_plus_n_list_and_sort_filter_both_lift_their_opener() {
+fn sort_filter_lifts_its_opener() {
     // `end` is a plain `fn`: one per stop, the closure's `stop` carried by the function's body.
-    fn plus_n(w: &mut World) -> Vec<String> { the_menu_lifts_its_opener("more")(w) }
     fn sort(w: &mut World) -> Vec<String> { the_menu_lifts_its_opener("sort")(w) }
     run(vec![
-        Row {
-            name: "s12-plus-n",
-            setup: many_libraries,
-            start: "header:more",
-            steps: vec![
-                press(Key::Ok, "library:Menu { kind: Sources", "library", "menu:section:1:1"),
-            ],
-            end: plus_n,
-        },
         Row {
             name: "s12-sort-filter",
             setup: library,
@@ -408,7 +377,7 @@ fn the_sort_filter_pill_is_painted_after_the_panel_in_the_dispatchers_own_draw()
     let mut w = World::movies_library("route-sort-lift-order", false);
     w.climb_into_header();
     header_stop(&mut w, "collections");
-    for (key, at) in [(Key::Right, "header:recommended"), (Key::Right, "header:sort"), (Key::Ok, "menu:unwatched")] {
+    for (key, at) in [(Key::Right, "header:sort"), (Key::Ok, "menu:unwatched")] {
         w.press(key);
         w.frames(30);
         assert_eq!(here(&w), at, "premise: {key:?} lands on {at}");
@@ -452,7 +421,7 @@ fn a_library_without_collections_has_no_collections_stop() {
         assert_eq!(here(&w), if collections { "header:collections" } else { "header:recommended" }, "{name}");
         w.press(Key::Right);
         w.frames(10);
-        assert_eq!(here(&w), if collections { "header:recommended" } else { "header:sort" }, "{name}");
+        assert_eq!(here(&w), "header:sort", "{name}");
     }
 }
 
@@ -460,10 +429,7 @@ fn a_library_without_collections_has_no_collections_stop() {
 
 /// The Sort & Filter control, from the Library's arrival on the Collections control.
 fn to_sort_filter() -> Vec<Step> {
-    vec![
-        press(Key::Right, "", "library", "header:recommended"),
-        press(Key::Right, "", "library", "header:sort"),
-    ]
+    vec![press(Key::Right, "", "library", "header:sort")]
 }
 
 fn with_genres(w: &mut World) {
@@ -657,7 +623,7 @@ fn the_three_library_pages_wear_one_route_word_and_the_tab_bar() {
     fails.extend(wears_the_library_route(&w, "Collections"));
     w.press(Key::Back);
     w.frames(60);
-    w.press(Key::Right);
+    w.press(Key::Left);
     w.press(Key::Ok);
     w.frames(40);
     assert!(w.on(&AppArg::LibraryRecommended { section: 0 }), "premise: the Recommended page is up");
@@ -759,35 +725,4 @@ fn the_recommended_page_prints_the_librarys_fingerprint_on_a_shelf_card() {
     let crumb = probe(&w);
     assert!(crumb.contains(" region=crumb row=-1 col=-1 ") && crumb.contains(" card=0 "),
         "the crumb row is a region of its own: {crumb}");
-}
-
-#[test]
-fn a_non_favorite_visit_survives_child_returns_and_ends_when_leaving_library() {
-    for destination in [HomeTab::Home, HomeTab::Shows] {
-        let mut w = World::new("temporary-library-visit");
-        w.open_library();
-        w.climb_into_header();
-        header_stop(&mut w, "more");
-        w.press(Key::Ok);
-        assert!(here(&w).starts_with("menu:section:1:1"));
-        w.press(Key::Ok);
-        w.frames(90);
-        assert_eq!(w.bridge.stores.browse.borrow().current_for_test(), 2);
-        super::open_settings_at(&mut w.d, plx_screens::family::SettingsPage::LibraryFavourites);
-        w.frames(60);
-        w.press(Key::Back);
-        w.frames(90);
-        assert_eq!(w.bridge.stores.browse.borrow().current_for_test(), 2, "Back from Settings preserves the visit");
-        header_stop(&mut w, "collections");
-        w.press(Key::Ok);
-        w.frames(40);
-        w.press(Key::Back);
-        w.frames(90);
-        assert_eq!(w.bridge.stores.browse.borrow().current_for_test(), 2, "Back from a child preserves the visit");
-        super::nav_tab(&mut w.d, &mut w.bridge, destination, None, None);
-        w.frames(90);
-        super::nav_tab(&mut w.d, &mut w.bridge, HomeTab::Movies, None, None);
-        w.frames(90);
-        assert_eq!(w.bridge.stores.browse.borrow().current_for_test(), 0, "a new visit restores the favorite");
-    }
 }

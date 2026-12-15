@@ -4,8 +4,8 @@
     "description": "Library header control: opens the library's collections page. A count follows it after a middle dot once known (Collections · 12), so keep it to one short word."
   },
   "library_header.recommended": {
-    "value": "Recommended",
-    "description": "Library header control: opens the library's recommended page (the server's hubs for the library). One short word."
+    "value": "Recommendations",
+    "description": "Library header tab: opens the library's recommendations page (the server's hubs for the library). One short word."
   },
   "library_header.sort_filter": {
     "value": "Sort & Filter",

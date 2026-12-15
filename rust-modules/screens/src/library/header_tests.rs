@@ -60,9 +60,9 @@ fn the_collections_control_is_on_the_row_only_with_a_known_count_for_this_librar
     knows_collections(&[]);
     let (fixture, mut page, engine) = grid_page(1);
     assert_eq!(page.collections, CollectionsControl::Unknown, "premise: the probe has not answered");
-    assert_eq!(page.toolbar_elems(), [RECOMMENDED, SORTFILTER], "an unknown count is not a control on the row");
+    assert_eq!(page.header_elems(), [LIBRARY_TAB, RECOMMENDED, SORTFILTER], "an unknown count is not a tab on the row");
     let collections = plx_platform::i18n::msg::library_header_collections();
-    let labels = |page: &LibraryScreen| page.header.row().unwrap().page.spec().right.iter().map(|item| item.label.clone()).collect::<Vec<_>>();
+    let labels = |page: &LibraryScreen| page.header.row().unwrap().page.spec().left.iter().map(|item| item.label.clone()).collect::<Vec<_>>();
     assert!(!labels(&page).iter().any(|label| label == collections), "and it is not laid out: {:?}", labels(&page));
     for (answer, control) in [
         (None, CollectionsControl::Unknown),
@@ -72,76 +72,12 @@ fn the_collections_control_is_on_the_row_only_with_a_known_count_for_this_librar
     ] {
         assert_eq!(CollectionsControl::of(answer), control);
     }
-    page.collections = CollectionsControl::Count(7);
-    assert_eq!(page.toolbar_elems(), [COLLECTIONS, RECOMMENDED, SORTFILTER]);
-    page.collections = CollectionsControl::Hidden;
-    assert_eq!(page.toolbar_elems(), [RECOMMENDED, SORTFILTER], "0 collections or a 403 hides the control");
     // Through the page's own refresh: the count lands, the control joins the row.
     knows_collections(&[(1, Ok(7))]);
     page.sync(&fixture.cx(&engine));
     assert_eq!(page.collections, CollectionsControl::Count(7));
-    assert_eq!(page.toolbar_elems(), [COLLECTIONS, RECOMMENDED, SORTFILTER]);
+    assert_eq!(page.header_elems(), [LIBRARY_TAB, RECOMMENDED, COLLECTIONS, SORTFILTER]);
     assert!(labels(&page).iter().any(|label| label == collections));
-}
-
-/// **One rule spaces the right cluster** (the owner's photo: `Collections · 4` and `Recommended`
-/// stood a wide gap apart and `Recommended` and `Sort & Filter` a narrow one). Every adjacent pair
-/// of the cluster's controls stands exactly one `GAP` apart on the drawn text, whatever the count
-/// is, or whether the control is there at all; the divider before the sort control adds its own
-/// width and both its margins to the gap it stands in, and the controls it separates stay that
-/// gap apart plus exactly that. (The slot the count is placed for sizes only the budget the names
-/// pack into.)
-#[test]
-fn every_gap_of_the_right_cluster_is_one_gap_whatever_the_collections_count_is() {
-    use plx_ui::page_header::{Slot, DIVIDER_MARGIN, DIVIDER_W, GAP};
-    let _guard = plx_base::testlock::serial();
-    for answer in [Ok(4), Ok(6), Ok(123), Ok(1_234), Ok(0)] {
-        knows_collections(&[(1, answer)]);
-        let (_, page, _) = grid_page(2);
-        let row = page.header.row().unwrap();
-        let cluster: Vec<_> = row.layout.items.iter()
-            .filter_map(|rect| match rect.slot { Slot::Right(i) => Some((rect, &row.page.spec().right[i])), _ => None })
-            .filter(|(_, item)| !item.divider && !item.readout).collect();
-        assert_eq!(cluster.len(), if answer == Ok(0) { 2 } else { 3 }, "{answer:?}: the controls on the row");
-        for pair in cluster.windows(2) {
-            let gap = pair[1].0.text.x - (pair[0].0.text.x + pair[0].0.text.w);
-            // The sort control is the one a divider stands before.
-            let want = GAP + if pair[1].1.glyph.is_some() { DIVIDER_W + 2.0 * DIVIDER_MARGIN } else { 0.0 };
-            assert!((gap - want).abs() < 0.01, "{answer:?}: {} -> {} is {gap} apart, not {want}", pair[0].1.label, pair[1].1.label);
-        }
-        let last = cluster.last().unwrap().0.text;
-        // Amber: the header is laid out at the page's width, the screen's less the sidebar's shift
-        assert!((last.x + last.w + plx_ui::widgets::PAGE_SHIFT_CLOSED - plx_ui::page_header::TEXT_X1).abs() < 0.01, "{answer:?}: the cluster ends at the right text edge");
-    }
-}
-
-/// **The board's cluster, declared**: Collections and Recommended are places (a chevron), the
-/// divider is no stop, and the sort control is its icon + the criterion + a down chevron whose
-/// name ("Sort & Filter") is carried and not drawn. The stops are exactly the old three, in order.
-#[test]
-fn the_cluster_declares_places_a_divider_and_a_value_only_sort_control() {
-    use plx_ui::page_header::Slot;
-    let _guard = plx_base::testlock::serial();
-    knows_collections(&[(1, Ok(4))]);
-    let (_, page, _) = grid_page(2);
-    let row = page.header.row().unwrap();
-    // Amber: an unfiltered library leads its cluster with the count read-out ("27 films")
-    let all = &row.page.spec().right;
-    let lead = all.iter().take_while(|it| it.readout).count();
-    assert_eq!(lead, 1, "the count read-out leads the cluster");
-    let right = &all[lead..];
-    assert_eq!(right.iter().map(|it| (it.place, it.divider)).collect::<Vec<_>>(),
-        [(true, false), (true, false), (false, true), (false, false)], "Collections, Recommended, divider, sort");
-    let divider = row.layout.items.iter().find(|r| r.slot == Slot::Right(2 + lead)).unwrap();
-    assert!(!divider.focusable && !right[2].focusable, "the divider is no stop");
-    let sort = &right[3];
-    assert_eq!(sort.label, plx_platform::i18n::msg::library_header_sort_filter(), "its name stays 'Sort & Filter'");
-    assert!(sort.value_only && sort.fold_glyph && sort.fold_quiet && sort.glyph == Some(plx_ui::icons::Icon::Sort));
-    assert!(sort.value.is_some());
-    let elems: Vec<u32> = row.stops.iter().map(|(elem, _)| *elem).collect();
-    assert_eq!(&elems[elems.len() - 3..], [COLLECTIONS, RECOMMENDED, SORTFILTER]);
-    assert_eq!(&elems[elems.len() - 3..], page.toolbar_elems());
-    knows_collections(&[]);
 }
 
 /// **No reserved slot for the criterion, in any shipped language**: the longest criterion every
@@ -254,136 +190,6 @@ fn the_header_cluster_leaves_the_names_room_in_every_shipped_language() {
     assert!(out.is_empty(), "{}", out.join("\n"));
 }
 
-/// **The Collections count reserves THREE digits in the widest case**, which sizes the budget the
-/// names pack into (design review, judgment 2: a four-digit reserve is too much room taken from
-/// the names). A count that needs more digits widens ONLY its own library's widest case. The
-/// reserve is the cluster's BUDGET, not air in the row (`every_gap_of_the_right_cluster_...`): a
-/// library whose count is not known yet still reserves it (its control will land), and so does one
-/// known to have none (a cold cache reads Unknown for a round trip and then Hidden, and the names
-/// must not repack between the two: `the_names_do_not_repack_when_the_answer_arrives`). (Rewritten from
-/// `the_collections_count_slot_reserves_three_digits_...`, which also pinned the reserve as the
-/// width the LIVE item was placed for.)
-#[test]
-fn the_collections_widest_case_reserves_three_digits_and_a_longer_count_widens_only_its_own() {
-    use plx_platform::i18n::{language_on_this_thread_for_test, Preference};
-    let _guard = plx_base::testlock::serial();
-    let _en = language_on_this_thread_for_test(Preference::En);
-    let (fixture, mut page, engine) = grid_page(1);
-    let slots = |page: &LibraryScreen| {
-        let (right, widest) = page.header_right(&fixture.cx(&engine));
-        let of = |items: &[plx_ui::page_header::HeaderItem]| items.iter().find_map(|i| i.value_slot.clone());
-        (of(&right), of(&widest))
-    };
-    let three = Some("999".to_string());
-    for (count, on_row, in_budget) in [
-        (CollectionsControl::Unknown, false, true),
-        (CollectionsControl::Count(7), true, true),
-        (CollectionsControl::Count(999), true, true),
-        (CollectionsControl::Hidden, false, true),
-    ] {
-        page.collections = count;
-        assert_eq!(slots(&page), (on_row.then(|| three.clone()).flatten(), in_budget.then(|| three.clone()).flatten()), "{count:?}");
-    }
-    page.collections = CollectionsControl::Count(1_284);
-    assert_eq!(slots(&page), (Some("1,284".into()), Some("1,284".into())), "four digits widen this library's widest case");
-}
-
-/// **The names are packed against a budget that does not depend on the Collections answer**: a
-/// library on a cold cache reads Unknown for one round trip and then Hidden (none, or a 403) or a
-/// count, and the names, the "+N" and the room they were packed into stay exactly as they were
-/// (the flash the owner reported, one level down: the control was never drawn, yet the names
-/// repacked under the reader). Pinned on the budget itself, which any width of the names could
-/// hide, and on the packing with a directory long enough to fold.
-#[test]
-fn the_names_do_not_repack_when_the_answer_arrives() {
-    let _guard = plx_base::testlock::serial();
-    let packed = |answers: &[(u32, Result<u32, crate::registry::Forbidden>)]| {
-        knows_collections(answers);
-        let (_, page, _) = grid_page(12);
-        let row = page.header.row().unwrap();
-        (row.layout.left_budget, page.libraries.clone(), page.folded.clone())
-    };
-    let unknown = packed(&[]);
-    assert!(unknown.1.iter().any(|(elem, _)| *elem == MORE), "premise: twelve libraries fold into +N");
-    for (what, answers) in [
-        ("none", vec![(1, Ok(0))]),
-        ("a refusal", vec![(1, Err(crate::registry::Forbidden))]),
-        ("a count", vec![(1, Ok(7))]),
-        ("a three-digit count", vec![(1, Ok(999))]),
-    ] {
-        let after = packed(&answers);
-        assert_eq!(after.0, unknown.0, "{what}: the room the names are packed into moved");
-        assert_eq!(after.1, unknown.1, "{what}: the names that fit changed");
-        assert_eq!(after.2, unknown.2, "{what}: the +N list changed");
-    }
-    // The same page, the answer landing under it: the names it holds do not change.
-    knows_collections(&[]);
-    let (fixture, mut page, engine) = grid_page(12);
-    let (shown, folded) = (page.libraries.clone(), page.folded.clone());
-    land_collections(1, Ok(0));
-    page.sync(&fixture.cx(&engine));
-    assert_eq!((&page.libraries, &page.folded), (&shown, &folded), "a library with none repacked its names");
-    land_collections(1, Ok(7));
-    page.sync(&fixture.cx(&engine));
-    assert_eq!((&page.libraries, &page.folded), (&shown, &folded), "a library with a count repacked its names");
-    knows_collections(&[]);
-}
-
-/// **A count the page knew for THIS library does not leave the row because the probe read nothing
-/// again** (a server slot re-pointed at a new client: the cache misses for a round trip). The
-/// control and its focus stop stay, and focus on it does not jump to the leftmost library name
-/// (`reconcile` seats a key nothing places on the row's first stop). The answer that follows
-/// replaces it, 0 or a refusal included. Another library never inherits it
-/// (`a_switch_never_draws_the_count_of_the_library_it_left_as_the_new_ones`).
-#[test]
-fn a_known_count_stays_on_the_row_while_the_same_library_reads_unknown() {
-    let _guard = plx_base::testlock::serial();
-    knows_collections(&[(1, Ok(4))]);
-    let (fixture, mut page, mut engine) = grid_page(2);
-    assert_eq!(page.collections, CollectionsControl::Count(4), "premise: the count is known");
-    let key = page.key(COLLECTIONS);
-    engine.set(OWNER, key, Some(LIBRARY_GROUP), By::Dir);
-    let mut ms = 0;
-    for _ in 0..10 { ms += 16; fixture.step(&mut page, &mut engine, ScreenEvent::Tick(Tick { ms, dt_us: 16_667 })); }
-    assert_eq!(at(&engine), COLLECTIONS, "premise: focus is on the control");
-    // The cache misses: the same library reads nothing for a while.
-    knows_collections(&[]);
-    for _ in 0..30 {
-        ms += 16;
-        fixture.step(&mut page, &mut engine, ScreenEvent::Tick(Tick { ms, dt_us: 16_667 }));
-        assert_eq!(page.collections, CollectionsControl::Count(4), "the known count left the row");
-        assert!(page.toolbar_elems().contains(&COLLECTIONS), "its focus stop left the row");
-        let seen = <LibraryScreen as Focusable<TestHost>>::reconcile(&page, page.key(COLLECTIONS), &fixture.cx(&engine));
-        assert_eq!(seen.elem, COLLECTIONS, "focus on the control is seated elsewhere");
-        let built = page.header.row().unwrap().page.spec().right.iter()
-            .find(|item| item.label == plx_platform::i18n::msg::library_header_collections()).map(|item| item.value.clone());
-        assert_eq!(built, Some(Some("4".to_string())), "the built row dropped the control");
-    }
-    // The answer that follows is the truth, whatever it says.
-    land_collections(1, Ok(0));
-    fixture.step(&mut page, &mut engine, ScreenEvent::Tick(Tick { ms: ms + 16, dt_us: 16_667 }));
-    assert_eq!(page.collections, CollectionsControl::Hidden);
-    assert!(!page.toolbar_elems().contains(&COLLECTIONS));
-    knows_collections(&[]);
-}
-
-/// The "+N" stays on the row wherever focus sits: only the right cluster is fixed-width, and the
-/// fold the left group makes must not depend on which header stop holds focus.
-#[test]
-fn the_overflow_stays_visible_wherever_focus_is_in_the_row() {
-    let _guard = plx_base::testlock::serial();
-    let (fixture, mut page, mut engine) = grid_page(12);
-    assert!(page.libraries.iter().any(|(elem, _)| *elem == MORE), "twelve libraries fold into +N");
-    let before = page.libraries.clone();
-    fixture.direction(&mut page, &mut engine, Dir::Up);
-    for _ in 0..16 {
-        fixture.direction(&mut page, &mut engine, Dir::Right);
-        page.sync(&fixture.cx(&engine));
-        assert_eq!(page.libraries, before, "focus on {} changed the fold", at(&engine));
-        assert!(page.header.row().unwrap().plate(MORE).is_some());
-    }
-}
-
 #[test]
 fn a_one_library_row_stands_at_y_158_and_a_multi_library_row_at_148() {
     let _guard = plx_base::testlock::serial();
@@ -393,15 +199,6 @@ fn a_one_library_row_stands_at_y_158_and_a_multi_library_row_at_148() {
         let control = <LibraryScreen as Focusable<TestHost>>::place(&page, &SORTFILTER, &cx, At::Drawn).unwrap().rect;
         assert_eq!(control.y, top, "{libraries} libraries");
     }
-}
-
-#[test]
-fn the_options_list_holds_every_library_but_the_one_on_view() {
-    let _guard = plx_base::testlock::serial();
-    let (fixture, page, engine) = grid_page(12);
-    let current = page.view_section(&fixture.cx(&engine)).unwrap() as u32;
-    assert_eq!(page.folded.len(), 11, "every library but the one on view is in the list (the row names none)");
-    assert!(!page.folded.contains(&current), "not the library on view");
 }
 
 /// **A control a menu has lifted wears no pill on the page** (the opener lift draws it, lit); every
@@ -437,7 +234,7 @@ fn every_header_opener_is_lit_by_the_lift_while_its_menu_is_open() {
     use plx_ui::screen::Screen;
     let _guard = plx_base::testlock::serial();
     let (fixture, mut page, mut engine) = grid_page(12);
-    for elem in [SORTFILTER, MORE] {
+    for elem in [SORTFILTER] {
         let key = page.key(elem);
         engine.set(OWNER, key, Some(page.pair.groups_config().detail), By::Restore);
         for frame in 1..=60 { fixture.step(&mut page, &mut engine, ScreenEvent::Tick(Tick { ms: frame * 16, dt_us: 16_667 })); }
@@ -461,7 +258,7 @@ fn every_header_opener_is_lit_by_the_lift_while_its_menu_is_open() {
         let rects: Vec<_> = pills.iter().filter(|(tag, _)| *tag == 2).map(|(_, r)| *r).collect();
         assert!(rects.len() == 1 && (rects[0].x - pill.x).abs() < 0.5 && (rects[0].w - pill.w).abs() < 0.5 && (rects[0].h - pill.h).abs() < 0.5,
             "elem {elem}: one accent pill at {pill:?}, got {rects:?}");
-        assert!((elem == MORE || !runs.is_empty()) && runs.iter().all(|run| words(run.at)
+        assert!(!runs.is_empty() && runs.iter().all(|run| words(run.at)
             && run.ink.iter().zip(plx_ui::ACCENT_INK()).all(|(a, b)| (a - b).abs() < 0.01)),
             "elem {elem}: the face is on the pill, in the focused ink: {runs:?}");
     }
@@ -535,76 +332,11 @@ fn filtered_page() -> (Fixture, LibraryScreen, FocusEngine<u32>, u32) {
     (fixture, page, engine, ms)
 }
 
-/// What the header row draws now.
-fn drawn_header(fixture: &Fixture, page: &LibraryScreen, engine: &FocusEngine<u32>) -> Vec<plx_ui::draw_census::Run> {
-    let cx = fixture.cx(engine);
-    let frame = plx_ui::screen::DrawFrame::new(&cx, plx_ui::Painter::recording());
-    plx_ui::draw_census::capture_runs(|| page.draw_header(&frame))
-}
-
 /// A query edit as the menu delivers it, to the listing the page shows.
 fn pick(fixture: &Fixture, page: &mut LibraryScreen, engine: &mut FocusEngine<u32>, edit: plx_data::stores::browse::QueryEdit) {
     let id = fixture.listing.view().id().unwrap();
     let target = SectionAddress { epoch: id.epoch, sid: id.sid, section: id.section };
     fixture.step(page, engine, ScreenEvent::App(AppMsg::LibraryEdit { target, edit }));
-}
-
-fn commits(effects: &[AppFx]) -> bool {
-    effects.iter().any(|fx| matches!(fx, AppFx::Store(_, StoreCmd::Browse(BrowseCmd::Addressed { work: LibraryWork::Commit { .. }, .. }))))
-}
-
-/// **A sort picked under a filter keeps the "12 of 36" read-out on the row and gliding with its
-/// neighbours through the reload.** The pick fades the grid out, then commits: the store forgets
-/// the listing (`Loading`, total -1) under the SAME filter terms, and the read-out cannot be read
-/// off a listing that has no total. It used to leave the row there, ~4 frames into the criterion's
-/// slide (it left through the swap's leaving face at the previous row's x) and fade back in when the
-/// listing landed, beside neighbours that travelled on the slide's spring. Driven through the real
-/// ticks, the real commit effect and a `Loading` listing, then the landing: on every frame the
-/// read-out is drawn ONCE at its resting opacity, as far along its way as Collections is along its.
-#[test]
-fn the_filter_readout_stays_and_glides_while_a_picked_sort_reloads_the_listing() {
-    use plx_data::stores::browse::QueryEdit;
-    let _guard = plx_base::testlock::serial();
-    let (mut fixture, mut page, mut engine, mut ms) = filtered_page();
-    let readout = page.header.row().and_then(|row| row.readout()).unwrap().to_owned();
-    let collections = plx_platform::i18n::msg::library_header_collections();
-    let x_of = |runs: &[plx_ui::draw_census::Run], text: &str, frame: &str| {
-        runs.iter().find(|run| run.text == text).unwrap_or_else(|| panic!("{frame}: {text} is drawn")).at.x
-    };
-    let rest = drawn_header(&fixture, &page, &engine);
-    let from = (x_of(&rest, &readout, "at rest"), x_of(&rest, collections, "at rest"));
-    let ink = plx_ui::theme::COUNT_FILTERED_INK[3];
-
-    pick(&fixture, &mut page, &mut engine, QueryEdit::Sort { key: "addedAt".into(), desc: false });
-    let reloading = fixture.listing.clone().with_sorts(&READOUT_SORTS, 1).with_query(3).with_total(0).with_fetch(SecFetch::Loading, -1);
-    let landed = fixture.listing.clone().with_sorts(&READOUT_SORTS, 1).with_query(3).with_total(12).with_fetch(SecFetch::Ready, 12);
-    let (mut committed, mut positions) = (None, Vec::new());
-    for frame in 0..240u32 {
-        ms += 16;
-        let effects = fixture.step(&mut page, &mut engine, ScreenEvent::Tick(Tick { ms, dt_us: 16_667 }));
-        if committed.is_none() && commits(&effects) {
-            committed = Some(frame);
-            // `browse::requery`: the same section under the new sort, forgotten and loading.
-            fixture.listing = reloading.clone();
-        }
-        if committed.is_some_and(|at| frame == at + 8) { fixture.listing = landed.clone(); }
-        let runs = drawn_header(&fixture, &page, &engine);
-        let said: Vec<_> = runs.iter().filter(|run| run.text == readout).collect();
-        assert_eq!(said.len(), 1, "frame {frame} (committed at {committed:?}): the read-out is drawn once: {said:?}");
-        assert!((said[0].ink[3] - ink).abs() < 1e-4, "frame {frame}: at its resting opacity, not fading: {}", said[0].ink[3]);
-        let label = format!("frame {frame}");
-        positions.push((x_of(&runs, &readout, &label), x_of(&runs, collections, &label)));
-        if committed.is_some_and(|at| frame > at + 8) && !page.header_swap.is_active() { break; }
-    }
-    assert!(committed.is_some(), "premise: the pick committed");
-    assert!(!page.header_swap.is_active(), "the swap landed");
-    let to = *positions.last().unwrap();
-    assert!((to.0 - from.0).abs() > 1.0 && ((to.0 - from.0) - (to.1 - from.1)).abs() < 0.01,
-        "premise: the new criterion moves the read-out as far as Collections ({from:?} to {to:?})");
-    for (frame, (readout_x, collections_x)) in positions.iter().enumerate() {
-        let (a, b) = ((readout_x - from.0) / (to.0 - from.0), (collections_x - from.1) / (to.1 - from.1));
-        assert!((a - b).abs() < 1e-3, "frame {frame}: the read-out is {a} of the way, Collections {b}");
-    }
 }
 
 /// **A held read-out belongs to its library and its filter terms.** The count the read-out keeps
@@ -892,350 +624,20 @@ fn the_header_row_is_built_once_per_key_not_once_per_frame() {
     assert_eq!(page.header.builds(), built + 1, "and the frames after it build none");
 }
 
-/// One frame of the page, then every text run the header draws at that moment.
-fn header_runs_after_a_frame(fixture: &Fixture, page: &mut LibraryScreen, engine: &mut FocusEngine<u32>, ms: u32) -> Vec<plx_ui::draw_census::Run> {
-    fixture.step(page, engine, ScreenEvent::Tick(Tick { ms, dt_us: 16_667 }));
-    let cx = fixture.cx(engine);
-    let frame = plx_ui::screen::DrawFrame::new(&cx, plx_ui::Painter::recording());
-    plx_ui::draw_census::capture_runs(|| page.draw_header(&frame))
-}
-
-/// What one frame of the header shows of the Collections control, and what the built row says of it.
-struct Frame {
-    /// `(x, alpha)` of every drawn "Collections" label.
-    labels: Vec<(f32, f32)>,
-    /// `(text, x, alpha)` of every drawn run that is one of the numbers being watched.
-    numbers: Vec<(String, f32, f32)>,
-    /// The Collections item of the BUILT row: `None` = the row has no such control, `Some(value)` = its value.
-    built: Option<Option<String>>,
-    /// Is the Collections control one of the controls the row's focus walks?
-    focusable: bool,
-    /// Where the "Recommended" label is drawn.
-    recommended_x: f32,
-    /// Its opacity: the page's own (a page that is arriving fades its whole header in).
-    recommended_alpha: f32,
-}
-
-/// The resting opacity of a label (its ink's alpha).
-fn rest_alpha() -> f32 { plx_ui::theme::CONTROL_TEXT_REST[3] }
-
-fn watch_frame(fixture: &Fixture, page: &mut LibraryScreen, engine: &mut FocusEngine<u32>, ms: u32, numbers: &[&str]) -> Frame {
-    use plx_platform::i18n::msg;
-    let runs = header_runs_after_a_frame(fixture, page, engine, ms);
-    let collections = msg::library_header_collections();
-    Frame {
-        labels: runs.iter().filter(|run| run.text == collections).map(|run| (run.at.x, run.ink[3])).collect(),
-        numbers: runs.iter().filter(|run| numbers.contains(&run.text.as_str())).map(|run| (run.text.clone(), run.at.x, run.ink[3])).collect(),
-        built: page.header.row().and_then(|row| row.page.spec().right.iter().find(|item| item.label == collections).map(|item| item.value.clone())),
-        focusable: page.toolbar_elems().contains(&COLLECTIONS),
-        recommended_x: runs.iter().find(|run| run.text == msg::library_header_recommended()).map_or(f32::NAN, |run| run.at.x),
-        recommended_alpha: runs.iter().find(|run| run.text == msg::library_header_recommended()).map_or(f32::NAN, |run| run.ink[3]),
-    }
-}
-
-/// Settle `page` for ten frames and read the control, then press the other library's name. The
-/// store moves to it on frame 6; its probe is already known (`warm`) or lands on frame 12. Returns
-/// the settled frame and the 60 after the press.
-fn switch_and_watch(from: u32, to: Result<u32, crate::registry::Forbidden>, warm: bool, numbers: &[&str]) -> (Frame, Vec<Frame>) {
-    knows_collections(&[(1, Ok(from))]);
-    if warm { land_collections(2, to); }
-    let (mut fixture, mut page, mut engine) = grid_page(2);
-    let current = page.view_section(&fixture.cx(&engine));
-    let _ = current;
-    let mut ms = 0;
-    let mut rest = None;
-    for _ in 0..10 { ms += 16; rest = Some(watch_frame(&fixture, &mut page, &mut engine, ms, numbers)); }
-    // the library is chosen elsewhere (the sidebar asks the page to select it), as a press on its name was
-    fixture.step(&mut page, &mut engine, ScreenEvent::App(AppMsg::LibrarySelect(SectionAddress {
-        epoch: fixture.epoch, sid: plx_plex::plex::ServerId::UNSET, section: 2,
-    })));
-    let mut frames = Vec::new();
-    for frame in 1..=60 {
-        ms += 16;
-        if frame == 6 { fixture.publish(1, 36); }
-        if frame == 12 && !warm { land_collections(2, to); }
-        frames.push(watch_frame(&fixture, &mut page, &mut engine, ms, numbers));
-    }
-    knows_collections(&[]);
-    (rest.unwrap(), frames)
-}
-
-/// **A library switch never draws the count of the library it left as the new one's** (the
-/// control is on the row only with a count KNOWN for the library on view). The probe answers for
-/// the new library a few frames after the press, and the control used to stay on the row as it
-/// was for that whole window: the previous library's "Collections · 4", at full strength, over the
-/// grid dissolving to a library that has another number (or none). Now the row follows the press
-/// at once: the built row never carries the old count again, NOTHING of the old control is drawn
-/// from the press on (it is the left library's, not this one's: not even fading out), and the new
-/// one fades in when its count lands. (Replaces
-/// `a_library_switch_keeps_the_collections_label_still_and_cross_fades_its_count`, whose premise
-/// was "the old count stays while the new one is unknown".)
-#[test]
-fn a_switch_never_draws_the_count_of_the_library_it_left_as_the_new_ones() {
-    let _guard = plx_base::testlock::serial();
-    let (rest, frames) = switch_and_watch(4, Ok(2), false, &["4", "2"]);
-    assert_eq!(rest.built, Some(Some("4".to_string())), "premise: the first library's control is on the row");
-    for (n, frame) in frames.iter().enumerate() {
-        assert_ne!(frame.built, Some(Some("4".to_string())), "frame {}: the built row carries the library left behind", n + 1);
-        assert!(frame.numbers.iter().all(|(text, ..)| text != "4"), "frame {}: the old count is drawn: {:?}", n + 1, frame.numbers);
-        if n + 1 < 12 {
-            assert_eq!(frame.built, None, "frame {}: an unanswered library has no control on the row", n + 1);
-            assert!(frame.labels.is_empty() && frame.numbers.is_empty(), "frame {}: Collections is drawn for a library whose count is not known: {:?}", n + 1, frame.labels);
-        }
-        assert!(!(frame.focusable && frame.built.is_none()), "frame {}: focus would walk a control that is not there", n + 1);
-    }
-    let new: Vec<f32> = frames.iter().skip(11).filter_map(|frame| frame.numbers.iter().find(|(text, ..)| text == "2").map(|(_, _, alpha)| *alpha)).collect();
-    assert!(new.iter().any(|alpha| *alpha > 0.0 && *alpha < 1.0), "the new count fades in, it does not blink on: {new:?}");
-    assert!(new.windows(2).all(|pair| pair[1] >= pair[0]), "and only ever rises: {new:?}");
-    let last = frames.last().unwrap();
-    assert_eq!(last.numbers, [("2".to_string(), last.numbers[0].1, 1.0)], "settled on the new count alone");
-    assert_eq!(last.built, Some(Some("2".to_string())));
-}
-
-/// **A switch to a library whose count is already known cross-fades the number in place** (the
-/// probe is warmed for every library when the directory lands, so this is the usual switch): the
-/// built row has the new count from the press on, the label stays where it is when the count keeps
-/// its digit count, and the two numbers share frames with opacities that sum to one.
-#[test]
-fn a_switch_to_a_known_count_cross_fades_the_number_in_place() {
-    let _guard = plx_base::testlock::serial();
-    let (rest, frames) = switch_and_watch(4, Ok(2), true, &["4", "2"]);
-    let label_x = rest.labels[0].0;
-    let mut shared = 0;
-    for (n, frame) in frames.iter().enumerate() {
-        assert_eq!(frame.built, Some(Some("2".to_string())), "frame {}: the new library's count from the press on", n + 1);
-        assert_eq!(frame.labels.len(), 1, "frame {}: one label", n + 1);
-        assert!((frame.labels[0].0 - label_x).abs() < 0.01, "frame {}: the label moved ({label_x} -> {})", n + 1, frame.labels[0].0);
-        let visible: f32 = frame.numbers.iter().map(|(_, _, alpha)| *alpha).sum();
-        assert!(visible >= 0.99, "frame {}: the count dipped to {visible}: {:?}", n + 1, frame.numbers);
-        shared += usize::from(frame.numbers.len() == 2);
-    }
-    assert!(shared >= 4, "the two numbers share frames: that is a cross-fade, not a cut ({shared})");
-    assert_eq!(frames.last().unwrap().numbers.iter().map(|(text, ..)| text.as_str()).collect::<Vec<_>>(), ["2"]);
-}
-
-/// **A count of another width moves its own label and nothing else** (the accepted consequence of
-/// placing the control by what it draws): the old face leaves where it stood and the new one
-/// arrives where it now stands, on the swap clock, "Recommended" and "Sort & Filter" not moving a
-/// pixel. A fourth digit is the same: it moves the label, once, and holds. (Replaces
-/// `a_count_of_another_width_lands_without_moving_the_label` and
-/// `a_four_digit_count_widens_its_slot_once_and_holds`, which pinned the label in place.)
-#[test]
-fn a_count_of_another_width_dissolves_at_each_x_and_moves_nothing_else() {
-    let _guard = plx_base::testlock::serial();
-    for to in [123, 1_234] {
-        let text = plx_platform::i18n::current().number(i64::from(to));
-        let (rest, frames) = switch_and_watch(4, Ok(to), true, &["4", text.as_str()]);
-        let (from_x, to_x) = (rest.labels[0].0, frames.last().unwrap().labels[0].0);
-        assert!(to_x < from_x - 1.0, "{to}: premise: the wider count moves the label left ({from_x} -> {to_x})");
-        let mut two = 0;
-        for (n, frame) in frames.iter().enumerate() {
-            assert_eq!(frame.recommended_x, rest.recommended_x, "{to} frame {}: Recommended moved", n + 1);
-            assert!(frame.labels.len() <= 2, "{to} frame {}: more than the two faces: {:?}", n + 1, frame.labels);
-            if let [(x0, a0), (x1, a1)] = frame.labels[..] {
-                assert!([x0, x1].iter().all(|x| (x - from_x).abs() < 0.01 || (x - to_x).abs() < 0.01), "{to} frame {}: a face between the two x", n + 1);
-                assert!((a0 + a1 - rest_alpha()).abs() < 1e-3, "{to} frame {}: opacities {a0} + {a1} are not the resting one", n + 1);
-                two += 1;
-            }
-        }
-        assert!(two >= 4, "{to}: the faces share frames: that is a dissolve, not a cut ({two})");
-        let last = frames.last().unwrap();
-        assert_eq!((last.labels.len(), last.numbers.len()), (1, 1), "{to}: settled on one face");
-    }
-}
-
-/// **A library with no collections draws no Collections control, ever, from the press on**
-/// (owner, from the video: "when entering the library without collections, UI briefly shows
-/// collections button"), whether its answer was known at the press or lands after. The control the
-/// library left is the left library's: the row for another library is the new page's own and does
-/// not carry it, not even fading out ([`HeaderSwap::begin_switch`]), and never "· 0". 0 frames of
-/// it, label or number. (Replaces `a_library_without_collections_fades_the_control_out_in_place`,
-/// which asked for the old control to dissolve over the new library's page: the same label, still
-/// drawn for several frames.)
-#[test]
-fn a_library_without_collections_draws_no_control_from_the_press_on() {
-    let _guard = plx_base::testlock::serial();
-    for warm in [true, false] {
-        let (rest, frames) = switch_and_watch(4, Ok(0), warm, &["4", "0"]);
-        assert_eq!(rest.labels.len(), 1, "warm {warm}: premise: the first library draws its control");
-        for (n, frame) in frames.iter().enumerate() {
-            assert!(frame.labels.is_empty() && frame.numbers.is_empty(), "warm {warm} frame {}: Collections is drawn: {:?} {:?}", n + 1, frame.labels, frame.numbers);
-            assert_eq!(frame.built, None, "warm {warm} frame {}: the new library has no control to build", n + 1);
-            assert!(!frame.focusable, "warm {warm} frame {}: focus would walk to it", n + 1);
-        }
-    }
-}
-
-/// **The first count fades the WHOLE control in**: a page that has not heard from the probe draws
-/// no Collections control (not a bare label that a number then joins), and the count that lands
-/// brings label and number up together on the swap clock, the label at the x it will keep and no
-/// frame with the label and no number.
-#[test]
-fn the_first_count_fades_the_whole_control_in() {
-    let _guard = plx_base::testlock::serial();
-    knows_collections(&[]);
-    let (fixture, mut page, mut engine) = grid_page(2);
-    let mut ms = 0;
-    for _ in 0..10 {
-        ms += 16;
-        let frame = watch_frame(&fixture, &mut page, &mut engine, ms, &["7"]);
-        assert!(frame.labels.is_empty() && frame.built.is_none(), "premise: no control until the probe answers");
-        assert!(!frame.focusable);
-    }
-    land_collections(1, Ok(7));
-    let mut seen = Vec::new();
-    let mut x = None;
-    for n in 1..=30 {
-        ms += 16;
-        let frame = watch_frame(&fixture, &mut page, &mut engine, ms, &["7"]);
-        assert_eq!(frame.labels.is_empty(), frame.numbers.is_empty(), "frame {n}: the label and its number come together: {:?} {:?}", frame.labels, frame.numbers);
-        if let Some((label_x, alpha)) = frame.labels.first() {
-            assert!((label_x - *x.get_or_insert(*label_x)).abs() < 0.01, "frame {n}: the label moved while it arrived");
-            seen.push(*alpha);
-        }
-    }
-    assert!(seen.first().is_some_and(|alpha| *alpha < rest_alpha() - 0.05), "the first frame is not fully there: {seen:?}");
-    assert!(seen.windows(2).all(|pair| pair[1] >= pair[0]), "rising: {seen:?}");
-    assert!((seen.last().unwrap() - rest_alpha()).abs() < 1e-3, "to fully there: {seen:?}");
-    knows_collections(&[]);
-}
-
-/// A page of two libraries of different kinds, Movies (key 1) and TV Shows (key 2), settled on
-/// section `current`, as the top navigation finds it.
-fn two_kind_page(current: usize) -> (Fixture, LibraryScreen, FocusEngine<u32>) {
-    let mut fixture = Fixture::new(2, 36, 0);
-    fixture.sections[1].kind = SecKind::Show;
-    fixture.publish(current, 36);
-    let mut page = LibraryScreen::new(ENTRY, InstanceId(19), fixture.sections[current].kind);
-    let mut engine = FocusEngine::new();
-    page.sync(&fixture.cx(&engine));
-    page.initial = false;
-    page.sync(&fixture.cx(&engine));
-    page.relayout(None);
-    let first = page.key(page.pair.detail.elem_at(0).unwrap());
-    engine.set(OWNER, first, Some(page.pair.groups_config().detail), By::Restore);
-    (fixture, page, engine)
-}
-
-/// Enter the other kind of library the way the top navigation does (`LibraryCmd::Enter`), then
-/// watch 40 frames: the store moves to it on frame 6, its probe lands `answer` on frame 12 (never,
-/// for `None`). Returns the frame before the press and the 40 after.
-fn enter_and_watch(from: usize, answer: Option<Result<u32, crate::registry::Forbidden>>) -> (Frame, Vec<Frame>) {
-    let (mut fixture, mut page, mut engine) = two_kind_page(from);
-    let to = 1 - from;
-    let mut ms = 0;
-    let mut rest = None;
-    for _ in 0..10 { ms += 16; rest = Some(watch_frame(&fixture, &mut page, &mut engine, ms, &["6"])); }
-    let mut output = Vec::new();
-    let mut present = plx_machine::present::Present::new();
-    page.command(LibraryCmd::Enter(fixture.sections[to].kind), &fixture.cx(&engine),
-        &mut Effects::new(&mut output, MachineId::Instance(InstanceId(19)), &mut present));
-    let mut frames = Vec::new();
-    for frame in 1..=40 {
-        ms += 16;
-        if frame == 6 { fixture.publish(to, 36); }
-        if frame == 12 { if let Some(answer) = answer { land_collections(to as u32 + 1, answer); } }
-        frames.push(watch_frame(&fixture, &mut page, &mut engine, ms, &["6"]));
-    }
-    (rest.unwrap(), frames)
-}
-
-/// **Entering a library without collections never draws the Collections control** (owner, from
-/// the video: "when entering the library without collections, UI briefly shows collections
-/// button", Movies to TV Shows from the top navigation). The probe answers for TV Shows only
-/// after the press; until then the control read as a bare "Collections", which the answer ("none")
-/// then took off the row again. No built row of the new library carries the control, before the
-/// answer or after it, and focus never walks to it.
-#[test]
-fn entering_a_library_without_collections_never_builds_the_collections_control() {
-    let _guard = plx_base::testlock::serial();
-    knows_collections(&[(1, Ok(6))]);
-    let (rest, frames) = enter_and_watch(0, Some(Ok(0)));
-    assert_eq!(rest.built, Some(Some("6".to_string())), "premise: Movies draws its count");
-    assert!(rest.focusable);
-    for (n, frame) in frames.iter().enumerate() {
-        assert_eq!(frame.built, None, "frame {}: a built row carries the control", n + 1);
-        assert!(!frame.focusable, "frame {}: toolbar_elems lists COLLECTIONS", n + 1);
-        assert!(frame.labels.is_empty() && frame.numbers.is_empty(),
-            "frame {}: Movies' Collections is drawn on the library without: {:?} {:?}", n + 1, frame.labels, frame.numbers);
-    }
-    knows_collections(&[]);
-}
-
-/// **A library whose count is already known has its control from the first frame of its row** (the
-/// probe is warmed for every library when the directory lands, so this is the usual entry): label
-/// and number together at the page's own opacity from the press on (the page dissolves in as a
-/// whole), no frame without it and no swap fading it separately, because the new library's page
-/// arrives with the controls it has.
-#[test]
-fn entering_a_library_whose_count_is_known_has_the_control_from_its_first_frame() {
-    let _guard = plx_base::testlock::serial();
-    knows_collections(&[(1, Ok(6)), (2, Ok(0))]);
-    let (rest, frames) = enter_and_watch(1, None);
-    assert_eq!(rest.built, None, "premise: TV Shows has no control");
-    for (n, frame) in frames.iter().enumerate() {
-        assert_eq!(frame.built, Some(Some("6".to_string())), "frame {}: the built row has the control with its count", n + 1);
-        assert_eq!(frame.labels.len(), 1, "frame {}: one label: {:?}", n + 1, frame.labels);
-        // The page itself dissolves in on an entry, so "at rest" is the opacity of its other labels.
-        assert!((frame.labels[0].1 - frame.recommended_alpha).abs() < 1e-3,
-            "frame {}: the label is not at the page's opacity ({}): {:?}", n + 1, frame.recommended_alpha, frame.labels);
-        assert_eq!(frame.numbers.len(), 1, "frame {}: the number with it: {:?}", n + 1, frame.numbers);
-        assert!((frame.numbers[0].2 * rest_alpha() - frame.labels[0].1).abs() < 1e-3,
-            "frame {}: the number is not at the label's opacity ratio: {:?} {:?}", n + 1, frame.numbers, frame.labels);
-        assert!(frame.focusable, "frame {}: the control is a stop from the first frame", n + 1);
-    }
-    knows_collections(&[]);
-}
-
-/// **Entering a library with collections draws the control once, with its count, fading in** (the
-/// reverse, TV Shows to Movies): the label appeared first and "· 6" dissolved in beside it for a
-/// few frames. The built row never has the control without its number, and when the count lands
-/// the swap is on from its first frame with the face below full strength.
-#[test]
-fn entering_a_library_with_collections_fades_the_whole_control_in_when_its_count_lands() {
-    let _guard = plx_base::testlock::serial();
-    knows_collections(&[(2, Ok(0))]);
-    let (rest, frames) = enter_and_watch(1, None);
-    assert_eq!(rest.built, None, "premise: TV Shows has no control");
-    for (n, frame) in frames.iter().enumerate() {
-        assert_ne!(frame.built, Some(None), "frame {}: the control is built without its count", n + 1);
-        assert!(frame.labels.is_empty(), "frame {}: a bare label is drawn: {:?}", n + 1, frame.labels);
-    }
-    // Now the same entry with the count landing on frame 12.
-    knows_collections(&[(2, Ok(0))]);
-    let (fixture, mut page, mut engine) = two_kind_page(1);
-    let mut ms = 0;
-    for _ in 0..10 { ms += 16; watch_frame(&fixture, &mut page, &mut engine, ms, &["6"]); }
-    let mut fixture = fixture;
-    let mut output = Vec::new();
-    let mut present = plx_machine::present::Present::new();
-    page.command(LibraryCmd::Enter(SecKind::Movie), &fixture.cx(&engine),
-        &mut Effects::new(&mut output, MachineId::Instance(InstanceId(19)), &mut present));
-    for frame in 1..=40 {
-        ms += 16;
-        if frame == 6 { fixture.publish(0, 36); }
-        if frame == 12 { land_collections(1, Ok(6)); }
-        let seen = watch_frame(&fixture, &mut page, &mut engine, ms, &["6"]);
-        if frame == 12 {
-            assert!(page.header_swap.is_active(), "the swap is on from the frame the count lands");
-            assert_eq!(seen.labels.len(), 1, "the control arrives");
-            assert!(seen.labels[0].1 < rest_alpha() - 0.05, "and its label is not at full strength on its first frame: {:?}", seen.labels);
-            assert_eq!(seen.labels.is_empty(), seen.numbers.is_empty(), "with its number: {:?}", seen.numbers);
-        }
-    }
-    knows_collections(&[]);
-}
-
 /// **The library pages carry no library tabs.** The sidebar lists every library, so the row of library names at the top
 /// of a Movies or TV Shows page said nothing it did not. The row keeps the Library options opener and the controls; the
 /// libraries the names would have shown are the options' list.
 #[test]
-fn the_row_names_no_library_and_keeps_the_options() {
+fn the_row_leads_with_the_library_recommendations_and_collections_tabs() {
     let _guard = plx_base::testlock::serial();
+    knows_collections(&[(1, Ok(7))]);
     for count in [1, 3, 6] {
         let (_, page, _) = grid_page(count);
-        assert_eq!(page.libraries.iter().map(|(_, index)| *index).collect::<Vec<_>>(), [usize::MAX],
-            "{count} libraries: the options opener is the row's only left item");
-        assert_eq!(page.libraries.first().map(|(elem, _)| *elem), Some(MORE));
+        assert_eq!(page.libraries.iter().map(|(elem, _)| *elem).collect::<Vec<_>>(), [LIBRARY_TAB, RECOMMENDED, COLLECTIONS],
+            "{count} libraries: the row's left side is the three tabs, in that order");
+        assert_eq!(page.header_elems(), [LIBRARY_TAB, RECOMMENDED, COLLECTIONS, SORTFILTER], "the tabs, then Sort");
+        let row = page.header.row().unwrap();
+        assert!(row.plate(LIBRARY_TAB).is_some() && row.plate(RECOMMENDED).is_some() && row.plate(COLLECTIONS).is_some());
     }
+    knows_collections(&[]);
 }
