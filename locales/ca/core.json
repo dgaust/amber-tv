@@ -11,7 +11,7 @@
   "core.seconds": "{seconds} s",
   "core.season": "T{season}",
   "core.episode": "E{episode}",
-  "core.episode_ordinal": "T{season}, E{episode}",
+  "core.episode_ordinal": "T{season} E{episode}",
   "core.shared_by": "Compartit per {handle}",
   "core.preview_fault": "Alternativa en cas d'error de C",
   "core.preview_panic": "Alternativa en cas de pànic de Rust",

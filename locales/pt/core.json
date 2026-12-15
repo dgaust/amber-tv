@@ -11,7 +11,7 @@
   "core.seconds": "{seconds} s",
   "core.season": "T{season}",
   "core.episode": "E{episode}",
-  "core.episode_ordinal": "T{season}, E{episode}",
+  "core.episode_ordinal": "T{season} E{episode}",
   "core.shared_by": "Partilhado por {handle}",
   "core.preview_fault": "Relatório de recurso: erro em C",
   "core.preview_panic": "Relatório de recurso: pânico em Rust",

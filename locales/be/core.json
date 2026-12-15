@@ -11,7 +11,7 @@
   "core.seconds": "{seconds} с",
   "core.season": "С{season}",
   "core.episode": "Э{episode}",
-  "core.episode_ordinal": "С{season}, Э{episode}",
+  "core.episode_ordinal": "С{season} Э{episode}",
   "core.shared_by": "Агульны доступ ад {handle}",
   "core.preview_fault": "Рэзервовая справаздача пра збой C",
   "core.preview_panic": "Рэзервовая справаздача пра паніку Rust",

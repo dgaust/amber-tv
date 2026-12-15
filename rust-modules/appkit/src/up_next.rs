@@ -589,7 +589,7 @@ mod tests {
 
     /// The caption names the successor and says so: the kicker survives, the address comes from the
     /// shared `fmt::episode_kicker` (so the HUD, the pre-roll ctx line and this cannot drift), and an
-    /// unaddressed leaf degrades to the bare title instead of drawing "S0, E0".
+    /// unaddressed leaf degrades to the bare title instead of drawing "S0 E0".
     #[test]
     fn the_caption_is_the_shared_episode_vocabulary_behind_an_up_next_kicker() {
         let ep = UpNext {
@@ -598,7 +598,7 @@ mod tests {
             ep_title: "Laura".into(),
             ..Default::default()
         };
-        assert_eq!(caption(&ep), "Up Next \u{b7} S2, E4 \u{b7} Laura");
+        assert_eq!(caption(&ep), "Up Next \u{b7} S2 E4 \u{b7} Laura");
         let bare = UpNext {
             ep_title: "Laura".into(),
             ..Default::default()

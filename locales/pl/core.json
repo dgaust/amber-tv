@@ -11,7 +11,7 @@
   "core.seconds": "{seconds} s",
   "core.season": "S{season}",
   "core.episode": "E{episode}",
-  "core.episode_ordinal": "S{season}, E{episode}",
+  "core.episode_ordinal": "S{season} E{episode}",
   "core.shared_by": "Udostępnia: {handle}",
   "core.preview_fault": "Zapasowy raport błędu C",
   "core.preview_panic": "Zapasowy raport paniki Rust",

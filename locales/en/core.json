@@ -83,7 +83,7 @@
     "description": "Shared display formatter: episode"
   },
   "core.episode_ordinal": {
-    "value": "S{season}, E{episode}",
+    "value": "S{season} E{episode}",
     "args": {
       "season": "i64",
       "episode": "i64"

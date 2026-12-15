@@ -11,7 +11,7 @@
   "core.seconds": "{seconds} mp",
   "core.season": "É{season}",
   "core.episode": "E{episode}",
-  "core.episode_ordinal": "É{season}, E{episode}",
+  "core.episode_ordinal": "É{season} E{episode}",
   "core.shared_by": "Megosztotta: {handle}",
   "core.preview_fault": "C-hiba utáni tartalékjelentés",
   "core.preview_panic": "Rust-pánik utáni tartalékjelentés",
