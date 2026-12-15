@@ -128,6 +128,7 @@ pub(crate) mod clock;
 mod clock_notice;
 mod hint_taught;
 mod recorder;
+mod splash;
 mod startup;
 
 /// What the start-up hold waits for, read from the data layer and the two Home rows' sources.
@@ -278,6 +279,8 @@ pub(crate) struct App {
     window_activity: window_activity::WindowActivity,
     /// Withholds the first frame until Home has what it will show (`startup.rs`).
     startup: startup::StartupHold,
+    /// The picture drawn over the first frames while the hold stands (`splash.rs`).
+    splash: splash::Splash,
     #[cfg(feature = "devtools")]
     buffer_flip_count: u8,
     /// The sym we believe is PHYSICALLY DOWN right now — set by a fresh key-down, cleared by its

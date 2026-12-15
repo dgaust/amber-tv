@@ -593,11 +593,12 @@ unsafe fn prepare_window(app: &mut App, fr: &mut Frame) {
     }
     // Admission snapshots pending generations but consumes nothing. A lifecycle or
     // backbuffer refusal leaves the same work pending, including worker-only wakes.
-    // The first frame waits for Home's answers (`startup.rs`): the splash stays up meanwhile. Asked BEFORE the take, so a
-    // held frame loses none of the damage it will be shown for.
-    let holding = !app.startup.released() && app.startup.holding(u64::from(fr.now), super::startup_answers());
-    let demand = !holding && (app.pages.present.take(fr.now) || app.pages.budget.has_queued_work());
-    fr.present = !holding && !plx_gfx::gfx::snapshot_pending()
+    // The first frames carry the app's splash while Home's answers arrive (`startup.rs`), then it fades away: every frame
+    // of that is presented, so the dots move and the fade runs.
+    if !app.startup.released() { app.startup.holding(u64::from(fr.now), super::startup_answers()); }
+    let splash_up = app.startup.overlay(u64::from(fr.now)).is_some();
+    let demand = app.pages.present.take(fr.now) || app.pages.budget.has_queued_work() || splash_up;
+    fr.present = !plx_gfx::gfx::snapshot_pending()
         && app.window_activity.allow_present(demand);
     // Read-only: was the fence the only thing standing between this iteration and a present? An
     // inactive window would not have presented either way. (`should_present` is deliberately not
@@ -849,6 +850,7 @@ unsafe fn present_and_swap(
         #[cfg(feature = "hostsim")]
         let shot_last_change = app.pages.present.last_change_ms();
         let (_vx, _vy, _vw, _vh) = draw(app, fr);
+        if let Some(alpha) = app.startup.overlay(u64::from(fr.now)) { app.splash.draw(alpha, u64::from(fr.now)); }
         app.bridge.observe_plex_visual_inputs(&mut app.pages.present);
         plx_machine::motion::report::collect_into(&mut app.pages.present, fr.now);
         app.instr.mark(plx_base::diag::heartbeat::Phase::Draw); // draw
@@ -4068,6 +4070,7 @@ mod lifecycle_regression_tests {
             running: Default::default(),
             window_activity: crate::app::window_activity::WindowActivity::new(),
             startup: crate::app::startup::StartupHold::off(),
+            splash: crate::app::splash::Splash::new(),
             #[cfg(feature = "devtools")]
             buffer_flip_count: Default::default(),
             down_sym: Default::default(),
