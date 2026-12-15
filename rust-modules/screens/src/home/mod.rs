@@ -4120,11 +4120,13 @@ fn style_of(identity: &HomeHubIdentity) -> &'static RowStyle {
 /// and the person page keep it), carried as extra air under each poster row's tiles. The Continue
 /// Watching stills keep their own footer's pitch.
 const ROW_AIR: f32 = 36.0;
-static HOME_ROWS: RowStyle = RowStyle { under_tile: RowStyle::HOME.under_tile + ROW_AIR, ..RowStyle::HOME };
+// Captions start at the poster's left edge on every Home row, short or long, focused or not (a long name used to start there
+// and a short one to be centred, so the text moved when the poster was highlighted).
+static HOME_ROWS: RowStyle = RowStyle { under_tile: RowStyle::HOME.under_tile + ROW_AIR, ..RowStyle::HOME.with_leading_labels() };
 // The square tiles are shorter than a poster: their pitch is their own (tile, caption, air), not the poster's.
-static SQUARE_ROWS: RowStyle = RowStyle { under_tile: ROW_AIR, ..RowStyle::SQUARE };
+static SQUARE_ROWS: RowStyle = RowStyle { under_tile: ROW_AIR, ..RowStyle::SQUARE.with_leading_labels() };
 const STILL_AIR: f32 = 22.0;
-static STILL_ROWS: RowStyle = RowStyle { under_tile: RowStyle::STILL.under_tile + STILL_AIR, ..RowStyle::STILL };
+static STILL_ROWS: RowStyle = RowStyle { under_tile: RowStyle::STILL.under_tile + STILL_AIR, ..RowStyle::STILL.with_leading_labels() };
 /// The style of the Continue Watching deck (`deck`) or of a poster shelf.
 fn deck_style(deck: bool) -> &'static RowStyle {
     if deck { &STILL_ROWS } else { &HOME_ROWS }

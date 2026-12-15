@@ -7203,3 +7203,14 @@ fn the_arrival_fades_the_whole_page_and_the_gradient_only_once() {
     s.arrive = Spring::at(1.0);
     assert_eq!(s.arrival_alpha(), 1.0, "arrived: the page is whole");
 }
+
+/// **Every caption under a Home poster starts at the poster's left edge**, whether it is short or wider than the poster,
+/// focused or not: a name too long for its tile used to start at the edge (and glide) while a short one was centred, so the
+/// text moved when the poster was highlighted. The rule is the row style's (`RowStyle::label_start`, whose placement
+/// `plx_ui::card_row` tests), so every style Home draws a shelf in must ask for it.
+#[test]
+fn captions_under_home_posters_always_start_at_the_posters_left_edge() {
+    for (name, style) in [("posters", &HOME_ROWS), ("squares", &SQUARE_ROWS), ("stills", &STILL_ROWS)] {
+        assert_eq!(format!("{:?}", style.label_start), "Leading", "{name}: captions start at the poster's left edge");
+    }
+}
