@@ -447,7 +447,9 @@ pub fn candidates(res: &Resource, policy: CredentialPolicy) -> Vec<Candidate> {
                 port: c.port,
                 ipv6,
                 credential_eligible: scheme == Scheme::Https
-                    || policy == CredentialPolicy::AllowPlaintext,
+                    || (policy == CredentialPolicy::AllowPlaintext
+                        && (!super::origin::lan_plaintext_build()
+                            || (location == Location::Local && super::origin::plaintext_lan_host(&c.address)))),
             });
         };
         let unmatched_shared_lan = c.local && !res.owned && !res.public_address_matches;
@@ -474,9 +476,13 @@ pub fn candidates(res: &Resource, policy: CredentialPolicy) -> Vec<Candidate> {
     // stays in the race as fallback. Keep the DNS-independent literal preference inside
     // each family, and preserve Plex's advertised order for equal keys (stable sort).
     // Read resolvability from the URL's own host, not the advertised address.
+    //
+    // The opt-in unencrypted LAN build puts its eligible plain-HTTP address first within the local
+    // tier: TLS on the television's CPU is what caps a 4K file well under the link's speed.
     out.sort_by_key(|c| {
         (
             c.location,
+            !(super::origin::lan_plaintext_build() && c.scheme == Scheme::Http && c.credential_eligible),
             c.scheme,
             !c.ipv6,
             !is_numeric_address(url_host(&c.url)),
@@ -1130,6 +1136,36 @@ mod tests {
         )
     }
 
+    /// The opt-in unencrypted LAN build (`--features lan-plaintext`): the plain-HTTP twin of a LOCAL
+    /// numeric private address leads and may carry the token; nothing else plaintext may — not the
+    /// public address's twin, not a relay.
+    #[cfg(feature = "lan-plaintext")]
+    #[test]
+    fn the_lan_plaintext_build_leads_with_the_private_address_and_only_it() {
+        let cs = candidates(&owned_server(), CredentialPolicy::build());
+        assert_eq!(cs[0].url, "http://192.168.0.10:32400", "local private plain HTTP first: {cs:#?}");
+        let v6_public = cs.iter().find(|c| c.url == "http://[2001:db8::1]:32400").expect("the v6 twin");
+        assert!(!v6_public.credential_eligible, "a public-scope literal is not the LAN: {cs:#?}");
+        let lan_plain = cs.iter().find(|c| c.url == "http://192.168.0.10:32400").expect("the v4 twin");
+        assert!(lan_plain.credential_eligible, "{cs:#?}");
+        for c in cs.iter().filter(|c| c.scheme == Scheme::Http && c.location != Location::Local) {
+            assert!(!c.credential_eligible, "a plaintext twin off the LAN carries no token: {c:#?}");
+        }
+        assert!(
+            cs.iter().filter(|c| c.scheme == Scheme::Https).all(|c| c.credential_eligible),
+            "TLS stays eligible everywhere: {cs:#?}"
+        );
+    }
+
+    /// The same list in a build WITHOUT the feature keeps TLS first, so the opt-in cannot leak into
+    /// the store build's ordering.
+    #[cfg(not(feature = "lan-plaintext"))]
+    #[test]
+    fn without_the_lan_feature_tls_still_leads_the_local_tier() {
+        let cs = candidates(&owned_server(), CredentialPolicy::HttpsOnly);
+        assert_eq!(cs[0].scheme, Scheme::Https, "{cs:#?}");
+    }
+
     /// **Rule 1: an unmatched shared-LAN connection keeps only its authenticated candidate.** The
     /// synthesized plaintext twin could hand a request to a stranger at the same RFC1918 address;
     /// the advertised TLS URI is safe to probe because both its certificate and `/identity` must
@@ -1598,6 +1634,7 @@ mod tests {
 
     /// [`Candidate::credential_eligible`], graded against [`super::origin::CredentialPolicy`]:
     /// TLS is eligible under either policy, a plaintext twin only under `AllowPlaintext`.
+    #[cfg(not(feature = "lan-plaintext"))]
     #[test]
     fn the_plaintext_twin_is_eligible_only_under_allow_plaintext() {
         let https_only = candidates(&owned_server(), CredentialPolicy::HttpsOnly);
@@ -1625,6 +1662,7 @@ mod tests {
     /// `policy` decides only [`Candidate::credential_eligible`] — never which candidates rule 1
     /// (the unmatched-shared-LAN guard) or rule 2 (`httpsRequired`) keep. Same server, same list,
     /// under either policy.
+    #[cfg(not(feature = "lan-plaintext"))]
     #[test]
     fn credential_policy_never_changes_which_candidates_are_emitted() {
         for res in [shared_server(), owned_server()] {

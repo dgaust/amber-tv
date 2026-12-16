@@ -14,6 +14,10 @@ on:
         type: choice
         options: [stable, debug]
         default: stable
+      lan_http:
+        description: 'Unencrypted LAN build: plain HTTP to the server on a private address (opt-in; SECURITY.md)'
+        type: boolean
+        default: false
   push:
     branches: [amber]
     paths-ignore:
@@ -34,6 +38,7 @@ jobs:
     timeout-minutes: 90
     env:
       FLAVOR: ${{ inputs.flavor || 'stable' }}
+      LANHTTP: ${{ inputs.lan_http && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -48,7 +53,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: rust-modules
-          key: armv7-${{ env.FLAVOR }}
+          key: armv7-${{ env.FLAVOR }}${{ inputs.lan_http && '-lanhttp' || '' }}
 
       - name: Cache the pinned downloads
         uses: ./.github/actions/deps-cache
@@ -76,6 +81,6 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: amber-${{ env.FLAVOR }}-ipk
+          name: amber-${{ env.FLAVOR }}${{ inputs.lan_http && '-lanhttp' || '' }}-ipk
           path: pkg/*.ipk
           if-no-files-found: error

@@ -70,6 +70,16 @@ looking at:
   it names, is in scope.
   Only an explicit developer-trigger build can otherwise allow the lab path, and it logs the
   exception without the URL.
+  **The opt-in unencrypted LAN build** (`make LANHTTP=1`, or the `lan_http` input of the *Amber
+  build* workflow; cargo feature `lan-plaintext`) is a second, deliberately weaker package for a
+  household that wants the speed of plain HTTP on its own network: a 4K file decrypted by the
+  television's CPU can arrive far slower than the link. In that build a token may travel over
+  plaintext HTTP to a **numeric private-network address that plex.tv lists as local, and nowhere
+  else** — never a hostname, a public address, or the relay — and that address is tried before the
+  server's HTTPS one, with no prompt. HTTPS stays the route for everything else, including plex.tv.
+  Anyone on that network can read the token, so it is not a build to ship or to use on a shared
+  network. No default or store build contains it, and a token sent over plaintext outside the
+  numeric-private-local rule by this build is in scope.
   Anything that disables, downgrades or bypasses these rules is in scope — including a key-mode
   request that accepts a different key or a wrong name, or a bundled-roots request that accepts a
   certificate those roots do not verify or is offered for a host that is not a `*.plex.direct` name;

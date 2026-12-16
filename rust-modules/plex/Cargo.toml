@@ -21,6 +21,10 @@ default = []
 # only because some code in this crate has a `cfg` on it (the dev-trigger origin override in
 # `plex::origin`, the simulator's session paths in `plex::session`).
 devtriggers = ["plx_base/devtriggers", "plx_machine/devtriggers", "plx_net/devtriggers", "plx_platform/devtriggers"]
+# Opt-in, never default and never in a store build: a build that sends the Plex token over plain
+# HTTP to a server on the television's own private network, and tries that address first. See
+# `plex::origin::lan_plaintext_build` and SECURITY.md.
+lan-plaintext = []
 hostsim = ["plx_base/hostsim", "plx_machine/hostsim", "plx_platform/hostsim"]
 # The `cfg(test)` seams other crates' tests use (`plex::session::TempSession` and its
 # `*_for_test` hooks, `plex::grant`'s reset and evidence seams, `plex::serverinfo::store_for_test`)

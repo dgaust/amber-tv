@@ -63,7 +63,7 @@ impl CredentialPolicy {
     /// caller either receives this value as a parameter (a pure function) or calls this directly
     /// at a live edge; nothing else re-derives it.
     pub fn build() -> Self {
-        Self::of_build(cfg!(feature = "devtriggers"), store_policy_forced())
+        Self::of_build(cfg!(feature = "devtriggers") || cfg!(feature = "lan-plaintext"), store_policy_forced())
     }
 
     /// [`build`](Self::build)'s rule, pure: a developer build allows plaintext unless the store
@@ -79,8 +79,24 @@ impl CredentialPolicy {
     /// May a credential ride `origin` under this policy? TLS always; plaintext only under
     /// [`CredentialPolicy::AllowPlaintext`].
     pub fn may_carry_credential(self, origin: &Origin) -> bool {
-        origin.is_tls() || self == CredentialPolicy::AllowPlaintext
+        origin.is_tls()
+            || (self == CredentialPolicy::AllowPlaintext && (!lan_plaintext_build() || plaintext_lan_host(origin.host())))
     }
+}
+
+/// **Is this the opt-in unencrypted LAN build** (`--features lan-plaintext`, without the developer
+/// triggers, which already allow plaintext everywhere)? In it plaintext is allowed ONLY to a
+/// numeric private-network address — never to a name, a public address or a relay — and that
+/// address is tried before the server's HTTPS one. A store build and an ordinary build are
+/// unchanged: this is `false` and nothing below it applies.
+pub const fn lan_plaintext_build() -> bool {
+    cfg!(feature = "lan-plaintext") && !cfg!(feature = "devtriggers")
+}
+
+/// A numeric literal on the television's own private network: RFC 1918, link-local or unique-local.
+/// A hostname is never one, because a resolver could answer it with anything.
+pub fn plaintext_lan_host(host: &str) -> bool {
+    super::probe::AddressScope::of(host).0.is_private_network()
 }
 
 #[cfg(test)]
