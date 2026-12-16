@@ -1108,6 +1108,17 @@ pub fn register_pinned_with_client_id_and_policy(
     register_lazy(machine_id, origin, token, pin, connection, policy, &|| client_id.to_owned())
 }
 
+/// The plain-HTTP origin the opt-in LAN build uses in place of a `plex.direct` HTTPS one: the
+/// pinned numeric private address, same port. `None` in every other build, for a plaintext origin,
+/// and whenever the pin's address is not on a private network.
+pub(crate) fn lan_plain_origin(origin: &Origin, pin: Option<&ResolvePin>) -> Option<Origin> {
+    if !super::origin::lan_plaintext_build() || !origin.is_tls() {
+        return None;
+    }
+    let address = pin?.address().to_string();
+    super::origin::plaintext_lan_host(&address).then(|| Origin::http(&address, origin.port()))
+}
+
 fn register_lazy(
     machine_id: &str,
     origin: &Origin,
@@ -1123,6 +1134,13 @@ fn register_lazy(
     // exists to catch.
     #[cfg(any(test, feature = "test-support"))]
     plx_base::testlock::assert_held("the plex server registry (register)");
+    // The opt-in unencrypted LAN build registers a server on its numeric private address over plain
+    // HTTP, whichever route (a fresh race, a stored session, a profile switch) brought it here.
+    let lan_origin = lan_plain_origin(origin, pin);
+    let (origin, pin) = match &lan_origin {
+        Some(plain) => (plain, None),
+        None => (origin, pin),
+    };
     let client_id = client_id();
     // A transient/revoked session has no install identity. Never publish a malformed client.
     if client_id.is_empty() { return ServerId::UNSET; }
@@ -1615,6 +1633,8 @@ mod tests {
     /// plane looks it up by host); a re-point to a new origin APPENDS a second entry and leaves the
     /// first in place, because a worker mid-stream may still hold the old client and its URL; and
     /// a token-only re-registration of the same server records nothing new.
+    // Grades the HTTPS pin path, which the opt-in LAN build replaces with plain HTTP.
+    #[cfg(not(feature = "lan-plaintext"))]
     #[test]
     fn installing_a_pinned_origin_appends_to_the_resolve_table_and_a_repoint_appends_not_replaces() {
         let _g = fresh();
@@ -1688,6 +1708,8 @@ mod tests {
     /// A pin that arrives on an ALREADY registered origin (a legacy session file re-saved with its
     /// address, a roster refresh learning it) must reach the control plane: the same origin is
     /// re-published with the pin rather than only re-tokened, and the slot stays the same.
+    // Grades the HTTPS pin path, which the opt-in LAN build replaces with plain HTTP.
+    #[cfg(not(feature = "lan-plaintext"))]
     #[test]
     fn a_pin_arriving_on_a_registered_origin_republishes_the_same_slot() {
         let _g = fresh();
@@ -1700,6 +1722,28 @@ mod tests {
         assert_eq!(again, id, "same slot");
         assert_eq!(client_for(id).unwrap().resolve_pin(), Some(&p), "…now pinned");
         assert_eq!(count(), 1);
+        plx_net::net::resolve::clear();
+    }
+
+    /// The opt-in unencrypted LAN build registers a pinned `plex.direct` HTTPS origin on its numeric
+    /// private address over plain HTTP — whatever route (stored session, race) supplied it — and
+    /// leaves a public pin alone.
+    #[cfg(feature = "lan-plaintext")]
+    #[test]
+    fn the_lan_plaintext_build_registers_a_pinned_private_server_over_http() {
+        let _g = fresh();
+        plx_net::net::resolve::clear();
+        let o = Origin::parse("https://192-168-0-10.h4sh.plex.direct:32400").unwrap();
+        let p = ResolvePin::for_origin(&o, "192.168.0.10").unwrap();
+        let id = register_pinned_with_client_id("m1", &o, "tok", Some(&p), "cid", ConnectionFacts::default());
+        let c = client_for(id).unwrap();
+        assert_eq!(c.origin(), &Origin::http("192.168.0.10", 32400));
+        assert_eq!(c.resolve_pin(), None, "a numeric address needs no resolver pin");
+
+        let public = Origin::parse("https://198-51-100-4.h4sh.plex.direct:32400").unwrap();
+        let pp = ResolvePin::for_origin(&public, "198.51.100.4").unwrap();
+        let id2 = register_pinned_with_client_id("m2", &public, "tok", Some(&pp), "cid", ConnectionFacts::default());
+        assert_eq!(client_for(id2).unwrap().origin(), &public, "a public address stays on HTTPS");
         plx_net::net::resolve::clear();
     }
 

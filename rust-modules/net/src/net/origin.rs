@@ -408,6 +408,11 @@ pub struct ResolvePin {
 pub const CURL_RESOLVE_BRACKETS_SINCE: u32 = 0x07_39_00;
 
 impl ResolvePin {
+    /// The address this pin dials — the literal plex.tv advertised beside the `plex.direct` name.
+    pub fn address(&self) -> std::net::IpAddr {
+        self.addr
+    }
+
     /// The pin for `origin`, given the address plex.tv advertised (or a file persisted) beside it —
     /// `None` unless every rule in the type doc holds.
     pub fn for_origin(origin: &Origin, stored_address: &str) -> Option<ResolvePin> {
