@@ -1090,6 +1090,48 @@ fn the_emergency_guard_fires_when_the_reserve_is_gone_anyway() {
     assert_eq!(collapsed.fallback, Some(OriginalExit::EmergencyLowBuffer));
 }
 
+/// A source the server cannot transcode (Dolby Vision Profile 5) must never exit to HLS: Plex
+/// refuses the conversion, and the failed hand-over used to fail the whole playback. The same
+/// collapse that makes an ordinary source fall back leaves this one on Original.
+#[test]
+fn an_untranscodable_source_never_falls_back_to_hls() {
+    let untranscodable = || {
+        OriginalModeController::new(
+            28_000,
+            AbrPolicy::measured(),
+            hd_catalog(),
+            TransitionHistory::default(),
+            SourceFeatures { untranscodable: true, ..SourceFeatures::default() },
+        )
+        .unwrap()
+    };
+    let mut mode = untranscodable();
+    for window in 1..=4u64 {
+        let observation = mode
+            .observe_saturated(
+                window_bytes(60_000) * window,
+                ORIGINAL_WINDOW_US * window,
+                Some(if window == 4 { 1_500 } else { 5_000 }),
+                HOUR_MS,
+            )
+            .unwrap();
+        assert_eq!(observation.fallback, None, "window {window}: Original stays");
+        assert_eq!(observation.target, None, "window {window}: there is no HLS rung to name");
+    }
+    // And a sustained shortfall, the other road out, is closed too.
+    let mut slow = untranscodable();
+    for window in 1..=40u64 {
+        if let Some(o) = slow.observe_saturated(
+            window_bytes(9_000) * window,
+            ORIGINAL_WINDOW_US * window,
+            Some(1_500),
+            HOUR_MS,
+        ) {
+            assert_eq!(o.fallback, None, "window {window}: {o:?}");
+        }
+    }
+}
+
 /// Nothing can starve a reserve that outlasts the content, which is also why the closing
 /// minutes need no special case anywhere.
 #[test]

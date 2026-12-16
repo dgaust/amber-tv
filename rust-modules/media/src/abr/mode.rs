@@ -133,6 +133,11 @@ pub struct ModeInputs {
 pub struct SourceFeatures {
     pub dv: bool,
     pub atmos: bool,
+    /// **The server cannot transcode this source, so HLS is not a fallback at all.** Dolby Vision
+    /// Profile 5 has no HDR10 base layer and Plex refuses to convert it ("retranscode decision
+    /// refused"). An Original that cannot keep up must then stay Original and rebuffer: switching
+    /// hands the pump a failed HLS build, which fails the whole playback instead of pausing it.
+    pub untranscodable: bool,
 }
 
 /// **A term paid for every remaining segment is scaled; a term paid once is not.** Below the

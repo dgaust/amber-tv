@@ -5065,6 +5065,7 @@ fn auto_original_features(ps: &PlaybackSession) -> crate::abr::SourceFeatures {
         .map(|candidate| crate::abr::SourceFeatures {
             dv: candidate.dovi.profile > 0,
             atmos: candidate.audio.as_ref().is_some_and(|a| a.immersive),
+            untranscodable: candidate.dovi.profile == 5,
         })
         .unwrap_or_default()
 }
