@@ -3050,6 +3050,13 @@ pub(crate) unsafe fn update(app: &mut App, fr: &mut Frame) {
         }
         if let Some(now) = crate::app::clock::unix_ms().map(|ms| ms / 1000).filter(|s| *s > 0) {
             super::livetv::retitle(&mut app.player.session, now);
+            // the HUD prefers the episode descriptor to the title buffers: keep it on the airing too
+            if let Some(p) = super::livetv::airing_now(now) {
+                let np = super::livetv::airing_descriptor(app.bridge.metadata_mut().view().now_playing(), &p);
+                if let Some(np) = np {
+                    app.bridge.metadata_run(plx_data::stores::metadata::MetadataCmd::SetNowPlaying(Some(np)));
+                }
+            }
         }
         // a tune that lands while the app is away waits for its return (`livetv::tune_after_away`)
         if let Some(mm) = app.window_activity.allow_present(true).then(super::livetv::take_ready).flatten() {
