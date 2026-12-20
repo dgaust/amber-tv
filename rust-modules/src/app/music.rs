@@ -121,6 +121,8 @@ fn now_secs() -> i64 {
 /// Load the library's sections when due (once, then every ten minutes while the page is open).
 pub(crate) fn tick_data(active: bool) {
     sonos::restore_saved();
+    // nothing is due without a server (before sign-in, or while a profile switch has it revoked)
+    let Some(client) = plx_plex::plex::client_opt() else { return };
     let now = now_secs();
     let cur_sid = plx_plex::plex::current_server().raw();
     let due = with(|s| {
@@ -160,7 +162,6 @@ pub(crate) fn tick_data(active: bool) {
     }
     let sid = plx_plex::plex::current_server().raw();
     let spawned = std::thread::Builder::new().name("music-load".into()).spawn(move || {
-        let client = plx_plex::plex::client();
         let sections = client.music_sections();
         let had = available();
         with(|s| {
@@ -2031,6 +2032,19 @@ pub(crate) fn radio(rk: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The library load waits for a server: the app ticks music from its first frame, before the QR sign-in on a
+    /// fresh install. A load started then panicked its thread on `plex::client()` with the load still marked in
+    /// flight, so no load began again and the music entry never appeared.
+    #[test]
+    fn a_tick_before_sign_in_leaves_the_load_due() {
+        let _g = plx_base::testlock::serial();
+        plx_plex::plex::reset_servers_for_test();
+        with(|s| { s.loading = false; s.loaded_at = 0; });
+        tick_data(false);
+        assert!(!with(|s| s.loading), "a load began with no server to ask, so none will ever begin again");
+        assert_eq!(with(|s| s.loaded_at), 0, "the first load is still due once a server is installed");
+    }
 
     /// **Home's first publication already holds the albums row.** The row used to be set only once the library had
     /// answered, a few seconds into the launch, and (opening second under Continue Watching) it pushed every row under it
