@@ -103,8 +103,10 @@ pub(crate) fn generation() -> u32 {
 
 /// Load (or refresh) the guide when it is due: at once the first time, then every five minutes
 /// while `active` (the guide is on screen), every half hour otherwise; a failure retries after a
-/// minute. Cheap when nothing is due.
+/// minute. Cheap when nothing is due. Nothing is due without a server (before sign-in, or while a
+/// profile switch has the server revoked): the load would have nothing to ask.
 pub(crate) fn tick(now: i64, active: bool) {
+    let Some(client) = plx_plex::plex::client_opt() else { return };
     let due = with(|s| {
         if s.loading { return false; }
         let age = now - s.loaded_at;
@@ -122,13 +124,12 @@ pub(crate) fn tick(now: i64, active: bool) {
     });
     if !due { return; }
     let spawned = std::thread::Builder::new().name("livetv".into()).spawn(move || {
-        let client = plx_plex::plex::client();
         let dvr = client.livetv_dvrs().map(|d| d.into_iter().next());
         let loaded = match dvr {
             None => Err(()),
             Some(None) => Ok((None, Vec::new(), Vec::new())),
             Some(Some(dvr)) => {
-                reload_rules(&client);
+                reload_rules(client);
                 let channels = client.livetv_channels(&dvr.epg);
                 let grid = client.livetv_grid(&dvr.epg, now - 3600, now + 6 * 3600);
                 match (channels, grid) {
@@ -377,6 +378,25 @@ pub(crate) fn tune_after_away(channel: String) {
     if with(|s| { s.ready = None; s.tuning.is_some() }) { return; }
     plx_base::eventlog::log(&format!("livetv: back on screen - tuning channel {channel} again"));
     tune(channel);
+}
+
+/// The guide load must wait for a server: the app ticks Live TV from its first frame, before the
+/// QR sign-in on a fresh install (and between a profile switch revoking the server and the new
+/// one landing). A load started then panicked its thread on `plex::client()` with the load still
+/// marked in flight, so no load ever started again and the sidebar never offered Live TV.
+#[cfg(test)]
+mod no_server_tests {
+    use super::*;
+
+    #[test]
+    fn a_tick_before_sign_in_leaves_the_load_due() {
+        let _g = plx_base::testlock::serial();
+        plx_plex::plex::reset_servers_for_test();
+        with(|s| { s.loading = false; s.loaded_at = 0; });
+        tick(1_800_000_000, false);
+        assert!(!with(|s| s.loading), "a load began with no server to ask, so none will ever begin again");
+        assert_eq!(with(|s| s.loaded_at), 0, "the first load is still due once a server is installed");
+    }
 }
 
 #[cfg(test)]
