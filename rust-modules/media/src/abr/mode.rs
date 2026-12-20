@@ -133,11 +133,13 @@ pub struct ModeInputs {
 pub struct SourceFeatures {
     pub dv: bool,
     pub atmos: bool,
-    /// **The server cannot transcode this source, so HLS is not a fallback at all.** Dolby Vision
-    /// Profile 5 has no HDR10 base layer and Plex refuses to convert it ("retranscode decision
-    /// refused"). An Original that cannot keep up must then stay Original and rebuffer: switching
-    /// hands the pump a failed HLS build, which fails the whole playback instead of pausing it.
-    pub untranscodable: bool,
+    /// **HLS is not a fallback for this playback at all.** Either the server cannot transcode the
+    /// source (Dolby Vision Profile 5 has no HDR10 base layer and Plex refuses to convert it:
+    /// "retranscode decision refused"), or the link is the home network, where a stall is not
+    /// cured by a re-encode and everything the client can decode is played as it is. An Original
+    /// that cannot keep up must then stay Original and rebuffer: switching hands the pump a failed
+    /// HLS build (or a worse picture), instead of pausing it.
+    pub no_hls_fallback: bool,
 }
 
 /// **A term paid for every remaining segment is scaled; a term paid once is not.** Below the

@@ -1101,7 +1101,7 @@ fn an_untranscodable_source_never_falls_back_to_hls() {
             AbrPolicy::measured(),
             hd_catalog(),
             TransitionHistory::default(),
-            SourceFeatures { untranscodable: true, ..SourceFeatures::default() },
+            SourceFeatures { no_hls_fallback: true, ..SourceFeatures::default() },
         )
         .unwrap()
     };

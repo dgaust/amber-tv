@@ -896,7 +896,7 @@ impl OriginalModeController {
     fn fallback_target(&self) -> Option<Rung> {
         // A source the server cannot transcode (Dolby Vision Profile 5) has no HLS to fall back
         // to: no target means `verdict` never exits, and the pump rebuffers the Original.
-        if self.features.untranscodable {
+        if self.features.no_hls_fallback {
             return None;
         }
         self.catalog

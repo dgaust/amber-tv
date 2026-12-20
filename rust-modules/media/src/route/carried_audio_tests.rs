@@ -194,3 +194,19 @@ fn retarget_audio_marks_conversion_without_destroying_the_direct_facts() {
     c.dovi = plx_data::metadata::Dovi { present: true, profile: 5, ..plx_data::metadata::Dovi::NONE };
     assert!(!c.retarget_audio(&track(9, "truehd", false), false));
 }
+
+/// **On the home network an Original is never exchanged for a transcode.** The wire is not the
+/// bottleneck there, and an HLS fallback only swaps a stall for a server re-encode (worse picture,
+/// no Dolby Vision, a reload). Off the LAN the exit stays: a remote link really can be too slow.
+#[test]
+fn a_local_link_never_falls_back_to_hls() {
+    let candidate = test_original_candidate(None);
+    assert!(
+        !source_features(&candidate, false).no_hls_fallback,
+        "off the LAN an Original that cannot keep up still has HLS to fall back to"
+    );
+    assert!(
+        source_features(&candidate, true).no_hls_fallback,
+        "on the LAN the Original stays, whatever the source"
+    );
+}

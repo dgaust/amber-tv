@@ -5059,15 +5059,23 @@ fn carried_link_estimate_ages_across_unobserved_reload_gap() {
 /// Atmos are the two that matter here, and both are recorded on the Original candidate rather than
 /// inferred from the stream now playing (which, mid-HLS, is a re-encode of them).
 fn auto_original_features(ps: &PlaybackSession) -> crate::abr::SourceFeatures {
+    let local = cur_client(ps).is_some_and(|c| c.link() == Some(plx_plex::plex::probe::Location::Local));
     ps
         .auto_original
         .as_ref()
-        .map(|candidate| crate::abr::SourceFeatures {
-            dv: candidate.dovi.profile > 0,
-            atmos: candidate.audio.as_ref().is_some_and(|a| a.immersive),
-            untranscodable: candidate.dovi.profile == 5,
-        })
+        .map(|candidate| source_features(candidate, local))
         .unwrap_or_default()
+}
+
+/// [`auto_original_features`] for one candidate, with the link tier handed in so the rule is testable.
+fn source_features(candidate: &AutoOriginalCandidate, local_link: bool) -> crate::abr::SourceFeatures {
+    crate::abr::SourceFeatures {
+        dv: candidate.dovi.profile > 0,
+        atmos: candidate.audio.as_ref().is_some_and(|a| a.immersive),
+        // Dolby Vision Profile 5 cannot be transcoded at all; on the home network an Original that
+        // stalls is a server or disk problem a re-encode does not cure, so it is never swapped out.
+        no_hls_fallback: candidate.dovi.profile == 5 || local_link,
+    }
 }
 
 /// Main-thread capture immediately before spawning the HLS demux worker.
