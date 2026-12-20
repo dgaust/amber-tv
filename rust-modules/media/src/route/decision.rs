@@ -5189,6 +5189,13 @@ impl AutoOriginalWatch {
     }
 }
 
+/// Is this open a local-link Original (a progressive source, not HLS)? Those get the deep video
+/// queue: a stalled server read is absorbed there rather than showing in the picture.
+pub fn local_original_open(ps: &PlaybackSession) -> bool {
+    cur_client(ps).is_some_and(|c| c.link() == Some(plx_plex::plex::probe::Location::Local))
+        && matches!(cur_delivery(ps), plx_plex::plex::TranscodeDelivery::ProgressiveMkv)
+}
+
 pub fn auto_original_watch(ps: &PlaybackSession) -> Option<AutoOriginalWatch> {
     if forced_direct_play(ps) { return None; }
     let s = &*ps;

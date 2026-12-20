@@ -14,6 +14,7 @@ pub struct PhysicalOpen {
     pub session: Option<Box<dyn plx_playback_contract::demux::DemuxSession>>,
     pub hls_abr: Option<Box<dyn plx_playback_contract::adaptive::AdaptiveSession>>,
     pub auto_original: Option<Box<dyn plx_playback_contract::adaptive::OriginalSession>>,
+    pub video_queue_bytes: std::os::raw::c_long,
 }
 
 pub use plx_playback_contract::feed::OriginalDvFacts;
@@ -37,6 +38,7 @@ impl From<plx_playback_contract::feed::OpenStream> for PhysicalOpen {
             session: None,
             hls_abr: stream.hls_abr,
             auto_original: stream.auto_original,
+            video_queue_bytes: stream.video_queue_bytes,
         }
     }
 }

@@ -114,7 +114,11 @@ impl FeedOpenRequest {
             route::stream_achannels(ps)
         };
         let source = plx_plex::plex::StreamUrl::parse(&url);
-        let (video_bytes, audio_bytes) = super::aq_caps();
+        let (_, audio_bytes) = super::aq_caps();
+        let video_bytes = plx_playback_contract::feed::video_queue_bytes(
+            route::local_original_open(ps),
+            mem_available_kb(),
+        ) as i64;
         let (video_lead_ms, audio_lead_ms) = super::feed_leads_ms();
         let plant_geometry = crate::abr::PlantGeometry::from_feed(
             video_bytes, audio_bytes, video_lead_ms, audio_lead_ms,
@@ -151,6 +155,7 @@ impl FeedOpenRequest {
                         Box::new(crate::adaptive::PlayerAdaptiveEffects::new(readouts_tx.clone())),
                     )
                 }),
+                video_queue_bytes: video_bytes as std::os::raw::c_long,
             },
         }
     }
@@ -417,4 +422,12 @@ pub(super) fn install_synthetic_playurl(
     let url = play.url.clone();
     crate::route::set_url(ps, &url);
     Ok(url)
+}
+
+/// `MemAvailable` from `/proc/meminfo` in KiB, or `None` where it cannot be read.
+fn mem_available_kb() -> Option<u64> {
+    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+    text.lines()
+        .find_map(|l| l.strip_prefix("MemAvailable:"))
+        .and_then(|rest| rest.trim().trim_end_matches("kB").trim().parse().ok())
 }

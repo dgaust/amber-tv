@@ -4,7 +4,7 @@
 use crate::aq::{self, AuQueue};
 use crate::feed_resources::{FeedResources, LoadReceipt};
 use crate::feed_state::{AbandonedLoad, AuBox, Engine, PendingRelease, Source};
-use crate::feed_state::{FeedPace, SampleBuf, AQ_AUDIO_BYTES, AQ_VIDEO_BYTES};
+use crate::feed_state::{FeedPace, SampleBuf, AQ_AUDIO_BYTES};
 use crate::ff::DemuxTransport;
 use crate::open::PhysicalOpen;
 use crate::pcm_lead::{pcm_lead_plan, PcmLead};
@@ -428,7 +428,7 @@ pub fn launch_native_open(
         let origin = open.origin.clone();
         // Two-lane feed: the demuxer routes es=1 video to aq_video and es=2 audio to
         // aq_audio, each with its own cap + feeder.
-        let mut qv = aq::aq_new(AQ_VIDEO_BYTES);
+        let mut qv = aq::aq_new(open.video_queue_bytes);
         let mut qa = aq::aq_new(AQ_AUDIO_BYTES);
         let aqv_raw = &mut *qv as *mut AuQueue;
         let aqa_raw = &mut *qa as *mut AuQueue;
