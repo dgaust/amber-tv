@@ -103,8 +103,10 @@ pub(crate) fn generation() -> u32 {
 
 /// Load (or refresh) the guide when it is due: at once the first time, then every five minutes
 /// while `active` (the guide is on screen), every half hour otherwise; a failure retries after a
-/// minute. Cheap when nothing is due.
+/// minute. Cheap when nothing is due. Nothing is due without a server (before sign-in, or while a
+/// profile switch has the server revoked): the load would have nothing to ask.
 pub(crate) fn tick(now: i64, active: bool) {
+    let Some(client) = plx_plex::plex::client_opt() else { return };
     let due = with(|s| {
         if s.loading { return false; }
         let age = now - s.loaded_at;
@@ -122,13 +124,12 @@ pub(crate) fn tick(now: i64, active: bool) {
     });
     if !due { return; }
     let spawned = std::thread::Builder::new().name("livetv".into()).spawn(move || {
-        let client = plx_plex::plex::client();
         let dvr = client.livetv_dvrs().map(|d| d.into_iter().next());
         let loaded = match dvr {
             None => Err(()),
             Some(None) => Ok((None, Vec::new(), Vec::new())),
             Some(Some(dvr)) => {
-                reload_rules(&client);
+                reload_rules(client);
                 let channels = client.livetv_channels(&dvr.epg);
                 let grid = client.livetv_grid(&dvr.epg, now - 3600, now + 6 * 3600);
                 match (channels, grid) {
@@ -379,6 +380,25 @@ pub(crate) fn tune_after_away(channel: String) {
     tune(channel);
 }
 
+/// The guide load must wait for a server: the app ticks Live TV from its first frame, before the
+/// QR sign-in on a fresh install (and between a profile switch revoking the server and the new
+/// one landing). A load started then panicked its thread on `plex::client()` with the load still
+/// marked in flight, so no load ever started again and the sidebar never offered Live TV.
+#[cfg(test)]
+mod no_server_tests {
+    use super::*;
+
+    #[test]
+    fn a_tick_before_sign_in_leaves_the_load_due() {
+        let _g = plx_base::testlock::serial();
+        plx_plex::plex::reset_servers_for_test();
+        with(|s| { s.loading = false; s.loaded_at = 0; });
+        tick(1_800_000_000, false);
+        assert!(!with(|s| s.loading), "a load began with no server to ask, so none will ever begin again");
+        assert_eq!(with(|s| s.loaded_at), 0, "the first load is still due once a server is installed");
+    }
+}
+
 #[cfg(test)]
 mod away_tests {
     use super::*;
@@ -452,6 +472,128 @@ pub(crate) fn retitle(ps: &mut plx_media::route::PlaybackSession, now: i64) {
             };
             if let Ok(mut w) = WROTE.lock() { *w = Some((title, ctx, bt, bc)); }
         }
+    }
+}
+
+/// Amber: the in-player descriptor (`plx_data::metadata::NowPlaying`, what the HUD's title, S/E kicker and Info
+/// card read) for the airing the guide says is on now, or `None` when `current` already describes it. A live
+/// session's descriptor is built ONCE, from the airing the tune began in, and the HUD prefers it to the title
+/// buffers `retitle` keeps: left alone it names the first programme for as long as the channel plays.
+pub(crate) fn airing_descriptor(
+    current: Option<&plx_data::metadata::NowPlaying>,
+    p: &LiveProgramme,
+) -> Option<plx_data::metadata::NowPlaying> {
+    use plx_data::metadata::NowPlaying;
+    let episode = !p.subtitle.is_empty();
+    let np = NowPlaying {
+        is_episode: episode,
+        is_real_episode: episode,
+        is_movie: !episode,
+        title: p.title.clone(),
+        ep_title: p.subtitle.clone(),
+        season: if episode { i64::from(p.season) } else { 0 },
+        index: if episode { i64::from(p.episode) } else { 0 },
+        summary: p.summary.clone(),
+        year: i64::from(p.year),
+        dur_ms: (p.ends - p.begins).max(0) * 1000,
+        rating: p.rating.clone(),
+        thumb: if !episode && !p.art.is_empty() { p.art.clone() } else { p.thumb.clone() },
+        detail_rk: current.map(|c| c.detail_rk.clone()).unwrap_or_default(),
+    };
+    let same = current.is_some_and(|c| {
+        c.is_real_episode == np.is_real_episode && c.title == np.title && c.ep_title == np.ep_title
+            && c.season == np.season && c.index == np.index
+    });
+    (!same).then_some(np)
+}
+
+/// Amber: the airing on now on the live channel that plays, or `None` when no live session plays or the guide has
+/// no airing for it.
+pub(crate) fn airing_now(now: i64) -> Option<LiveProgramme> {
+    let (rk, _) = plx_media::route::timeline_identity()?;
+    if !rk.starts_with("/livetv/sessions/") { return None; }
+    with(|s| {
+        let (channel, _) = s.playing.clone()?;
+        s.grid.iter().find(|p| p.channel == channel && p.begins <= now && now < p.ends).cloned()
+    })
+}
+
+#[cfg(test)]
+mod airing_descriptor_tests {
+    use super::airing_descriptor;
+    use plx_data::metadata::NowPlaying;
+    use plx_plex::plex::livetv::LiveProgramme;
+
+    fn episode(title: &str, sub: &str, season: i32, ep: i32, begins: i64) -> LiveProgramme {
+        LiveProgramme {
+            channel: "c".into(), begins, ends: begins + 1320, title: title.into(), subtitle: sub.into(),
+            season, episode: ep, year: 2015, summary: format!("{sub} summary"), rating: "TV-14".into(),
+            thumb: format!("/thumb/{ep}"), ..Default::default()
+        }
+    }
+
+    fn held(p: &LiveProgramme, detail_rk: &str) -> NowPlaying {
+        NowPlaying {
+            is_episode: true, is_real_episode: true, is_movie: false, title: p.title.clone(),
+            ep_title: p.subtitle.clone(), season: i64::from(p.season), index: i64::from(p.episode),
+            summary: p.summary.clone(), year: i64::from(p.year), dur_ms: (p.ends - p.begins) * 1000,
+            rating: p.rating.clone(), thumb: p.thumb.clone(), detail_rk: detail_rk.into(),
+        }
+    }
+
+    #[test]
+    fn the_next_episode_replaces_the_one_the_tune_began_in() {
+        let first = episode("Brooklyn Nine-Nine", "Pilot", 1, 1, 1000);
+        let second = episode("Brooklyn Nine-Nine", "The Tagger", 1, 2, 2320);
+        let np = airing_descriptor(Some(&held(&first, "show-1")), &second)
+            .expect("the HUD still names the first episode once the second is on");
+        assert!(np.is_real_episode && !np.is_movie);
+        assert_eq!((np.title.as_str(), np.ep_title.as_str()), ("Brooklyn Nine-Nine", "The Tagger"));
+        assert_eq!((np.season, np.index), (1, 2));
+        assert_eq!(np.summary, "The Tagger summary");
+        assert_eq!(np.thumb, "/thumb/2");
+        assert_eq!(np.dur_ms, 1_320_000);
+    }
+
+    #[test]
+    fn a_new_show_on_the_same_channel_replaces_it_too() {
+        let first = episode("Community", "Pilot", 1, 1, 1000);
+        let next = episode("Frasier", "The Good Son", 1, 1, 2320);
+        let np = airing_descriptor(Some(&held(&first, "")), &next).expect("a new show");
+        assert_eq!((np.title.as_str(), np.ep_title.as_str()), ("Frasier", "The Good Son"));
+    }
+
+    #[test]
+    fn an_airing_the_descriptor_already_describes_changes_nothing() {
+        let p = episode("Community", "Pilot", 1, 1, 1000);
+        assert!(airing_descriptor(Some(&held(&p, "show-1")), &p).is_none());
+    }
+
+    #[test]
+    fn the_go_to_target_the_server_gave_the_session_is_kept() {
+        let first = episode("Community", "Pilot", 1, 1, 1000);
+        let second = episode("Community", "Spanish 101", 1, 2, 2320);
+        let np = airing_descriptor(Some(&held(&first, "show-1")), &second).expect("changed");
+        assert_eq!(np.detail_rk, "show-1");
+    }
+
+    #[test]
+    fn a_film_after_an_episode_is_a_movie_not_an_episode() {
+        let first = episode("Community", "Pilot", 1, 1, 1000);
+        let film = LiveProgramme {
+            channel: "c".into(), begins: 2320, ends: 2320 + 7200, title: "Heat".into(), year: 1995,
+            summary: "A heist".into(), art: "/art/heat".into(), ..Default::default()
+        };
+        let np = airing_descriptor(Some(&held(&first, "show-1")), &film).expect("a film follows");
+        assert!(np.is_movie && !np.is_real_episode && !np.is_episode);
+        assert_eq!((np.title.as_str(), np.ep_title.as_str(), np.season, np.index), ("Heat", "", 0, 0));
+        assert_eq!(np.thumb, "/art/heat", "a film shows its landscape art");
+    }
+
+    #[test]
+    fn with_no_descriptor_yet_the_airing_names_itself() {
+        let p = episode("Community", "Pilot", 1, 1, 1000);
+        assert!(airing_descriptor(None, &p).is_some());
     }
 }
 
