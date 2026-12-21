@@ -268,6 +268,16 @@ pub fn resolve_on(srv: u16, path: &str, w: i32, h: i32, png: bool) -> u32 {
 
 /// [`resolve_on`] plus the decoded pixel size — `(0, 0.0, 0.0)` until resident. Same one probe.
 pub fn resolve_wh_on(srv: u16, path: &str, w: i32, h: i32, png: bool) -> (u32, f32, f32) {
+    resolve_counted(srv, path, w, h, png, true)
+}
+
+/// [`resolve_wh_on`] for art NOTHING ON SCREEN is waiting for (a carousel's neighbouring backdrop, held ready for a
+/// flip): the same demand probe, but its absence is not a placeholder the frame drew, so it does not count as a miss.
+pub fn resolve_wh_on_preload(srv: u16, path: &str, w: i32, h: i32, png: bool) -> (u32, f32, f32) {
+    resolve_counted(srv, path, w, h, png, false)
+}
+
+fn resolve_counted(srv: u16, path: &str, w: i32, h: i32, png: bool, count: bool) -> (u32, f32, f32) {
     if path.is_empty() {
         return (0, 0.0, 0.0);
     }
@@ -275,7 +285,7 @@ pub fn resolve_wh_on(srv: u16, path: &str, w: i32, h: i32, png: bool) -> (u32, f
         Some(key) => resolve_key(key),
         None => (0, 0.0, 0.0),
     };
-    if got.0 == 0 {
+    if got.0 == 0 && count {
         MISSES.with(|m| m.set(m.get().saturating_add(1)));
         MISS_WHO.with(|v| {
             let mut v = v.borrow_mut();
@@ -1351,5 +1361,14 @@ mod miss_count_tests {
         assert_eq!(last_frame_miss_who(), vec!["1:/library/metadata/1/thumb/1 250x375".to_string()], "and it is named");
         frame_misses_close();
         assert_eq!(last_frame_misses(), 0, "a frame that asked for nothing missed nothing");
+    }
+
+    #[test]
+    fn a_preload_for_art_that_is_not_on_screen_is_not_a_miss() {
+        frame_misses_close();
+        resolve_wh_on_preload(1, "/library/metadata/2/art/1", 1600, 900, false);
+        frame_misses_close();
+        assert_eq!(last_frame_misses(), 0, "the neighbour banner is asked for, but nothing on screen is waiting on it");
+        assert!(last_frame_miss_who().is_empty());
     }
 }

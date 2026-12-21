@@ -2196,7 +2196,7 @@ impl HomeScreen {
         );
         let neighbours = || order[..count].iter().filter_map(|&i| view.hero(i as usize));
         for hero in neighbours() {
-            plx_ui::widgets::resolve_tex_wh_on(hero.item.sid.raw(), billboard_art(hero.item), HERO_ART_RES.0, HERO_ART_RES.1, 0);
+            plx_ui::widgets::preload_tex_wh_on(hero.item.sid.raw(), billboard_art(hero.item), HERO_ART_RES.0, HERO_ART_RES.1, 0);
         }
         if !(prefetch_armed(self.snap.pos, self.outgoing.is_some())
             && plx_ui::tex::source_idle())

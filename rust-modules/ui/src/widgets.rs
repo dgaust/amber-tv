@@ -320,6 +320,11 @@ pub fn resolve_tex_wh_on(
     crate::tex::resolve_wh_on(srv, path, w, h, png != 0)
 }
 
+/// [`resolve_tex_wh_on`] for a picture held READY but not on screen (see `tex::resolve_wh_on_preload`).
+pub fn preload_tex_wh_on(srv: u16, path: &str, w: c_int, h: c_int, png: c_int) -> (u32, f32, f32) {
+    crate::tex::resolve_wh_on_preload(srv, path, w, h, png != 0)
+}
+
 /// The prefetch twin of [`resolve_tex_wh_on`]: the same key through `ui::tex::warm_on` — start the
 /// fetch, take no texture, take no LRU protection. Same arguments on purpose, so a screen warms EXACTLY the key it will later
 /// resolve; a warm at a different size — or on a different server — is a different slot and buys
