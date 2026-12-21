@@ -26,7 +26,7 @@ pub(crate) const ART_MAX_MS: u64 = 800;
 /// The longest the first frame waits for the launch's foreground edge (`run.rs`'s `LIFECYCLE: foreground`) before
 /// assuming none is coming. Handling it re-acquires the window and drops every loaded texture, so a frame shown ahead
 /// of it is shown again, empty, a moment later.
-pub(crate) const FOREGROUND_MS: u64 = 1500;
+pub(crate) const FOREGROUND_MS: u64 = 3000;
 /// Unseen frames drawn before the art may be called in: the first ones are what ask for it, and a source that has
 /// not been asked reports itself idle.
 const WARM_MIN_FRAMES: u32 = 3;
