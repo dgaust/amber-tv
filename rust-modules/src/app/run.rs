@@ -87,6 +87,8 @@ pub(crate) struct Frame {
     /// This iteration draws but does not swap: the start-up hold is drawing Home unseen so its pictures load
     /// (`startup::Phase::Warm`).
     pub(crate) hidden: bool,
+    /// The one blank frame presented early so webOS delivers the launch's foreground edge before the real first frame.
+    pub(crate) kick: bool,
     /// The heartbeat's route word for this frame (`route_word`).
     pub(crate) rn: &'static str,
 }
@@ -102,6 +104,7 @@ impl Frame {
             present: false,
             deferred: false,
             hidden: false,
+            kick: false,
             rn: "",
         }
     }
@@ -621,7 +624,10 @@ unsafe fn prepare_window(app: &mut App, fr: &mut Frame) {
     let demand = warming || (!holding && (app.pages.present.take(fr.now) || app.pages.budget.has_queued_work()));
     fr.present = !holding && !plx_gfx::gfx::snapshot_pending()
         && app.window_activity.allow_present(demand);
-    fr.hidden = warming && fr.present;
+    // webOS sends the launch's foreground edge only after the first PRESENT, and handling it drops every texture: so one
+    // blank frame is presented as soon as the shelves are in, and the real first frame waits for the edge.
+    fr.kick = warming && fr.present && super::startup::take_kick();
+    fr.hidden = warming && fr.present && !fr.kick;
     // Read-only: was the fence the only thing standing between this iteration and a present? An
     // inactive window would not have presented either way. (`should_present` is deliberately not
     // asked: it takes-and-clears the damage the deferred frame still needs.)
@@ -941,6 +947,7 @@ unsafe fn present_and_swap(
             // dev (`/tmp/plxnative-framecb`): this frame's compositor callback, requested before
             // the swap that commits it. One latched bool unarmed.
             // An unseen start-up frame is drawn and left: the splash stays up until Home's art is in.
+            if fr.kick { glClear(GL_COLOR_BUFFER_BIT); }
             if !fr.hidden {
                 plx_platform::tv::window::frame_probe_request();
                 SDL_GL_SwapWindow(app.win);

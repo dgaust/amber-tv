@@ -26,7 +26,7 @@ pub(crate) const ART_MAX_MS: u64 = 800;
 /// The longest the first frame waits for the launch's foreground edge (`run.rs`'s `LIFECYCLE: foreground`) before
 /// assuming none is coming. Handling it re-acquires the window and drops every loaded texture, so a frame shown ahead
 /// of it is shown again, empty, a moment later.
-pub(crate) const FOREGROUND_MS: u64 = 3000;
+pub(crate) const FOREGROUND_MS: u64 = 2500;
 /// Unseen frames drawn before the art may be called in: the first ones are what ask for it, and a source that has
 /// not been asked reports itself idle.
 const WARM_MIN_FRAMES: u32 = 3;
@@ -151,6 +151,10 @@ static FOREGROUND_SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 
 /// The launch's foreground edge was handled: the window was re-acquired, and what was uploaded before it is gone.
 pub(crate) fn note_foreground() { FOREGROUND_SEEN.store(true, std::sync::atomic::Ordering::Relaxed); }
+
+static KICKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// True once, and only while no foreground edge has been seen: the caller presents one blank frame to provoke the edge.
+pub(crate) fn take_kick() -> bool { !foreground_seen() && !KICKED.swap(true, std::sync::atomic::Ordering::Relaxed) }
 
 /// Has [`note_foreground`] been called?
 pub(crate) fn foreground_seen() -> bool { FOREGROUND_SEEN.load(std::sync::atomic::Ordering::Relaxed) }
