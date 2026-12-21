@@ -277,6 +277,10 @@ pub fn resolve_wh_on(srv: u16, path: &str, w: i32, h: i32, png: bool) -> (u32, f
     };
     if got.0 == 0 {
         MISSES.with(|m| m.set(m.get().saturating_add(1)));
+        MISS_WHO.with(|v| {
+            let mut v = v.borrow_mut();
+            if v.len() < MISS_WHO_MAX { v.push(format!("{srv}:{} {w}x{h}", path.split("X-Plex-Token").next().unwrap_or(""))); }
+        });
     }
     got
 }
@@ -288,9 +292,22 @@ thread_local! {
     static LAST_MISSES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
+const MISS_WHO_MAX: usize = 6;
+
+thread_local! {
+    static MISS_WHO: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    static LAST_MISS_WHO: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// Close the frame's count of pictures asked for and not resident: call once after a frame's draw.
 pub fn frame_misses_close() {
     LAST_MISSES.with(|l| MISSES.with(|m| l.set(m.replace(0))));
+    LAST_MISS_WHO.with(|l| MISS_WHO.with(|m| *l.borrow_mut() = std::mem::take(&mut *m.borrow_mut())));
+}
+
+/// The first few pictures the last closed frame drew as placeholders (`server:path WxH`), for the log.
+pub fn last_frame_miss_who() -> Vec<String> {
+    LAST_MISS_WHO.with(|l| l.borrow().clone())
 }
 
 /// How many pictures the last closed frame asked for and had to draw as placeholders. Zero means that frame, drawn
@@ -1331,6 +1348,7 @@ mod miss_count_tests {
         resolve_wh_on(1, "", 250, 375, false); // no path: nothing was asked for
         frame_misses_close();
         assert_eq!(last_frame_misses(), 1, "one picture asked for and not resident");
+        assert_eq!(last_frame_miss_who(), vec!["1:/library/metadata/1/thumb/1 250x375".to_string()], "and it is named");
         frame_misses_close();
         assert_eq!(last_frame_misses(), 0, "a frame that asked for nothing missed nothing");
     }

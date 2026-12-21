@@ -614,7 +614,8 @@ unsafe fn prepare_window(app: &mut App, fr: &mut Frame) {
     let warming = phase == super::startup::Phase::Warm;
     // The warm frames took the damage they drew; the first shown frame must still present.
     if was_held && phase == super::startup::Phase::Show {
-        plx_base::eventlog::log(&format!("startup: first frame shown after {}", app.startup.summary(u64::from(fr.now))));
+        plx_base::eventlog::log(&format!("startup: first frame shown after {}; still placeholders: {:?}",
+            app.startup.summary(u64::from(fr.now)), plx_ui::tex::last_frame_miss_who()));
         app.pages.present.note(plx_machine::present::PresentEvent::Wake);
     }
     let demand = warming || (!holding && (app.pages.present.take(fr.now) || app.pages.budget.has_queued_work()));
