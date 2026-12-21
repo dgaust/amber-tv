@@ -26,9 +26,9 @@ pub(crate) const ART_MAX_MS: u64 = 800;
 /// Unseen frames drawn before the art may be called in: the first ones are what ask for it, and a source that has
 /// not been asked reports itself idle.
 const WARM_MIN_FRAMES: u32 = 3;
-/// Consecutive unseen frames the art must stand settled for. A card's request can be deferred on the first drawn frame
+/// Consecutive unseen frames the art must stand settled for (the art is measured by what the frame DREW, so a few frames are a reliable signal). A card's request can be deferred on the first drawn frame
 /// and made on a later one, which leaves the source briefly idle in between; a run of quiet frames is what "in" means.
-const WARM_SETTLED_FRAMES: u32 = 8;
+const WARM_SETTLED_FRAMES: u32 = 3;
 
 /// What the window does with this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,10 +72,14 @@ pub(crate) struct StartupHold {
     warm_frames: u32,
     /// Consecutive unseen frames the art has been settled for.
     warm_settled: u32,
+    /// Consecutive frames the shelves have been in.
+    hubs_steady: u32,
+    /// The clock when every answer first stood: the art cap runs from here.
+    done_began: Option<u64>,
 }
 
 impl StartupHold {
-    pub(crate) const fn new() -> Self { Self { began: None, steady: 0, released: false, warm_began: None, warm_frames: 0, warm_settled: 0 } }
+    pub(crate) const fn new() -> Self { Self { began: None, steady: 0, released: false, warm_began: None, warm_frames: 0, warm_settled: 0, hubs_steady: 0, done_began: None } }
 
     /// How the hold went, for the events log: ms since the first frame was asked, unseen frames drawn, and the longest run of
     /// settled ones.
@@ -98,21 +102,30 @@ impl StartupHold {
         let began = *self.began.get_or_insert(now_ms);
         let waited = now_ms.saturating_sub(began);
         self.steady = if answers.complete() { self.steady + 1 } else { 0 };
-        if self.steady >= STEADY_FRAMES {
-            // Everything but the pictures has answered: draw, unseen, until they are in.
-            let warm_began = *self.warm_began.get_or_insert(now_ms);
+        self.hubs_steady = if answers.hubs_landed { self.hubs_steady + 1 } else { 0 };
+        if self.hubs_steady >= STEADY_FRAMES {
+            // The shelves are in: draw, unseen, so their pictures load while the other rows decide.
+            self.warm_began.get_or_insert(now_ms);
             self.warm_frames += 1;
             self.warm_settled = if answers.art_settled { self.warm_settled + 1 } else { 0 };
-            let in_time = now_ms.saturating_sub(warm_began) < ART_MAX_MS;
-            if (self.warm_frames >= WARM_MIN_FRAMES && self.warm_settled >= WARM_SETTLED_FRAMES) || !in_time {
-                self.released = true;
-                return Phase::Show;
+            if self.steady >= STEADY_FRAMES {
+                // …and once every row has answered, show it when the pictures are in (or the art cap passes).
+                let done = *self.done_began.get_or_insert(now_ms);
+                let in_time = now_ms.saturating_sub(done) < ART_MAX_MS;
+                if (self.warm_frames >= WARM_MIN_FRAMES && self.warm_settled >= WARM_SETTLED_FRAMES) || !in_time {
+                    self.released = true;
+                    return Phase::Show;
+                }
+            } else {
+                self.done_began = None;
+                if waited >= MAX_MS { self.released = true; return Phase::Show; }
             }
             return Phase::Warm;
         }
         self.warm_began = None;
         self.warm_frames = 0;
         self.warm_settled = 0;
+        self.done_began = None;
         let done = waited >= MAX_MS || (!answers.hubs_asked && waited >= NOT_ASKED_MS);
         if done { self.released = true; return Phase::Show; }
         Phase::Hold
@@ -120,7 +133,7 @@ impl StartupHold {
 
     /// A hold that has already let go: the test rigs, whose frames are all wanted at once.
     #[cfg(all(test, feature = "hostsim", feature = "play-feed"))]
-    pub(crate) const fn off() -> Self { Self { began: None, steady: 0, released: true, warm_began: None, warm_frames: 0, warm_settled: 0 } }
+    pub(crate) const fn off() -> Self { Self { began: None, steady: 0, released: true, warm_began: None, warm_frames: 0, warm_settled: 0, hubs_steady: 0, done_began: None } }
 
     /// Has the hold let go (the first frame may be shown)?
     pub(crate) fn released(&self) -> bool { self.released }
@@ -139,12 +152,10 @@ mod tests {
         let partial = Answers { hubs_asked: true, hubs_landed: true, music_settled: false, live_settled: true, art_settled: true };
         for _ in 0..100 { now += 16; assert!(hold.holding(now, partial), "the albums row is not decided: the splash stays"); }
         assert!(hold.holding(now + 16, ALL) && hold.holding(now + 32, ALL), "the answers must stand for a few frames");
-        // …then a few frames are drawn unseen so the pictures are asked for, and the first one after is shown
-        for i in 0..(WARM_SETTLED_FRAMES - 1) { assert!(hold.holding(now + 48 + 16 * i as u64, ALL), "unseen frames ask for the art"); }
-        let at = now + 48 + 16 * WARM_SETTLED_FRAMES as u64;
-        assert!(!hold.holding(at, ALL), "then the frame is shown");
+        // the pictures had the whole wait to load, so the frame is shown as the answers stand
+        assert!(!hold.holding(now + 48, ALL), "then the frame is shown");
         assert!(hold.released());
-        assert!(!hold.holding(at + 16, partial), "and never held again");
+        assert!(!hold.holding(now + 64, partial), "and never held again");
     }
 
 
@@ -170,13 +181,47 @@ mod tests {
     }
 
     #[test]
+    fn the_art_starts_loading_as_soon_as_the_shelves_land_not_after_the_last_row() {
+        // The pictures take most of a second to arrive; the albums and On Now rows only decide what sits further down.
+        // Drawing unseen frames once the shelves have stood overlaps the two waits.
+        let mut hold = StartupHold::new();
+        let hubs_only = Answers { hubs_asked: true, hubs_landed: true, music_settled: false, live_settled: false, art_settled: true };
+        let mut now = 0;
+        let mut phases = Vec::new();
+        for _ in 0..8 { now += 16; phases.push(hold.phase(now, hubs_only)); }
+        assert_eq!(&phases[..2], &[Phase::Hold, Phase::Hold], "the shelves must stand first");
+        assert!(phases[2..].iter().all(|p| *p == Phase::Warm), "then frames are drawn unseen: {phases:?}");
+        assert!(!hold.released(), "but nothing is shown until every row has answered");
+        // the late rows answer; the art has had all that time and is settled, so the frame is shown at once
+        let mut shown = None;
+        for i in 0..STEADY_FRAMES + 2 {
+            now += 16;
+            if hold.phase(now, ALL) == Phase::Show { shown = Some(i); break; }
+        }
+        assert!(shown.is_some_and(|i| i < STEADY_FRAMES), "shown as the answers stand, with no extra wait for art already in: {shown:?}");
+    }
+
+    #[test]
+    fn the_art_cap_runs_from_the_last_answer_not_from_the_first_unseen_frame() {
+        let mut hold = StartupHold::new();
+        let hubs_only = Answers { hubs_asked: true, hubs_landed: true, art_settled: false, ..Default::default() };
+        let mut now = 0;
+        while now < ART_MAX_MS * 2 { now += 16; assert_ne!(hold.phase(now, hubs_only), Phase::Show, "still waiting on the other rows"); }
+        let late = Answers { art_settled: false, ..ALL };
+        for _ in 0..STEADY_FRAMES - 1 { now += 16; assert_eq!(hold.phase(now, late), Phase::Warm); }
+        now += 16;
+        assert_eq!(hold.phase(now, late), Phase::Warm, "the art still gets its time once the last answer is in");
+        assert_eq!(hold.phase(now + ART_MAX_MS, late), Phase::Show);
+    }
+
+    #[test]
     fn a_gap_in_the_art_queue_is_not_the_art_being_in() {
         // A poster whose request the source deferred (its card placement unknown on the first drawn frame) leaves the
         // source idle for a frame before it is asked for again. One idle frame must not release the splash.
         let mut hold = StartupHold::new();
         let mut now = 0;
         for _ in 0..3 { now += 16; hold.phase(now, ART_PENDING); }
-        for _ in 0..(WARM_MIN_FRAMES + 2) { now += 16; assert_eq!(hold.phase(now, ALL), Phase::Warm, "settled for a frame is not enough"); }
+        for _ in 0..(WARM_SETTLED_FRAMES - 1) { now += 16; assert_eq!(hold.phase(now, ALL), Phase::Warm, "settled for a frame is not enough"); }
         now += 16;
         assert_eq!(hold.phase(now, ART_PENDING), Phase::Warm, "the art stirred again: the count restarts");
         let mut shown_after = 0;
