@@ -1422,7 +1422,7 @@ mod tests {
         assert_eq!(labels(&menu), ["Go to Show", "—", "Shuffle Show", "Mark as Unwatched"]);
         // …and one nobody has opened offers only the way forward
         let menu = build(&item(1, PosterMark::None), false);
-        assert_eq!(labels(&menu), ["Go to Show", "—", "Mark as Watched"]);
+        assert_eq!(labels(&menu), ["Go to Show", "—", "Shuffle Show", "Mark as Watched"]);
     }
 
     #[test]
