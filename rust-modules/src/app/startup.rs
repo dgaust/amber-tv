@@ -77,6 +77,14 @@ pub(crate) struct StartupHold {
 impl StartupHold {
     pub(crate) const fn new() -> Self { Self { began: None, steady: 0, released: false, warm_began: None, warm_frames: 0, warm_settled: 0 } }
 
+    /// How the hold went, for the events log: ms since the first frame was asked, unseen frames drawn, and the longest run of
+    /// settled ones.
+    pub(crate) fn summary(&self, now_ms: u64) -> String {
+        let waited = self.began.map_or(0, |b| now_ms.saturating_sub(b));
+        let warm = self.warm_began.map_or(0, |b| now_ms.saturating_sub(b));
+        format!("{waited} ms, {} unseen frames over {warm} ms, art settled for {}", self.warm_frames, self.warm_settled)
+    }
+
     /// Is the first frame still to be withheld at `now_ms`? Once it answers `false` it never answers `true` again.
     #[cfg(test)]
     pub(crate) fn holding(&mut self, now_ms: u64, answers: Answers) -> bool {
