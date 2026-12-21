@@ -139,6 +139,7 @@ fn startup_answers(art_settled: bool) -> startup::Answers {
         music_settled: music::home_row_settled(),
         live_settled: livetv::settled(),
         art_settled,
+        foreground: startup::foreground_seen(),
     }
 }
 mod window_activity;

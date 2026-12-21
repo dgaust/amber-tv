@@ -1324,6 +1324,8 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
             app.reread.resume();
             // Reacquire only on DID foreground, before playback restoration and rendering.
             restore_window(app.win);
+            // …which drops every texture uploaded before it: the start-up hold shows its first frame after this.
+            super::startup::note_foreground();
             app.note_presentation_damage(plx_machine::present::Provenance::Lifecycle);
             // A decoder-release park is claimed by this edge like any other park.
             app.decoder_parked = false;

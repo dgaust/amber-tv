@@ -23,6 +23,10 @@ const STEADY_FRAMES: u32 = 3;
 /// The longest the splash is kept for the PICTURES once everything else has answered. The art is mostly on the
 /// television's disk, so this is a few hundred ms in practice; a slow server must not hold the logo for its posters.
 pub(crate) const ART_MAX_MS: u64 = 800;
+/// The longest the first frame waits for the launch's foreground edge (`run.rs`'s `LIFECYCLE: foreground`) before
+/// assuming none is coming. Handling it re-acquires the window and drops every loaded texture, so a frame shown ahead
+/// of it is shown again, empty, a moment later.
+pub(crate) const FOREGROUND_MS: u64 = 1500;
 /// Unseen frames drawn before the art may be called in: the first ones are what ask for it, and a source that has
 /// not been asked reports itself idle.
 const WARM_MIN_FRAMES: u32 = 3;
@@ -54,6 +58,8 @@ pub(crate) struct Answers {
     pub live_settled: bool,
     /// Every picture the drawn frames asked for is in (nothing left to fetch, decode or upload).
     pub art_settled: bool,
+    /// The launch's foreground edge has been handled (the window is the one the pictures were uploaded for).
+    pub foreground: bool,
 }
 
 impl Answers {
@@ -101,7 +107,9 @@ impl StartupHold {
         if self.released { return Phase::Show; }
         let began = *self.began.get_or_insert(now_ms);
         let waited = now_ms.saturating_sub(began);
-        self.steady = if answers.complete() { self.steady + 1 } else { 0 };
+        // The edge that follows a launch drops the textures: the first frame is shown after it, not before.
+        let foreground = answers.foreground || waited >= FOREGROUND_MS;
+        self.steady = if answers.complete() && foreground { self.steady + 1 } else { 0 };
         self.hubs_steady = if answers.hubs_landed { self.hubs_steady + 1 } else { 0 };
         if self.hubs_steady >= STEADY_FRAMES {
             // The shelves are in: draw, unseen, so their pictures load while the other rows decide.
@@ -139,17 +147,25 @@ impl StartupHold {
     pub(crate) fn released(&self) -> bool { self.released }
 }
 
+static FOREGROUND_SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The launch's foreground edge was handled: the window was re-acquired, and what was uploaded before it is gone.
+pub(crate) fn note_foreground() { FOREGROUND_SEEN.store(true, std::sync::atomic::Ordering::Relaxed); }
+
+/// Has [`note_foreground`] been called?
+pub(crate) fn foreground_seen() -> bool { FOREGROUND_SEEN.load(std::sync::atomic::Ordering::Relaxed) }
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const ALL: Answers = Answers { hubs_asked: true, hubs_landed: true, music_settled: true, live_settled: true, art_settled: true };
+    const ALL: Answers = Answers { hubs_asked: true, hubs_landed: true, music_settled: true, live_settled: true, art_settled: true, foreground: true };
 
     #[test]
     fn the_first_frame_waits_for_every_answer_and_then_for_them_to_stand() {
         let mut hold = StartupHold::new();
         let mut now = 0;
-        let partial = Answers { hubs_asked: true, hubs_landed: true, music_settled: false, live_settled: true, art_settled: true };
+        let partial = Answers { hubs_asked: true, hubs_landed: true, music_settled: false, live_settled: true, art_settled: true, foreground: true };
         for _ in 0..100 { now += 16; assert!(hold.holding(now, partial), "the albums row is not decided: the splash stays"); }
         assert!(hold.holding(now + 16, ALL) && hold.holding(now + 32, ALL), "the answers must stand for a few frames");
         // the pictures had the whole wait to load, so the frame is shown as the answers stand
@@ -185,7 +201,7 @@ mod tests {
         // The pictures take most of a second to arrive; the albums and On Now rows only decide what sits further down.
         // Drawing unseen frames once the shelves have stood overlaps the two waits.
         let mut hold = StartupHold::new();
-        let hubs_only = Answers { hubs_asked: true, hubs_landed: true, music_settled: false, live_settled: false, art_settled: true };
+        let hubs_only = Answers { hubs_asked: true, hubs_landed: true, music_settled: false, live_settled: false, art_settled: true, foreground: true };
         let mut now = 0;
         let mut phases = Vec::new();
         for _ in 0..8 { now += 16; phases.push(hold.phase(now, hubs_only)); }
@@ -212,6 +228,30 @@ mod tests {
         now += 16;
         assert_eq!(hold.phase(now, late), Phase::Warm, "the art still gets its time once the last answer is in");
         assert_eq!(hold.phase(now + ART_MAX_MS, late), Phase::Show);
+    }
+
+    #[test]
+    fn the_first_frame_waits_for_the_launch_foreground_edge_which_throws_the_pictures_away() {
+        // webOS delivers "foreground" after the first frames; handling it re-acquires the window and drops every loaded
+        // texture, so a frame shown before it is shown again, empty, a moment later.
+        let mut hold = StartupHold::new();
+        let not_yet = Answers { foreground: false, ..ALL };
+        let mut now = 0;
+        for _ in 0..40 { now += 16; assert_ne!(hold.phase(now, not_yet), Phase::Show, "everything else is in, but the foreground edge is not: {now} ms"); }
+        let mut shown_after = 0;
+        for i in 1..=STEADY_FRAMES + 1 { now += 16; if hold.phase(now, ALL) == Phase::Show { shown_after = i; break; } }
+        assert!(shown_after > 0 && shown_after <= STEADY_FRAMES, "the edge arrived and the art stood: shown as the answers stand ({shown_after})");
+    }
+
+    #[test]
+    fn a_launch_that_never_gets_a_foreground_edge_is_shown_after_the_foreground_wait() {
+        let mut hold = StartupHold::new();
+        let not_yet = Answers { foreground: false, ..ALL };
+        let mut now = 0;
+        while now < FOREGROUND_MS { assert_ne!(hold.phase(now, not_yet), Phase::Show); now += 16; }
+        let mut shown = false;
+        for _ in 0..6 { now += 16; if hold.phase(now, not_yet) == Phase::Show { shown = true; break; } }
+        assert!(shown, "no edge is coming: do not hold the logo for it");
     }
 
     #[test]
