@@ -26,6 +26,9 @@ pub(crate) const ART_MAX_MS: u64 = 800;
 /// Unseen frames drawn before the art may be called in: the first ones are what ask for it, and a source that has
 /// not been asked reports itself idle.
 const WARM_MIN_FRAMES: u32 = 3;
+/// Consecutive unseen frames the art must stand settled for. A card's request can be deferred on the first drawn frame
+/// and made on a later one, which leaves the source briefly idle in between; a run of quiet frames is what "in" means.
+const WARM_SETTLED_FRAMES: u32 = 8;
 
 /// What the window does with this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,10 +70,12 @@ pub(crate) struct StartupHold {
     warm_began: Option<u64>,
     /// Unseen frames drawn so far.
     warm_frames: u32,
+    /// Consecutive unseen frames the art has been settled for.
+    warm_settled: u32,
 }
 
 impl StartupHold {
-    pub(crate) const fn new() -> Self { Self { began: None, steady: 0, released: false, warm_began: None, warm_frames: 0 } }
+    pub(crate) const fn new() -> Self { Self { began: None, steady: 0, released: false, warm_began: None, warm_frames: 0, warm_settled: 0 } }
 
     /// Is the first frame still to be withheld at `now_ms`? Once it answers `false` it never answers `true` again.
     #[cfg(test)]
@@ -89,8 +94,9 @@ impl StartupHold {
             // Everything but the pictures has answered: draw, unseen, until they are in.
             let warm_began = *self.warm_began.get_or_insert(now_ms);
             self.warm_frames += 1;
+            self.warm_settled = if answers.art_settled { self.warm_settled + 1 } else { 0 };
             let in_time = now_ms.saturating_sub(warm_began) < ART_MAX_MS;
-            if (self.warm_frames >= WARM_MIN_FRAMES && answers.art_settled) || !in_time {
+            if (self.warm_frames >= WARM_MIN_FRAMES && self.warm_settled >= WARM_SETTLED_FRAMES) || !in_time {
                 self.released = true;
                 return Phase::Show;
             }
@@ -98,6 +104,7 @@ impl StartupHold {
         }
         self.warm_began = None;
         self.warm_frames = 0;
+        self.warm_settled = 0;
         let done = waited >= MAX_MS || (!answers.hubs_asked && waited >= NOT_ASKED_MS);
         if done { self.released = true; return Phase::Show; }
         Phase::Hold
@@ -105,7 +112,7 @@ impl StartupHold {
 
     /// A hold that has already let go: the test rigs, whose frames are all wanted at once.
     #[cfg(all(test, feature = "hostsim", feature = "play-feed"))]
-    pub(crate) const fn off() -> Self { Self { began: None, steady: 0, released: true, warm_began: None, warm_frames: 0 } }
+    pub(crate) const fn off() -> Self { Self { began: None, steady: 0, released: true, warm_began: None, warm_frames: 0, warm_settled: 0 } }
 
     /// Has the hold let go (the first frame may be shown)?
     pub(crate) fn released(&self) -> bool { self.released }
@@ -125,10 +132,11 @@ mod tests {
         for _ in 0..100 { now += 16; assert!(hold.holding(now, partial), "the albums row is not decided: the splash stays"); }
         assert!(hold.holding(now + 16, ALL) && hold.holding(now + 32, ALL), "the answers must stand for a few frames");
         // …then a few frames are drawn unseen so the pictures are asked for, and the first one after is shown
-        assert!(hold.holding(now + 48, ALL) && hold.holding(now + 64, ALL), "unseen frames ask for the art");
-        assert!(!hold.holding(now + 80, ALL), "then the frame is shown");
+        for i in 0..(WARM_SETTLED_FRAMES - 1) { assert!(hold.holding(now + 48 + 16 * i as u64, ALL), "unseen frames ask for the art"); }
+        let at = now + 48 + 16 * WARM_SETTLED_FRAMES as u64;
+        assert!(!hold.holding(at, ALL), "then the frame is shown");
         assert!(hold.released());
-        assert!(!hold.holding(now + 96, partial), "and never held again");
+        assert!(!hold.holding(at + 16, partial), "and never held again");
     }
 
 
@@ -146,11 +154,30 @@ mod tests {
         assert!(phases[2..].iter().all(|p| *p == Phase::Warm), "then frames are drawn but not shown: {phases:?}");
         assert!(!hold.released());
         // the art arrives: the frame is shown, and never withheld again
-        for _ in 0..WARM_MIN_FRAMES { now += 16; hold.phase(now, ART_PENDING); }
+        for _ in 0..(WARM_SETTLED_FRAMES - 1) { now += 16; assert_eq!(hold.phase(now, ALL), Phase::Warm); }
         now += 16;
         assert_eq!(hold.phase(now, ALL), Phase::Show);
         assert!(hold.released());
         assert_eq!(hold.phase(now + 16, ART_PENDING), Phase::Show);
+    }
+
+    #[test]
+    fn a_gap_in_the_art_queue_is_not_the_art_being_in() {
+        // A poster whose request the source deferred (its card placement unknown on the first drawn frame) leaves the
+        // source idle for a frame before it is asked for again. One idle frame must not release the splash.
+        let mut hold = StartupHold::new();
+        let mut now = 0;
+        for _ in 0..3 { now += 16; hold.phase(now, ART_PENDING); }
+        for _ in 0..(WARM_MIN_FRAMES + 2) { now += 16; assert_eq!(hold.phase(now, ALL), Phase::Warm, "settled for a frame is not enough"); }
+        now += 16;
+        assert_eq!(hold.phase(now, ART_PENDING), Phase::Warm, "the art stirred again: the count restarts");
+        let mut shown_after = 0;
+        loop {
+            now += 16; shown_after += 1;
+            if hold.phase(now, ALL) == Phase::Show { break; }
+            assert!(shown_after < 100);
+        }
+        assert!(shown_after >= WARM_SETTLED_FRAMES, "the art must stand settled for {WARM_SETTLED_FRAMES} frames: {shown_after}");
     }
 
     #[test]
@@ -177,8 +204,8 @@ mod tests {
         assert!(hold.holding(0, ALL) && hold.holding(16, ALL));
         assert!(hold.holding(32, none), "an answer withdrawn resets the steady count");
         assert!(hold.holding(48, ALL) && hold.holding(64, ALL));
-        assert!(hold.holding(80, ALL) && hold.holding(96, ALL), "unseen frames ask for the art");
-        assert!(!hold.holding(112, ALL));
+        for i in 0..(WARM_SETTLED_FRAMES - 1) { assert!(hold.holding(80 + 16 * i as u64, ALL), "unseen frames ask for the art"); }
+        assert!(!hold.holding(80 + 16 * WARM_SETTLED_FRAMES as u64, ALL));
     }
 
     #[test]
