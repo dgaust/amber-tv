@@ -5070,6 +5070,16 @@ fn down_from_any_hero_button_lands_on_the_first_unwatched_episode() {
     clear();
 }
 
+/// A server may name no on-deck episode for a show that is under way: Play then starts what Down lands on, not the
+/// season's first episode again.
+#[test]
+fn play_without_an_on_deck_episode_starts_the_first_unwatched_one() {
+    for (watched, want) in [(0, "e0"), (4, "e4"), (10, "e0")] {
+        let d = part_watched(watched);
+        assert_eq!(hero_episode_played(&d).map(|e| e.rk.as_str()), Some(want), "{watched} watched");
+    }
+}
+
 /// The episode Play resumes wins over an earlier one that was skipped; a finished season starts at its first.
 #[test]
 fn down_prefers_the_on_deck_episode_and_a_finished_season_starts_at_its_first() {

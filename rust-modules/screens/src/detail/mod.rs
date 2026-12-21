@@ -1403,7 +1403,7 @@ impl DetailScreen {
             // episode (numbering that has gaps), else the page's landing corrects it.
             if !d.episodes.is_complete() { return Some(guess(e.index - 1)); }
         }
-        if let Some(i) = (0..len).find(|&i| d.episodes.get(i).is_some_and(|e| !e.watched)) { return Some((i, true)); }
+        if let Some(i) = d.episodes.first_unwatched() { return Some((i, true)); }
         if !d.episodes.is_complete() { return Some(guess(season.map_or(0, |s| s.viewed_leaf_count))); }
         Some((0, true))
     }
@@ -4843,7 +4843,7 @@ impl DetailScreen {
 
 /// The episode a show page's hero Play plays: the one it is resuming, else the season's first.
 fn hero_episode_played(d: &Detail) -> Option<&plx_data::metadata::Episode> {
-    hero::hero_episode(d).or_else(|| d.episodes.first())
+    hero::hero_episode(d).or_else(|| d.episodes.next_up())
 }
 
 /// The versions the hero's Play chooses among, for its Play Version disc and panel: the page's

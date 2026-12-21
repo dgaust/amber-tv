@@ -74,6 +74,16 @@ impl EpisodeList {
         self.iter_loaded().find(|(_, e)| e.rk == rating_key).map(|(i, _)| i)
     }
 
+    /// Amber: the place of the first episode in hand not yet watched, in listing order.
+    pub fn first_unwatched(&self) -> Option<usize> {
+        (0..self.len()).find(|&i| self.get(i).is_some_and(|e| !e.watched))
+    }
+
+    /// Amber: the episode Play starts when the server names none on deck: the first not yet watched, else the first.
+    pub fn next_up(&self) -> Option<&Episode> {
+        self.first_unwatched().and_then(|i| self.get(i)).or_else(|| self.first())
+    }
+
     /// The loaded index closest to `i`; a tie goes to the lower. `None` when nothing has landed.
     /// An index past a page's last row is not on it, so the answer is always a loaded index.
     pub fn nearest_loaded(&self, i: usize) -> Option<usize> {
