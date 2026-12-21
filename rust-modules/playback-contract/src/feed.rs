@@ -1071,21 +1071,35 @@ pub const AUDIO_SLACK_NS: i64 = 2_000_000_000;
 /// Byte caps of the native video and audio access-unit queues.
 pub const AQ_VIDEO_BYTES: std::os::raw::c_long = 10 * 1024 * 1024;
 pub const AQ_AUDIO_BYTES: std::os::raw::c_long = 1024 * 1024;
-/// The video queue cap for a local-link Original: about 14 s of a 14 Mbit/s source, so a stall on
-/// the server (a busy disk) is absorbed here instead of reaching the picture. Playback still starts
-/// on the same prime as ever; the extra depth fills behind it.
+/// The ceiling of the video queue cap for a local-link Original (24 MiB, about 14 s of a
+/// 14 Mbit/s source). The cap follows the source's bitrate up to this.
 pub const AQ_VIDEO_BYTES_LOCAL_ORIGINAL: std::os::raw::c_long = 24 * 1024 * 1024;
+/// How much of the source a local-link Original's video queue aims to hold, seconds: a stall on the
+/// server (a busy disk) is absorbed here instead of reaching the picture. Playback still starts on
+/// the same prime as ever; the depth fills behind it.
+pub const LOCAL_ORIGINAL_QUEUE_SECS: u64 = 20;
 /// The deep cap is only taken when the TV has at least this much memory available (KiB). The OLED
-/// has ~200 MB available with the app running, so this leaves the 14 MiB extra well inside it.
+/// has ~200 MB available with the app running, so this leaves the extra well inside it.
 pub const DEEP_QUEUE_MEM_FLOOR_KB: u64 = 128 * 1024;
 
-/// The video queue cap for one open. `mem_available_kb` is `MemAvailable`, or `None` when unreadable
-/// (then the ordinary cap, never a guess in the deep direction).
-pub fn video_queue_bytes(local_original: bool, mem_available_kb: Option<u64>) -> std::os::raw::c_long {
-    match mem_available_kb {
-        Some(kb) if local_original && kb >= DEEP_QUEUE_MEM_FLOOR_KB => AQ_VIDEO_BYTES_LOCAL_ORIGINAL,
-        _ => AQ_VIDEO_BYTES,
+/// The video queue cap for one open. `local_original_kbps` is the source bitrate of a local-link
+/// Original (`None` for HLS or a remote link); `mem_available_kb` is `MemAvailable`, or `None`
+/// when unreadable (then the ordinary cap, never a guess in the deep direction).
+///
+/// The cap holds [`LOCAL_ORIGINAL_QUEUE_SECS`] of the source, never below the ordinary cap and
+/// never above [`AQ_VIDEO_BYTES_LOCAL_ORIGINAL`], so a low-bitrate file costs no extra memory.
+pub fn video_queue_bytes(
+    local_original_kbps: Option<u32>,
+    mem_available_kb: Option<u64>,
+) -> std::os::raw::c_long {
+    let (Some(kbps), Some(mem_kb)) = (local_original_kbps, mem_available_kb) else {
+        return AQ_VIDEO_BYTES;
+    };
+    if mem_kb < DEEP_QUEUE_MEM_FLOOR_KB {
+        return AQ_VIDEO_BYTES;
     }
+    let wanted = u64::from(kbps) * 1000 / 8 * LOCAL_ORIGINAL_QUEUE_SECS;
+    wanted.clamp(AQ_VIDEO_BYTES as u64, AQ_VIDEO_BYTES_LOCAL_ORIGINAL as u64) as std::os::raw::c_long
 }
 
 /// The AU queues' two base byte caps, video then audio: the denominators the read-out shows its
@@ -1108,18 +1122,32 @@ mod tests {
     use super::*;
     use crate::test_support::FakeUriDriver;
 
+    const MIB: i64 = 1024 * 1024;
+
     #[test]
-    fn a_local_original_with_memory_to_spare_gets_the_deep_video_queue() {
-        assert_eq!(video_queue_bytes(true, Some(DEEP_QUEUE_MEM_FLOOR_KB)), 24 * 1024 * 1024);
+    fn a_high_bitrate_local_original_gets_the_full_deep_queue() {
+        assert_eq!(video_queue_bytes(Some(14_000), Some(DEEP_QUEUE_MEM_FLOOR_KB)), (24 * MIB) as _);
+    }
+
+    #[test]
+    fn the_queue_holds_twenty_seconds_of_a_mid_bitrate_source() {
+        // 8 Mbit/s * 20 s = 20 MB, between the ordinary and the deep cap.
+        assert_eq!(video_queue_bytes(Some(8_000), Some(u64::MAX)), 20_000_000);
+    }
+
+    #[test]
+    fn a_low_bitrate_local_original_costs_no_extra_memory() {
+        assert_eq!(video_queue_bytes(Some(2_000), Some(u64::MAX)), (10 * MIB) as _);
     }
 
     #[test]
     fn everything_else_keeps_the_ordinary_video_queue() {
-        let ordinary = 10 * 1024 * 1024;
-        assert_eq!(video_queue_bytes(false, Some(u64::MAX)), ordinary, "HLS or remote");
-        assert_eq!(video_queue_bytes(true, Some(DEEP_QUEUE_MEM_FLOOR_KB - 1)), ordinary, "low memory");
-        assert_eq!(video_queue_bytes(true, None), ordinary, "memory unreadable");
+        let ordinary = (10 * MIB) as std::os::raw::c_long;
+        assert_eq!(video_queue_bytes(None, Some(u64::MAX)), ordinary, "HLS or remote");
+        assert_eq!(video_queue_bytes(Some(14_000), Some(DEEP_QUEUE_MEM_FLOOR_KB - 1)), ordinary, "low memory");
+        assert_eq!(video_queue_bytes(Some(14_000), None), ordinary, "memory unreadable");
     }
+
     use crate::{DriverEvent, ReleaseStatus};
 
     /// The set that installs no physical driver: every backend is absent, every dispatch is refused

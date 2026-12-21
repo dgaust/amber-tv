@@ -116,7 +116,7 @@ impl FeedOpenRequest {
         let source = plx_plex::plex::StreamUrl::parse(&url);
         let (_, audio_bytes) = super::aq_caps();
         let video_bytes = plx_playback_contract::feed::video_queue_bytes(
-            route::local_original_open(ps),
+            route::local_original_kbps(ps),
             mem_available_kb(),
         ) as i64;
         let (video_lead_ms, audio_lead_ms) = super::feed_leads_ms();
