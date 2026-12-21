@@ -272,9 +272,6 @@ pub struct Spot {
     pub saved_col: [c_int; SPOT_SECTION_SLOTS],
     /// the selected season's NUMBER, or `None` for an item with no seasons
     pub season: Option<i64>,
-    /// Amber: a season was opened from its poster (Recently Added): the episode strip takes focus on the
-    /// first episode not yet watched, once the season's episodes have landed.
-    pub first_unwatched: bool,
 }
 
 impl Spot {
@@ -3701,7 +3698,8 @@ fn load_show_seasons(client: &'static plx_plex::plex::Client, rk: &str, d: &mut 
 
 /// Which season (a POSITION in `seasons`) a freshly read show opens on: the season whose number
 /// `prefer` names, else the season of the server's on-deck episode (where the viewer left off),
-/// else the first. Matched by `Season::index`, the season NUMBER — never by list position: the
+/// else (Amber) the first season with something left to watch, else the first; Specials only when there
+/// is nothing else. Matched by `Season::index`, the season NUMBER — never by list position: the
 /// list can start at a Specials season 0 or skip a number. A number the list does not hold falls
 /// through to the next rule, so a stale preference or an on-deck from a season the server no
 /// longer lists degrades to the first season, as a show with no on-deck always did.
@@ -3714,6 +3712,8 @@ fn initial_season(seasons: &[Season], on_deck: Option<&Episode>, prefer: Option<
     prefer
         .and_then(position_of)
         .or_else(|| on_deck.and_then(|e| position_of(e.season)))
+        .or_else(|| seasons.iter().position(|s| s.index != 0 && !s.watched()))
+        .or_else(|| seasons.iter().position(|s| s.index != 0))
         .unwrap_or(0)
 }
 
@@ -6852,3 +6852,20 @@ mod alt_runtime_tests {
 #[cfg(test)]
 #[path = "metadata/captured_inputs_tests.rs"]
 mod captured_inputs_tests;
+
+/// Amber: the season a show opens on when nothing names one.
+#[cfg(test)]
+mod opening_season_tests {
+    use super::*;
+    fn s(index: i64, leaf: i64, viewed: i64) -> Season {
+        Season { rk: format!("s{index}"), index, leaf_count: leaf, viewed_leaf_count: viewed, title: String::new() }
+    }
+    #[test]
+    fn a_show_with_no_on_deck_opens_on_its_first_unfinished_season_and_never_on_specials() {
+        assert_eq!(initial_season(&[s(0, 5, 0), s(1, 8, 8), s(2, 8, 3)], None, None), 2);
+        assert_eq!(initial_season(&[s(0, 5, 0), s(1, 8, 0)], None, None), 1);
+        assert_eq!(initial_season(&[s(0, 5, 0), s(1, 8, 8)], None, None), 1, "finished: from the start, not the specials");
+        assert_eq!(initial_season(&[s(0, 5, 0)], None, None), 0, "only specials");
+        assert_eq!(initial_season(&[s(1, 8, 0), s(2, 8, 0)], None, Some(2)), 1, "a named season still wins");
+    }
+}

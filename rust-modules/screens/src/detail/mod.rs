@@ -305,6 +305,10 @@ pub struct DetailScreen {
     /// Where the page itself last seated the two strips, and whether the viewer has taken them
     /// over since ([`seat_strips`](Self::seat_strips)). Render state: not hashed, not in [`SHAPE`].
     strip_seat: StripSeat,
+    /// Amber: the episode (its rating key) the page was opened from, and the one the viewer last focused:
+    /// what [`Self::strip_target`] answers first.
+    opened_from: Option<String>,
+    strip_last: Option<String>,
     tab_scroll: Spring,
     /// The focused episode's pop spring and label-block lift (earned by the TEXT stop alone; the
     /// plate also shows for the still's pop — see `episodes::draw_cell`), keyed by episode so the
@@ -594,6 +598,8 @@ impl DetailScreen {
             episode_cells: episodes::Cells::new(),
             ep_want: EpWant::default(),
             strip_seat: StripSeat::default(),
+            opened_from: None,
+            strip_last: None,
             about_card_lift: TextLift::new(),
             about_lang_lift: TextLift::new(),
             related: Shelf::new(entry, *cards::Which::Related.style()),
@@ -814,6 +820,9 @@ impl DetailScreen {
     pub fn restore_episode(&mut self, spot: &Spot, episode: Option<&str>, meta: plx_data::metadata::MetadataView<'_>) {
         self.sync_keys(meta);
         self.return_pending = false;
+        if let Some(rk) = episode {
+            self.opened_from = Some(rk.to_owned());
+        }
         self.restore_intent = Some(RestoreIntent {
             spot: spot.clone(),
             episode: episode.map(str::to_owned),
@@ -850,7 +859,6 @@ impl DetailScreen {
             // for legacy focusprobe/trail serialization only and are not a second authority.
             saved_col: [0; plx_data::metadata::SPOT_SECTION_SLOTS],
             season: facts.season,
-            first_unwatched: false,
         }
     }
 
@@ -1362,12 +1370,6 @@ impl DetailScreen {
     /// and the restore waits for the page that holds it rather than seating somewhere else.
     fn episode_to_seat(d: &Detail, intent: &RestoreIntent) -> Option<usize> {
         let hint = (intent.spot.col.max(0) as usize).min(d.episodes.len().saturating_sub(1));
-        // Amber: opened from a season's poster, the first episode not yet watched (one begun counts)
-        if intent.spot.first_unwatched && intent.episode.is_none() {
-            if let Some(i) = (0..d.episodes.len()).find(|&i| d.episodes.get(i).is_some_and(|e| !e.watched)) {
-                return Some(i);
-            }
-        }
         match &intent.episode {
             Some(rk) => d.episodes.position(rk).or_else(|| {
                 if d.episodes.is_complete() {
@@ -1378,6 +1380,38 @@ impl DetailScreen {
             }),
             None => d.episodes.get(hint).map(|_| hint),
         }
+    }
+
+    /// Amber: **the episode the strip is about**, by its place in the loaded season: where the strip stands when
+    /// the page opens and where focus lands on entering it, whatever button or row it comes from. The one the
+    /// viewer last focused, else the one the page was opened from, else the on-deck episode (what Play starts),
+    /// else the first not yet watched, else the first. `true` when that place is known for certain: in a long
+    /// season the page holding it may not have landed, and the place is then the best guess of it.
+    fn strip_target(&self, d: &Detail) -> Option<(usize, bool)> {
+        let len = d.episodes.len();
+        if len == 0 { return None; }
+        let named = [&self.strip_last, &self.opened_from].into_iter().flatten().find_map(|rk| d.episodes.position(rk));
+        if let Some(i) = named { return Some((i, true)); }
+        let season = d.seasons.get(d.cur_season);
+        let guess = |i: i64| {
+            let i = (i.max(0) as usize).min(len - 1);
+            (i, d.episodes.get(i).is_some())
+        };
+        if let Some(e) = d.on_deck.as_ref().filter(|e| !e.watched && season.is_some_and(|s| s.index == e.season)) {
+            if let Some(i) = d.episodes.position(&e.rk) { return Some((i, true)); }
+            // The episode number stands in for its place. Final only once that page is in hand without the
+            // episode (numbering that has gaps), else the page's landing corrects it.
+            if !d.episodes.is_complete() { return Some(guess(e.index - 1)); }
+        }
+        if let Some(i) = (0..len).find(|&i| d.episodes.get(i).is_some_and(|e| !e.watched)) { return Some((i, true)); }
+        if !d.episodes.is_complete() { return Some(guess(season.map_or(0, |s| s.viewed_leaf_count))); }
+        Some((0, true))
+    }
+
+    /// The strip's episode as a focus stop: [`Self::strip_target`], or the nearest one that has landed.
+    fn strip_stop(&self, d: &Detail, row: episodes::Row) -> Option<u32> {
+        let i = d.episodes.nearest_loaded(self.strip_target(d)?.0)?;
+        episodes::elem(i, row)
     }
 
     /// Whether a restore onto a Related tail card waits for the window to open at its position:
@@ -1677,6 +1711,10 @@ impl<H: ContentLike + crate::registry::MetadataLike + PlayerLike> Focusable<H> f
                 match dir {
                     Dir::Left if i > 0 => Some(controls[i - 1].elem()),
                     Dir::Right if i + 1 < n => Some(controls[i + 1].elem()),
+                    // Amber: Down goes to the episodes, past the season tabs (one Up from them), from any button
+                    Dir::Down if !meta.season_loading() => {
+                        self.detail(meta).filter(|d| d.is_show).and_then(|d| self.strip_stop(d, episodes::Row::Still))
+                    }
                     _ => None,
                 }
             }
@@ -1946,10 +1984,8 @@ impl<H: ContentLike + crate::registry::MetadataLike + PlayerLike> Focusable<H> f
     }
 
     fn seat(&self, group: GroupId, from: Placed, cx: &Cx<'_, H>) -> FocusKey<u32> {
-        let measure = cx.measure;
         let meta = H::metadata(cx);
         let d = self.detail(meta);
-        let from_i = from.index.unwrap_or(0) as usize;
         let elem = if group == hero::HERO_GROUP {
             hero::HeroCtl::Play.elem()
         } else if group == season::SEASON_GROUP {
@@ -1961,26 +1997,12 @@ impl<H: ContentLike + crate::registry::MetadataLike + PlayerLike> Focusable<H> f
             let i = d.map(|d| d.cur_season.min(n.saturating_sub(1)));
             i.and_then(season::elem).unwrap_or(season::SEASON_ELEM_RANGE_START)
         } else if group == episodes::EPISODES_GROUP {
-            let n = d.map(|d| d.episodes.len()).unwrap_or(0);
-            let i = ui_cards::column_near_x(
-                from.rect.cx(),
-                plx_ui::consts::MARGIN_X,
-                episodes::W + episodes::GAP,
-                episodes::W,
-                self.episode_scroll.pos,
-                n,
-                from_i,
-            );
-            // column-from-x snaps to the nearest loaded index: a hole has no cell to seat on
-            let i = d.and_then(|d| d.episodes.nearest_loaded(i)).unwrap_or(i);
-            let row = if !AMBER && d.is_some_and(|d| {
-                from.rect.cy() > self.section_top_settled(2, d, measure) - self.scroll_target + self.block_h(2, d, measure)
-            }) {
-                episodes::Row::Text
-            } else {
-                episodes::Row::Still
-            };
-            episodes::elem(i, row).unwrap_or(episodes::EPISODES_ELEM_RANGE_START)
+            // Amber: the strip's own episode, never the column that happens to be under the row left
+            let below = !AMBER && d.is_some_and(|d| {
+                from.rect.cy() > self.section_top_settled(2, d, cx.measure) - self.scroll_target + self.block_h(2, d, cx.measure)
+            });
+            let row = if below { episodes::Row::Text } else { episodes::Row::Still };
+            d.and_then(|d| self.strip_stop(d, row)).unwrap_or(episodes::EPISODES_ELEM_RANGE_START)
         } else if group == extras::EXTRAS_GROUP {
             match d.and_then(|d| self.extras.seat::<H, _>(&self.cards(cards::Which::Extras, d), from)) {
                 Some(key) => return key,
@@ -3829,6 +3851,10 @@ impl DetailScreen {
         }
         let on_tab = matches!(focused, Some(Located::Season(_)));
         let on_episode = matches!(focused, Some(Located::Episode(..)));
+        if let Some(Located::Episode(i, _)) = focused {
+            self.strip_last = d.episodes.get(i).map(|e| e.rk.clone()).or(self.strip_last.take());
+        }
+        let target = self.strip_target(d);
         let seat = &mut self.strip_seat;
         if seat.season.as_deref() != Some(season.rk.as_str()) {
             // A first look with focus already on a strip, or a switch made with focus on the
@@ -3847,20 +3873,7 @@ impl DetailScreen {
             return;
         }
         let len = d.episodes.len();
-        let (target, done) = match d.on_deck.as_ref().filter(|e| e.season == season.index) {
-            None => (0.0, true),
-            Some(e) => match d.episodes.position(&e.rk) {
-                Some(i) => (episodes::seat_scroll(i, len), true),
-                None if len == 0 || d.episodes.is_complete() => (0.0, true),
-                None => {
-                    // Not on a page that has landed: the episode number is the best guess of its
-                    // place. Final only once the hint's own page is in hand without it (numbering
-                    // that has gaps), else the page's landing corrects it.
-                    let hint = ((e.index - 1).max(0) as usize).min(len - 1);
-                    (episodes::seat_scroll(hint, len), d.episodes.get(hint).is_some())
-                }
-            },
-        };
+        let (target, done) = target.map_or((0.0, true), |(i, done)| (episodes::seat_scroll(i, len), done));
         self.episode_scroll.jump(target);
         self.strip_seat.done = done;
     }

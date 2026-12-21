@@ -5434,8 +5434,19 @@ pub(crate) fn open_detail(
     open_detail_at(d, rig, sid, rk, spot, None, ret);
 }
 
-/// Amber: [`open_detail`] with the whole mount spot given: a season opened from its poster lands on
-/// the episode strip's first unwatched episode.
+/// Amber: the show page of an episode's card: the hero of its show, on its season, with Down leading to the episode.
+pub(crate) fn open_show_at_episode(
+    d: &mut Dispatcher<AppHost>, rig: &mut Bridge, mm: &plx_data::pms::PmsMovie,
+    ret: Option<ReturnState<u32, PageMemory>>,
+) {
+    let spot = plx_data::metadata::Spot {
+        season: (mm.season_index >= 0).then_some(i64::from(mm.season_index)),
+        ..Default::default()
+    };
+    open_detail_at(d, rig, mm.sid, &mm.show_rk, spot, Some(mm.rk.clone()), ret);
+}
+
+/// Amber: [`open_detail`] with the whole mount spot given, and the episode the page was opened from.
 pub(crate) fn open_detail_at(
     d: &mut Dispatcher<AppHost>, rig: &mut Bridge,
     sid: plx_plex::plex::ServerId, rk: &str, spot: plx_data::metadata::Spot, episode: Option<String>,

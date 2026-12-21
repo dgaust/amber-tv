@@ -2263,7 +2263,8 @@ pub struct DetailSeed {
     pub sid: plx_plex::plex::ServerId,
     pub rk: String,
     pub spot: plx_data::metadata::Spot,
-    /// Amber: an episode (its rating key) the page opens focused on, in the season the spot names.
+    /// Amber: the episode (its rating key) the page was opened from, in the season the spot names: what Down from
+    /// the hero lands on, or the focus itself when the spot is on the strip.
     pub episode: Option<String>,
 }
 

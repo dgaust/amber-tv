@@ -463,21 +463,13 @@ pub(crate) unsafe fn activate_card(
                     sid, expect, (mm.kind == 2).then_some(mm.season_index as i64), hud_ms, now));
             }
         }
-    } else if mm.kind == 2 && mm.leaf_count != Some(1) {
-        // season: open the SHOW page with that season selected; a season of several episodes opens on the
-        // first one not yet watched (Recently Added shows a season for a batch of new episodes)
-        let spot = plx_data::metadata::Spot {
-            season: Some(i64::from(mm.season_index)),
-            section: 2,
-            first_unwatched: true,
-            ..Default::default()
-        };
-        super::bridge::open_detail_at(pages, bridge, mm.sid, &mm.show_rk, spot, None, ret.take());
-    } else if (mm.kind == 2 || mm.kind == 3) && !mm.show_rk.is_empty() && mm.season_index != plx_data::pms::SEASON_UNKNOWN {
-        // Amber: a SINGLE new item on a shelf (an episode, or a season holding just the one) opens its SHOW on that
-        // season exactly as a Continue Watching card does: focus stays on the hero, and the page is not scrolled down
-        // to the episode list. (A batch, above, is what lands on the strip.)
+    } else if mm.kind == 2 {
+        // season: the SHOW page with that season selected. Amber: focus is on the hero however many episodes are
+        // new, and Down goes to the first one not yet watched (`DetailScreen::strip_target`).
         super::bridge::open_detail(pages, bridge, mm.sid, &mm.show_rk, Some(mm.season_index), ret.take());
+    } else if mm.kind == 3 && !mm.show_rk.is_empty() && mm.season_index != plx_data::pms::SEASON_UNKNOWN {
+        // Amber: an episode opens its SHOW on that season, the same way: the hero, and Down goes to this episode.
+        super::bridge::open_show_at_episode(pages, bridge, mm, ret.take());
     } else if mm.kind == 3 {
         // **An episode opens its OWN page**, which is the same page the card menu's "Go to Episode"
         // opens (`Action::GoToItem`) — `detail.rs` serves leaves. It used to open the SHOW's page
@@ -527,8 +519,7 @@ pub(crate) unsafe fn activate_deck_card(
     now: u32,
 ) {
     if deck_press_opens_show(mm, from_deck, want_play) {
-        super::bridge::open_detail(pages, bridge, mm.sid, &mm.show_rk,
-            (mm.season_index > 0).then_some(mm.season_index), ret.take());
+        super::bridge::open_show_at_episode(pages, bridge, mm, ret.take());
         return;
     }
     activate_card(ps, pa, mm, want_play, hud_ms, ret, pages, bridge, menu_play_await, now);

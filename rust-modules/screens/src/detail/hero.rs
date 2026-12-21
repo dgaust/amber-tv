@@ -136,7 +136,7 @@ pub enum HeroCtl {
     More,
     /// Amber: the whole synopsis (`about_panel`), present only while the hero's three lines cut it.
     About,
-    /// Amber: the Shuffle disc, on a show's page only, right after Play; icon only, like the bookmark.
+    /// Amber: the Shuffle disc, on a show's page only, right after Play; it unfurls like every other verb.
     Shuffle,
 }
 
@@ -403,6 +403,9 @@ pub fn disc_verb(ctl: HeroCtl, name_episode: bool) -> Option<(usize, &'static CS
         (HeroCtl::MarkUnwatched, true) => Some((2, mark_episode_unwatched_label())),
         (HeroCtl::Version, _) => Some((3, play_version_label())),
         (HeroCtl::GoToShow, _) => Some((4, go_to_show_label())),
+        (HeroCtl::Shuffle, _) => Some((5, c"Shuffle")),
+        (HeroCtl::More, _) => Some((6, c"More")),
+        (HeroCtl::About, _) => Some((7, c"About")),
         _ => None,
     }
 }
@@ -465,11 +468,14 @@ fn control_widths(set: HeroSet, cw: HeroWidths) -> ([f32; MAX_CTLS], usize) {
             HeroCtl::Alt => cw.alt,
             HeroCtl::Restart => cw.disc[0],
             // no verb to unfurl: a circle at every instant
-            HeroCtl::Watchlist | HeroCtl::More | HeroCtl::About | HeroCtl::Shuffle => CD,
+            HeroCtl::Watchlist => CD,
             HeroCtl::Trailer => cw.disc[1],
             HeroCtl::MarkWatched | HeroCtl::MarkUnwatched => cw.disc[2],
             HeroCtl::Version => cw.disc[3],
             HeroCtl::GoToShow => cw.disc[4],
+            HeroCtl::Shuffle => cw.disc[5],
+            HeroCtl::More => cw.disc[6],
+            HeroCtl::About => cw.disc[7],
         };
     }
     (widths, n)
@@ -1168,7 +1174,7 @@ mod tests {
     /// the unfurl budget. A set's logical order and its measured width order must agree.
     #[test]
     fn the_row_geometry_uses_shared_spacing_for_every_control_set() {
-        let cw = HeroWidths { pill: 211.0, alt: 263.0, disc: [57.0, 61.0, 67.0, 71.0, 73.0] };
+        let cw = HeroWidths { pill: 211.0, alt: 263.0, disc: [57.0, 61.0, 67.0, 71.0, 73.0, 79.0, 83.0, 89.0] };
         for restart in [false, true] {
             for alt in [false, true] {
                 for trailer in [false, true] {
@@ -1180,10 +1186,13 @@ mod tests {
                             HeroCtl::Alt => cw.alt,
                             HeroCtl::Restart => cw.disc[0],
                             HeroCtl::Trailer => cw.disc[1],
-                            HeroCtl::Watchlist | HeroCtl::More | HeroCtl::About | HeroCtl::Shuffle => CD,
+                            HeroCtl::Watchlist => CD,
                             HeroCtl::MarkWatched | HeroCtl::MarkUnwatched => cw.disc[2],
                             HeroCtl::Version => cw.disc[3],
                             HeroCtl::GoToShow => cw.disc[4],
+            HeroCtl::Shuffle => cw.disc[5],
+            HeroCtl::More => cw.disc[6],
+            HeroCtl::About => cw.disc[7],
                         }).collect();
                         for i in 0..=n + 1 {
                             let got = hero_btn_rect_at(set, i, 13.0, cw);
@@ -1660,7 +1669,7 @@ mod tests {
         let widths = HeroWidths {
             pill: 210.0,
             alt: 300.0,
-            disc: [90.0, 120.0, 120.0, 150.0, 160.0],
+            disc: [90.0, 120.0, 120.0, 150.0, 160.0, 110.0, 100.0, 100.0],
         };
         let (controls, n) = hero_ctls(set);
         for i in 1..n {
@@ -1686,24 +1695,24 @@ mod tests {
                             let set = HeroSet { about: false, shuffle: false, version, go_show, ..set_full(restart, alt, mark, trailer) };
                             let (_, n) = hero_ctls(set);
                             for labels in [
-                                [10.0, 12.0, 12.0, 11.0, 10.0],
-                                [201.0, 80.0, 316.0, 150.0, 132.0],
-                                [400.0, 400.0, 400.0, 400.0, 400.0],
-                                [900.0, 40.0, 40.0, 40.0, 40.0],
-                                [40.0, 40.0, 40.0, 900.0, 40.0],
-                                [40.0, 40.0, 40.0, 40.0, 900.0],
+                                [10.0, 12.0, 12.0, 11.0, 10.0, 0.0, 0.0, 0.0],
+                                [201.0, 80.0, 316.0, 150.0, 132.0, 0.0, 0.0, 0.0],
+                                [400.0, 400.0, 400.0, 400.0, 400.0, 0.0, 0.0, 0.0],
+                                [900.0, 40.0, 40.0, 40.0, 40.0, 0.0, 0.0, 0.0],
+                                [40.0, 40.0, 40.0, 900.0, 40.0, 0.0, 0.0, 0.0],
+                                [40.0, 40.0, 40.0, 40.0, 900.0, 0.0, 0.0, 0.0],
                             ] {
-                                for e in [0.0_f32, 0.25, 0.5, 0.75, 1.0] {
+                                for e in [0.0_f32, 0.25, 0.5, 0.75, 1.0, 0.0, 0.0, 0.0] {
                                     for unfurl in [
-                                        [e, 0.0, 1.0 - e, 0.0, 0.0],
-                                        [1.0 - e, 0.0, e, 0.0, 0.0],
-                                        [e, e, 0.0, 0.0, 0.0],
-                                        [0.0, e, e, 0.0, 0.0],
-                                        [0.0, 0.0, 1.0 - e, e, 0.0],
-                                        [1.0 - e, 0.0, 0.0, e, 0.0],
-                                        [e, e, e, e, e],
-                                        [0.0, 0.0, 0.0, 0.0, e],
-                                        [0.0, 0.0, 0.0, 0.0, 1.0 - e],
+                                        [e, 0.0, 1.0 - e, 0.0, 0.0, 0.0, 0.0, 0.0],
+                                        [1.0 - e, 0.0, e, 0.0, 0.0, 0.0, 0.0, 0.0],
+                                        [e, e, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                                        [0.0, e, e, 0.0, 0.0, 0.0, 0.0, 0.0],
+                                        [0.0, 0.0, 1.0 - e, e, 0.0, 0.0, 0.0, 0.0],
+                                        [1.0 - e, 0.0, 0.0, e, 0.0, 0.0, 0.0, 0.0],
+                                        [e, e, e, e, e, 0.0, 0.0, 0.0],
+                                        [0.0, 0.0, 0.0, 0.0, e, 0.0, 0.0, 0.0],
+                                        [0.0, 0.0, 0.0, 0.0, 1.0 - e, 0.0, 0.0, 0.0],
                                     ] {
                                         let disc = disc_caps_at(set, PW + 62.0, 340.0, unfurl, labels);
                                         let last = hero_btn_rect_at(
@@ -2182,17 +2191,17 @@ mod tests {
     }
 }
 
-/// Amber: the Shuffle disc stands right after Play, icon only (a circle, never unfurled).
+/// Amber: the Shuffle disc stands right after Play and names itself on focus.
 #[cfg(test)]
 mod shuffle_tests {
     use super::*;
 
     #[test]
-    fn the_shuffle_disc_follows_play_and_is_an_icon_only_circle() {
+    fn the_shuffle_disc_follows_play_and_names_itself_on_focus() {
         let set = HeroSet { shuffle: true, watchlist: true, ..Default::default() };
         let (v, n) = hero_ctls(set);
         assert_eq!(&v[..3.min(n)], &[HeroCtl::Play, HeroCtl::Shuffle, HeroCtl::Watchlist]);
-        assert_eq!(disc_verb(HeroCtl::Shuffle, false), None, "no verb to unfurl");
+        assert_eq!(disc_verb(HeroCtl::Shuffle, false), Some((5, c"Shuffle")));
         assert_eq!(HeroCtl::of_elem(ELEM_SHUFFLE), Some(HeroCtl::Shuffle));
         let without = hero_ctls(HeroSet { watchlist: true, ..Default::default() });
         assert!(!without.0[..without.1].contains(&HeroCtl::Shuffle));
@@ -2204,5 +2213,28 @@ mod shuffle_tests {
             alt: true, more: true, about: true, mark: PosterMark::None };
         let (_, n) = hero_ctls(set);
         assert!(n <= MAX_CTLS);
+    }
+
+    /// A show's fullest row, whichever disc has focus and in every language, stays clear of the People column; and
+    /// Shuffle, the one a viewer goes looking for, always has the room to say what it is.
+    #[test]
+    fn a_shows_row_names_shuffle_and_never_crosses_the_people_column() {
+        use plx_platform::i18n::{language_on_this_thread_for_test, SHIPPED};
+        let measure = plx_base::fontcov::advances::ShippedMeasure;
+        for lang in SHIPPED {
+            let _lang = language_on_this_thread_for_test(lang);
+            for full in [false, true] {
+                let set = HeroSet { shuffle: true, watchlist: true, more: true, restart: full, about: full, version: full, ..Default::default() };
+                let (_, n) = hero_ctls(set);
+                for slot in 0..DISCS {
+                    let mut unfurl = [0.0; DISCS];
+                    unfurl[slot] = 1.0;
+                    let w = hero_widths(&measure, set, set.restart, unfurl, true);
+                    let last = hero_btn_rect_at(set, n - 1, 0.0, w);
+                    assert!(last.x + last.w <= FACTS_R + 0.01, "{lang:?} full={full} slot={slot}");
+                    if slot == 5 { assert!(w.disc[5] > CD, "{lang:?} full={full}: Shuffle stays unnamed"); }
+                }
+            }
+        }
     }
 }

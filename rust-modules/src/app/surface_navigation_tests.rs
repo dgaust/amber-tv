@@ -1739,11 +1739,11 @@ fn activating_a_deck_episode_seeds_the_show_page_on_its_season_and_a_discovery_o
     }
 }
 
-/// **A single new episode on Recently Added opens its show the way Continue Watching does**: the show's page on that
-/// episode's season with focus on the hero, the page not scrolled down to the episode list. A season of several new
-/// episodes still lands on the strip's first unwatched one; a season holding just the one episode is a single item too.
+/// **Every TV card on a shelf opens its show the same way**: the show's page on the card's season with focus on the
+/// hero, one new episode or many (owner, 2026-12-22). An episode card names itself, so Down lands on it; a season
+/// names none, and Down lands on the page's own answer (`DetailScreen::strip_target`).
 #[test]
-fn a_single_recently_added_item_opens_its_show_on_the_hero_and_a_batch_lands_on_the_episode_strip() {
+fn every_recently_added_and_continue_watching_tv_card_opens_its_show_on_the_hero() {
     let _g = plx_base::testlock::serial();
     let mut ps = plx_media::route::PlaybackSession::default();
     let mt = unsafe { plx_base::task::MainThread::assume() };
@@ -1759,24 +1759,23 @@ fn a_single_recently_added_item_opens_its_show_on_the_hero_and_a_batch_lands_on_
         mm.leaf_count = leaves;
         mm
     };
-    // (the card, the page rk, the section its focus lands in, first-unwatched landing)
-    for (name, mm, section, first_unwatched) in [
-        ("a single new episode", item(3, None), 0, false),
-        ("a season of one episode", item(2, Some(1)), 0, false),
-        ("a season of several new episodes", item(2, Some(8)), 2, true),
+    for (name, mm, from_deck, episode) in [
+        ("a single new episode", item(3, None), false, Some("ep-55")),
+        ("a season of one episode", item(2, Some(1)), false, None),
+        ("a season of several new episodes", item(2, Some(8)), false, None),
+        ("a Continue Watching episode", item(3, None), true, Some("ep-55")),
     ] {
         let mut d = Dispatcher::<AppHost>::new();
         let mut rig = Bridge::for_test(|| 0);
         frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
         unsafe {
-            crate::app::input::activate_deck_card(&mut ps, &mut pa, &mm, false, false, 0, None,
+            crate::app::input::activate_deck_card(&mut ps, &mut pa, &mm, from_deck, false, 0, None,
                 &mut d, &mut rig, &mut wait, 0);
         }
         let seed = rig.mounter.seed.as_ref().expect("a detail page was opened");
         assert_eq!(seed.rk, "show-7", "{name}: the show's page");
         assert_eq!(seed.spot.season, Some(3), "{name}: on the card's season");
-        assert_eq!(seed.spot.section, section, "{name}: focus section");
-        assert_eq!(seed.spot.first_unwatched, first_unwatched, "{name}: first-unwatched landing");
-        assert!(seed.episode.is_none(), "{name}: no episode strip focus requested");
+        assert_eq!(seed.spot.section, 0, "{name}: focus stays on the hero");
+        assert_eq!(seed.episode.as_deref(), episode, "{name}: the episode Down lands on");
     }
 }

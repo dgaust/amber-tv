@@ -434,6 +434,12 @@ fn build_card(
     // same container the shelf was built from) AND for a container, whose three states are already
     // on the row as the `unwatched`/`watched` PAIR (`pms::parse_item`: a show is "neither" exactly
     // while some of its leaves are viewed and some are not).
+    // Amber: a show or season card shuffles from its menu too, with the words the page's own Shuffle menu uses
+    let sec = sec
+        .item_if(m.kind == 1, ItemRow::ShuffleShow, RowKind::Button, Action::Shuffle(m.rk.clone()),
+            Row::new("Shuffle Show").licon(Icon::Shuffle))
+        .item_if(m.kind == 2, ItemRow::ShuffleSeason, RowKind::Button, Action::Shuffle(m.rk.clone()),
+            Row::new("Shuffle Season").licon(Icon::Shuffle));
     let mut sec = state_rows(
         sec,
         &m.rk,
@@ -625,7 +631,10 @@ fn build_catalog(
 /// from its beginning is what the first episode's own tile does, exactly and visibly. So
 /// `leaf: false` — the same flag [`build`] passes for a show, for the same reason.
 fn build_season(rk: &str, mark: PosterMark, face: Option<&watchlist::Face>) -> ItemForm {
-    let sec = state_rows(FormSection::new(""), rk, mark, false, false, None, "");
+    // Amber: Shuffle first, so the season tab's menu opens on it
+    let sec = FormSection::new("").item(ItemRow::ShuffleSeason, RowKind::Button, Action::Shuffle(rk.to_string()),
+        Row::new("Shuffle Season").licon(Icon::Shuffle));
+    let sec = state_rows(sec, rk, mark, false, false, None, "");
     Form::new().section(watchlist::push_face(sec, face))
 }
 
@@ -1396,7 +1405,7 @@ mod tests {
         let menu = build(&item(1, PosterMark::InProgress), false);
         assert_eq!(
             labels(&menu),
-            ["Go to Show", "—", "Mark as Watched", "Mark as Unwatched"]
+            ["Go to Show", "—", "Shuffle Show", "Mark as Watched", "Mark as Unwatched"]
         );
         assert_eq!(
             menu.action(ItemRow::MarkWatched).watch_write(),
@@ -1410,7 +1419,7 @@ mod tests {
         // a show whose every leaf is seen is DONE, and offering to mark it watched again was the
         // old row set's other wrong answer (it read `!unwatched`, which cannot tell the two apart)
         let menu = build(&item(1, PosterMark::Watched), false);
-        assert_eq!(labels(&menu), ["Go to Show", "—", "Mark as Unwatched"]);
+        assert_eq!(labels(&menu), ["Go to Show", "—", "Shuffle Show", "Mark as Unwatched"]);
         // …and one nobody has opened offers only the way forward
         let menu = build(&item(1, PosterMark::None), false);
         assert_eq!(labels(&menu), ["Go to Show", "—", "Mark as Watched"]);
@@ -1433,7 +1442,7 @@ mod tests {
         let mut s = item(2, PosterMark::None);
         s.show_rk.clear();
         let menu = build(&s, false);
-        assert_eq!(labels(&menu), ["Mark as Watched"]);
+        assert_eq!(labels(&menu), ["Shuffle Season", "Mark as Watched"]);
     }
 
     /// **Remove from Continue Watching** is gated on the SHELF, not on the item: only a card that
@@ -1519,7 +1528,7 @@ mod tests {
 
     /// **A menu never opens with its focus on a destructive action.** *Mark as Unwatched* throws the
     /// watch record away (and propagates to the other copies), so a watched episode's menu opens on
-    /// *Play from Start*; a watched season, whose one row it is, still opens on it. *Remove from
+    /// *Play from Start*; a season's menu opens on *Shuffle Season*. *Remove from
     /// Deck* is last in the shelf menu and is tagged too, so no reorder can make it the opening row.
     #[test]
     fn a_menu_never_opens_on_a_destructive_row() {
@@ -1530,7 +1539,7 @@ mod tests {
         assert!(matches!(opening(build_episode("77", PosterMark::Watched)),
             Action::PlayFromStart(_)), "a watched episode opened on Mark as Unwatched");
         assert!(matches!(opening(build_season("78", PosterMark::Watched)),
-            Action::MarkUnwatched(_)), "the only row is the one on offer");
+            Action::Shuffle(_)), "a watched season's menu opens on Shuffle, never on Mark as Unwatched");
         assert!(matches!(opening(build_episode("79", PosterMark::None)),
             Action::MarkWatched(_)));
         let menu = build(&item(3, PosterMark::None), true);
@@ -1640,17 +1649,17 @@ mod tests {
             |extra: &str| format!(r#"{{"ratingKey":"14","type":"show","leafCount":10{extra}}}"#);
         assert_eq!(
             set(&show("")),
-            ["Go to Show", "—", "Mark as Watched"],
+            ["Go to Show", "—", "Shuffle Show", "Mark as Watched"],
             "no leaf viewed"
         );
         assert_eq!(
             set(&show(r#","viewedLeafCount":3"#)),
-            ["Go to Show", "—", "Mark as Watched", "Mark as Unwatched"],
+            ["Go to Show", "—", "Shuffle Show", "Mark as Watched", "Mark as Unwatched"],
             "3 of 10: neither watched nor unwatched, so BOTH verbs — the case `viewCount > 0` misses"
         );
         assert_eq!(
             set(&show(r#","viewedLeafCount":10"#)),
-            ["Go to Show", "—", "Mark as Unwatched"],
+            ["Go to Show", "—", "Shuffle Show", "Mark as Unwatched"],
             "all 10"
         );
 

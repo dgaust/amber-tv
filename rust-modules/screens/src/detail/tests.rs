@@ -183,7 +183,7 @@ pub(super) fn bare_held(sid: ServerId, rk: &str) -> DetailScreen {
         tab_scroll: Spring::at(0.0),
         episode_cells: episodes::Cells::new(),
             ep_want: Default::default(),
-            strip_seat: Default::default(),
+            strip_seat: Default::default(), opened_from: None, strip_last: None,
         about_card_lift: plx_ui::text_lift::TextLift::new(),
         about_lang_lift: plx_ui::text_lift::TextLift::new(),
         related: plx_ui::cards::Shelf::new(EntryId(7), plx_ui::cards::RowStyle::HOME),
@@ -335,7 +335,7 @@ fn logical_hash_names_the_full_restore_target() {
         ep_text: true,
         saved_col: [0, 1, 2, 3, 4, 5, 0, 0],
         season: Some(2),
-     first_unwatched: false,};
+     };
     let right = left.clone();
     left.col = 0;
     a.restore_episode(&left, Some("e1"), test_store().view());
@@ -1554,7 +1554,7 @@ fn a_pointer_lands_on_the_capsule_the_unfurl_drew() {
     let index = hero::watch_index(set).unwrap();
     assert_eq!(hero::ctl_at(set, index - 1), Some(hero::HeroCtl::Restart));
     for unfurl in [0.2, 0.6, 1.0] {
-        let disc = hero::disc_caps_at(set, 230.0, 0.0, [0.0, 0.0, unfurl, 0.0, 0.0], [201.0, 0.0, 267.0, 0.0, 0.0]);
+        let disc = hero::disc_caps_at(set, 230.0, 0.0, [0.0, 0.0, unfurl, 0.0, 0.0, 0.0, 0.0, 0.0], [201.0, 0.0, 267.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
         let widths = hero::HeroWidths {
             pill: 230.0,
             alt: 0.0,
@@ -1626,12 +1626,12 @@ fn hero_action_row_hit_matches_the_drawn_controls_at_every_set_size() {
                     assert_eq!(n, 3 + usize::from(restart) + usize::from(alt));
                     sizes.insert(n);
                     for unfurl in [
-                        [0.0, 0.0, 0.0, 0.0, 0.0],
-                        [0.0, 0.0, 1.0, 0.0, 0.0],
-                        [0.0, 1.0, 0.0, 0.0, 0.0],
-                        [0.3, 0.0, 0.7, 0.0, 0.0],
-                        [1.0, 0.0, 0.0, 0.0, 0.0],
-                        [0.0, 1.0, 1.0, 0.0, 0.0],
+                        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                        [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                        [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                        [0.3, 0.0, 0.7, 0.0, 0.0, 0.0, 0.0, 0.0],
+                        [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                        [0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0],
                     ] {
                         screen.disc_unfurl = unfurl.map(Spring::at);
                         for scroll in [0.0, 48.0] {
@@ -5029,6 +5029,76 @@ fn a_long_seasons_on_deck_episode_is_seated_by_hint_then_corrected_when_its_page
         assert_eq!(screen.episode_scroll.pos, episodes::seat_scroll(99, total));
         clear();
     }
+}
+
+// ---- Down from the hero: one rule, whichever button and whichever way in -----------------------
+
+/// The episode (its rating key) Down lands on from hero control `ctl`.
+fn down_from(screen: &mut DetailScreen, ctl: u32) -> Option<String> {
+    screen.sync_keys(test_store().view());
+    let measure = plx_ui::fixture::FixtureMeasure;
+    let context = cx(&measure, Some(ctl));
+    let key = FocusKey { entry: screen.entry, elem: ctl };
+    match Focusable::<TestHost>::neighbour(screen, key, Dir::Down, &context) {
+        Step::Move(to) => match screen.locate(to.elem, test_store().view()) {
+            Some(Located::Episode(i, episodes::Row::Still)) => screen.detail(test_store().view())?.episodes.get(i).map(|e| e.rk.clone()),
+            _ => None,
+        },
+        Step::Edge => None,
+    }
+}
+
+/// Season of ten with the first `watched` episodes watched and no on-deck episode.
+fn part_watched(watched: usize) -> Detail {
+    let mut d = deck_show(3, 1, 10, None);
+    d.episodes = plx_data::metadata::EpisodeList::with_total(10);
+    d.episodes.set_page(0, episode_rows(10, 0).into_iter().enumerate()
+        .map(|(i, e)| plx_data::metadata::Episode { watched: i < watched, ..e }).collect());
+    d
+}
+
+/// Which button had focus used to decide the episode (the nearest column under it).
+#[test]
+fn down_from_any_hero_button_lands_on_the_first_unwatched_episode() {
+    let _guard = install(part_watched(4));
+    let mut screen = bare(&_guard, ServerId::UNSET, "show");
+    for ctl in [hero::ELEM_PLAY, hero::ELEM_SHUFFLE, hero::ELEM_MARK_WATCHED] {
+        assert_eq!(down_from(&mut screen, ctl).as_deref(), Some("e4"), "control {ctl}");
+    }
+    tick_page(&mut screen, Some(hero::ELEM_PLAY), 0);
+    assert_eq!(screen.episode_scroll.pos, episodes::seat_scroll(4, 10), "the strip already stands there");
+    clear();
+}
+
+/// The episode Play resumes wins over an earlier one that was skipped; a finished season starts at its first.
+#[test]
+fn down_prefers_the_on_deck_episode_and_a_finished_season_starts_at_its_first() {
+    let mut d = part_watched(2);
+    d.on_deck = Some(plx_data::metadata::Episode { season: 2, resume_ms: 60_000, ..episode("e6", 7) });
+    let _guard = install(d);
+    let mut screen = bare(&_guard, ServerId::UNSET, "show");
+    assert_eq!(down_from(&mut screen, hero::ELEM_PLAY).as_deref(), Some("e6"));
+    clear();
+    drop(_guard);
+    let _guard = install(part_watched(10));
+    let mut screen = bare(&_guard, ServerId::UNSET, "show");
+    assert_eq!(down_from(&mut screen, hero::ELEM_PLAY).as_deref(), Some("e0"));
+    clear();
+}
+
+/// Opened from an episode's own card, Down lands on that episode; once the viewer has moved along the strip it
+/// comes back to where they were.
+#[test]
+fn down_lands_on_the_episode_the_page_was_opened_from_then_on_the_one_last_focused() {
+    let _guard = install(part_watched(4));
+    let mut screen = bare(&_guard, ServerId::UNSET, "show");
+    screen.restore_episode(&Spot { season: Some(2), ..Spot::default() }, Some("e8"), test_store().view());
+    assert_eq!(down_from(&mut screen, hero::ELEM_PLAY).as_deref(), Some("e8"));
+    screen.restore_intent = None;
+    tick_page(&mut screen, Some(episodes::elem(5, episodes::Row::Still).unwrap()), 0);
+    tick_page(&mut screen, Some(hero::ELEM_PLAY), 16);
+    assert_eq!(down_from(&mut screen, hero::ELEM_PLAY).as_deref(), Some("e5"));
+    clear();
 }
 
 // ---- A short Related head: the row that paints pending cells asks for them -------------------
