@@ -6,6 +6,11 @@
 //! answered (or until [`MAX_MS`], or until it is clear Home has nothing to wait for), so the splash stays up and Home
 //! arrives complete, fading in (its arrival animation).
 //!
+//! The pictures are the one thing the answers cannot cover: Home asks for them only when it is DRAWN, at their real
+//! places, and they are uploaded only by a drawn frame. So once the answers stand the hold goes to [`Phase::Warm`]:
+//! frames are drawn, so the art is requested and uploaded, but not swapped, so the splash stays up until the hero
+//! backdrop and the first row's posters are in (or [`ART_MAX_MS`] passes).
+//!
 //! This is only the decision; `run.rs` asks it before taking the frame's damage, so a held frame loses none.
 
 /// The longest the splash is kept. A slow or unreachable server must not hold the television on a logo.
@@ -15,6 +20,23 @@ pub(crate) const MAX_MS: u64 = 6_000;
 pub(crate) const NOT_ASKED_MS: u64 = 1_500;
 /// Frames the answers must all stand for before the frame is shown: the rows they make are built on the frame after.
 const STEADY_FRAMES: u32 = 3;
+/// The longest the splash is kept for the PICTURES once everything else has answered. The art is mostly on the
+/// television's disk, so this is a few hundred ms in practice; a slow server must not hold the logo for its posters.
+pub(crate) const ART_MAX_MS: u64 = 800;
+/// Unseen frames drawn before the art may be called in: the first ones are what ask for it, and a source that has
+/// not been asked reports itself idle.
+const WARM_MIN_FRAMES: u32 = 3;
+
+/// What the window does with this frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Phase {
+    /// Draw nothing: the answers are still coming.
+    Hold,
+    /// Draw, upload and ask for the pictures, but do not swap: the splash stays up.
+    Warm,
+    /// Show it.
+    Show,
+}
 
 /// What Home waits for, as the app reports it this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -27,6 +49,8 @@ pub(crate) struct Answers {
     pub music_settled: bool,
     /// The On Now row is decided (the guide answered, or the last run's copy is up).
     pub live_settled: bool,
+    /// Every picture the drawn frames asked for is in (nothing left to fetch, decode or upload).
+    pub art_settled: bool,
 }
 
 impl Answers {
@@ -39,27 +63,48 @@ pub(crate) struct StartupHold {
     began: Option<u64>,
     steady: u32,
     released: bool,
+    /// The clock when the answers first stood and the unseen frames began.
+    warm_began: Option<u64>,
+    /// Unseen frames drawn so far.
+    warm_frames: u32,
 }
 
 impl StartupHold {
-    pub(crate) const fn new() -> Self { Self { began: None, steady: 0, released: false } }
+    pub(crate) const fn new() -> Self { Self { began: None, steady: 0, released: false, warm_began: None, warm_frames: 0 } }
 
     /// Is the first frame still to be withheld at `now_ms`? Once it answers `false` it never answers `true` again.
     pub(crate) fn holding(&mut self, now_ms: u64, answers: Answers) -> bool {
-        if self.released { return false; }
+        self.phase(now_ms, answers) != Phase::Show
+    }
+
+    /// What to do with this frame: nothing, draw it unseen, or show it. Once it answers [`Phase::Show`] it never
+    /// answers anything else again.
+    pub(crate) fn phase(&mut self, now_ms: u64, answers: Answers) -> Phase {
+        if self.released { return Phase::Show; }
         let began = *self.began.get_or_insert(now_ms);
         let waited = now_ms.saturating_sub(began);
         self.steady = if answers.complete() { self.steady + 1 } else { 0 };
-        let done = self.steady >= STEADY_FRAMES
-            || waited >= MAX_MS
-            || (!answers.hubs_asked && waited >= NOT_ASKED_MS);
-        if done { self.released = true; }
-        !done
+        if self.steady >= STEADY_FRAMES {
+            // Everything but the pictures has answered: draw, unseen, until they are in.
+            let warm_began = *self.warm_began.get_or_insert(now_ms);
+            self.warm_frames += 1;
+            let in_time = now_ms.saturating_sub(warm_began) < ART_MAX_MS;
+            if (self.warm_frames >= WARM_MIN_FRAMES && answers.art_settled) || !in_time {
+                self.released = true;
+                return Phase::Show;
+            }
+            return Phase::Warm;
+        }
+        self.warm_began = None;
+        self.warm_frames = 0;
+        let done = waited >= MAX_MS || (!answers.hubs_asked && waited >= NOT_ASKED_MS);
+        if done { self.released = true; return Phase::Show; }
+        Phase::Hold
     }
 
     /// A hold that has already let go: the test rigs, whose frames are all wanted at once.
     #[cfg(all(test, feature = "hostsim", feature = "play-feed"))]
-    pub(crate) const fn off() -> Self { Self { began: None, steady: 0, released: true } }
+    pub(crate) const fn off() -> Self { Self { began: None, steady: 0, released: true, warm_began: None, warm_frames: 0 } }
 
     /// Has the hold let go (the first frame may be shown)?
     pub(crate) fn released(&self) -> bool { self.released }
@@ -69,18 +114,59 @@ impl StartupHold {
 mod tests {
     use super::*;
 
-    const ALL: Answers = Answers { hubs_asked: true, hubs_landed: true, music_settled: true, live_settled: true };
+    const ALL: Answers = Answers { hubs_asked: true, hubs_landed: true, music_settled: true, live_settled: true, art_settled: true };
 
     #[test]
     fn the_first_frame_waits_for_every_answer_and_then_for_them_to_stand() {
         let mut hold = StartupHold::new();
         let mut now = 0;
-        let partial = Answers { hubs_asked: true, hubs_landed: true, music_settled: false, live_settled: true };
+        let partial = Answers { hubs_asked: true, hubs_landed: true, music_settled: false, live_settled: true, art_settled: true };
         for _ in 0..100 { now += 16; assert!(hold.holding(now, partial), "the albums row is not decided: the splash stays"); }
         assert!(hold.holding(now + 16, ALL) && hold.holding(now + 32, ALL), "the answers must stand for a few frames");
-        assert!(!hold.holding(now + 48, ALL), "then the frame is shown");
+        // …then a few frames are drawn unseen so the pictures are asked for, and the first one after is shown
+        assert!(hold.holding(now + 48, ALL) && hold.holding(now + 64, ALL), "unseen frames ask for the art");
+        assert!(!hold.holding(now + 80, ALL), "then the frame is shown");
         assert!(hold.released());
-        assert!(!hold.holding(now + 64, partial), "and never held again");
+        assert!(!hold.holding(now + 96, partial), "and never held again");
+    }
+
+
+    /// Everything but the art has answered: the frames are drawn (so the pictures are requested at
+    /// their real places and uploaded) but not shown.
+    const ART_PENDING: Answers = Answers { art_settled: false, ..ALL };
+
+    #[test]
+    fn once_the_answers_stand_the_hold_draws_unseen_frames_until_the_art_is_in() {
+        let mut hold = StartupHold::new();
+        let mut now = 0;
+        let mut phases = Vec::new();
+        for _ in 0..4 { now += 16; phases.push(hold.phase(now, ART_PENDING)); }
+        assert_eq!(&phases[..2], &[Phase::Hold, Phase::Hold], "the answers must stand first");
+        assert!(phases[2..].iter().all(|p| *p == Phase::Warm), "then frames are drawn but not shown: {phases:?}");
+        assert!(!hold.released());
+        // the art arrives: the frame is shown, and never withheld again
+        for _ in 0..WARM_MIN_FRAMES { now += 16; hold.phase(now, ART_PENDING); }
+        now += 16;
+        assert_eq!(hold.phase(now, ALL), Phase::Show);
+        assert!(hold.released());
+        assert_eq!(hold.phase(now + 16, ART_PENDING), Phase::Show);
+    }
+
+    #[test]
+    fn art_that_never_arrives_holds_the_frame_for_the_art_cap_and_no_longer() {
+        let mut hold = StartupHold::new();
+        for t in 0..3 { hold.phase(t * 16, ART_PENDING); }
+        let began = 2 * 16;
+        assert_eq!(hold.phase(began + ART_MAX_MS - 1, ART_PENDING), Phase::Warm);
+        assert_eq!(hold.phase(began + ART_MAX_MS, ART_PENDING), Phase::Show);
+    }
+
+    #[test]
+    fn the_first_frames_are_drawn_unseen_even_when_the_art_is_already_in() {
+        let mut hold = StartupHold::new();
+        let seen: Vec<_> = (0..4).map(|i| hold.phase(i * 16, ALL)).collect();
+        assert_eq!(seen[..2], [Phase::Hold, Phase::Hold]);
+        assert_eq!(seen[2], Phase::Warm, "at least a few drawn frames must have asked for the art first");
     }
 
     #[test]
@@ -90,7 +176,8 @@ mod tests {
         assert!(hold.holding(0, ALL) && hold.holding(16, ALL));
         assert!(hold.holding(32, none), "an answer withdrawn resets the steady count");
         assert!(hold.holding(48, ALL) && hold.holding(64, ALL));
-        assert!(!hold.holding(80, ALL));
+        assert!(hold.holding(80, ALL) && hold.holding(96, ALL), "unseen frames ask for the art");
+        assert!(!hold.holding(112, ALL));
     }
 
     #[test]

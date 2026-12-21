@@ -130,13 +130,15 @@ mod hint_taught;
 mod recorder;
 mod startup;
 
-/// What the start-up hold waits for, read from the data layer and the two Home rows' sources.
-fn startup_answers() -> startup::Answers {
+/// What the start-up hold waits for, read from the data layer and the two Home rows' sources. `art_settled`: nothing
+/// the drawn frames asked for is still being fetched, decoded or uploaded.
+fn startup_answers(art_settled: bool) -> startup::Answers {
     startup::Answers {
         hubs_asked: plx_data::pms::hubs_asked(),
         hubs_landed: plx_data::pms::hubs_landed(),
         music_settled: music::home_row_settled(),
         live_settled: livetv::settled(),
+        art_settled,
     }
 }
 mod window_activity;

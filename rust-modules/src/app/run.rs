@@ -84,6 +84,9 @@ pub(crate) struct Frame {
     /// (`gfx::snapshot_pending`): the window was active, so the fence was the one reason. Pure
     /// bookkeeping for the present-interval stamps and the bench; it never feeds a decision.
     pub(crate) deferred: bool,
+    /// This iteration draws but does not swap: the start-up hold is drawing Home unseen so its pictures load
+    /// (`startup::Phase::Warm`).
+    pub(crate) hidden: bool,
     /// The heartbeat's route word for this frame (`route_word`).
     pub(crate) rn: &'static str,
 }
@@ -98,6 +101,7 @@ impl Frame {
             player: false,
             present: false,
             deferred: false,
+            hidden: false,
             rn: "",
         }
     }
@@ -595,10 +599,25 @@ unsafe fn prepare_window(app: &mut App, fr: &mut Frame) {
     // backbuffer refusal leaves the same work pending, including worker-only wakes.
     // The first frame waits for Home's answers (`startup.rs`): the splash stays up meanwhile. Asked BEFORE the take, so a
     // held frame loses none of the damage it will be shown for.
-    let holding = !app.startup.released() && app.startup.holding(u64::from(fr.now), super::startup_answers());
-    let demand = !holding && (app.pages.present.take(fr.now) || app.pages.budget.has_queued_work());
+    // Once the answers have stood, frames are DRAWN unseen (`Phase::Warm`) so Home asks for its pictures at their real
+    // places and they are uploaded; the splash stays up until they are in. See `startup.rs`.
+    let was_held = !app.startup.released();
+    let art_settled = plx_ui::tex::source_idle() && !app.pages.budget.has_queued_work();
+    let phase = if was_held {
+        app.startup.phase(u64::from(fr.now), super::startup_answers(art_settled))
+    } else {
+        super::startup::Phase::Show
+    };
+    let holding = phase == super::startup::Phase::Hold;
+    let warming = phase == super::startup::Phase::Warm;
+    // The warm frames took the damage they drew; the first shown frame must still present.
+    if was_held && phase == super::startup::Phase::Show {
+        app.pages.present.note(plx_machine::present::PresentEvent::Wake);
+    }
+    let demand = warming || (!holding && (app.pages.present.take(fr.now) || app.pages.budget.has_queued_work()));
     fr.present = !holding && !plx_gfx::gfx::snapshot_pending()
         && app.window_activity.allow_present(demand);
+    fr.hidden = warming && fr.present;
     // Read-only: was the fence the only thing standing between this iteration and a present? An
     // inactive window would not have presented either way. (`should_present` is deliberately not
     // asked: it takes-and-clears the damage the deferred frame still needs.)
@@ -916,8 +935,11 @@ unsafe fn present_and_swap(
             }
             // dev (`/tmp/plxnative-framecb`): this frame's compositor callback, requested before
             // the swap that commits it. One latched bool unarmed.
-            plx_platform::tv::window::frame_probe_request();
-            SDL_GL_SwapWindow(app.win);
+            // An unseen start-up frame is drawn and left: the splash stays up until Home's art is in.
+            if !fr.hidden {
+                plx_platform::tv::window::frame_probe_request();
+                SDL_GL_SwapWindow(app.win);
+            }
         }
         app.window_activity.presented(fr.player);
         // dev diagnostic, OFF unless `/tmp/plxnative-eglage` was present at boot: re-ask EGL for
