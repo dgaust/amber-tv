@@ -73,6 +73,7 @@ impl StartupHold {
     pub(crate) const fn new() -> Self { Self { began: None, steady: 0, released: false, warm_began: None, warm_frames: 0 } }
 
     /// Is the first frame still to be withheld at `now_ms`? Once it answers `false` it never answers `true` again.
+    #[cfg(test)]
     pub(crate) fn holding(&mut self, now_ms: u64, answers: Answers) -> bool {
         self.phase(now_ms, answers) != Phase::Show
     }
