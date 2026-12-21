@@ -602,7 +602,9 @@ unsafe fn prepare_window(app: &mut App, fr: &mut Frame) {
     // Once the answers have stood, frames are DRAWN unseen (`Phase::Warm`) so Home asks for its pictures at their real
     // places and they are uploaded; the splash stays up until they are in. See `startup.rs`.
     let was_held = !app.startup.released();
-    let art_settled = plx_ui::tex::source_idle() && !app.pages.budget.has_queued_work();
+    // "In" means the last unseen frame DREW every picture it asked for: the source is never idle while Home's lookahead
+    // keeps warming posters, so its idleness says nothing about the pictures on screen.
+    let art_settled = plx_ui::tex::last_frame_misses() == 0 && !app.pages.budget.has_queued_work();
     let phase = if was_held {
         app.startup.phase(u64::from(fr.now), super::startup_answers(art_settled))
     } else {
@@ -869,6 +871,7 @@ unsafe fn present_and_swap(
         #[cfg(feature = "hostsim")]
         let shot_last_change = app.pages.present.last_change_ms();
         let (_vx, _vy, _vw, _vh) = draw(app, fr);
+        plx_ui::tex::frame_misses_close();
         app.bridge.observe_plex_visual_inputs(&mut app.pages.present);
         plx_machine::motion::report::collect_into(&mut app.pages.present, fr.now);
         app.instr.mark(plx_base::diag::heartbeat::Phase::Draw); // draw

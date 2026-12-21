@@ -271,10 +271,32 @@ pub fn resolve_wh_on(srv: u16, path: &str, w: i32, h: i32, png: bool) -> (u32, f
     if path.is_empty() {
         return (0, 0.0, 0.0);
     }
-    let Some(key) = with_source(|s| s.probe(srv, path, w, h, png), None) else {
-        return (0, 0.0, 0.0);
+    let got = match with_source(|s| s.probe(srv, path, w, h, png), None) {
+        Some(key) => resolve_key(key),
+        None => (0, 0.0, 0.0),
     };
-    resolve_key(key)
+    if got.0 == 0 {
+        MISSES.with(|m| m.set(m.get().saturating_add(1)));
+    }
+    got
+}
+
+thread_local! {
+    /// Picture asks this frame that found no texture resident (the placeholder was drawn).
+    static MISSES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// The last closed frame's count.
+    static LAST_MISSES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Close the frame's count of pictures asked for and not resident: call once after a frame's draw.
+pub fn frame_misses_close() {
+    LAST_MISSES.with(|l| MISSES.with(|m| l.set(m.replace(0))));
+}
+
+/// How many pictures the last closed frame asked for and had to draw as placeholders. Zero means that frame, drawn
+/// as it was, showed every picture it wanted.
+pub fn last_frame_misses() -> u32 {
+    LAST_MISSES.with(|l| l.get())
 }
 
 fn resolve_key(key: PosterKey) -> (u32, f32, f32) {
@@ -1295,5 +1317,21 @@ mod tests {
         assert_eq!(c.prepare(&mut b, &mut up, &mut ph, || 60_000), 1);
         assert_eq!(b.solo(), Some(Class::Residency));
         assert!(!c.has_pending());
+    }
+}
+
+#[cfg(test)]
+mod miss_count_tests {
+    use super::*;
+
+    #[test]
+    fn a_frame_that_drew_a_placeholder_reports_it_and_the_next_quiet_frame_clears_it() {
+        frame_misses_close();
+        resolve_wh_on(1, "/library/metadata/1/thumb/1", 250, 375, false);
+        resolve_wh_on(1, "", 250, 375, false); // no path: nothing was asked for
+        frame_misses_close();
+        assert_eq!(last_frame_misses(), 1, "one picture asked for and not resident");
+        frame_misses_close();
+        assert_eq!(last_frame_misses(), 0, "a frame that asked for nothing missed nothing");
     }
 }
