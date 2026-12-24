@@ -2364,6 +2364,7 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         // would take it is still the player (input is step 2 of the frame, the dip crosses its
         // floor at step 4), so the whole batch goes to Home on the next frame.
         super::playback::return_hold_inputs(app, fr.now);
+        live_tuning_keys(app);
         live_channel_keys(app);
         // Amber: OK on a live picture now shows the playback controls, like any other video;
         // BACK still goes to the guide (`PlayerReq::BackOut`).
@@ -10272,6 +10273,25 @@ fn live_orphan_stop(app: &mut super::App) {
     super::livetv::forget_box();
     super::playback::exit_player_with(&mut app.player, &mut app.adapters.player, &mut app.repause_at,
         &mut app.refresh_hubs, &mut app.pages, false);
+}
+
+/// Amber: BACK while the tuning screen is up gives the tune up (`livetv::cancel_tune`) and never reaches the page
+/// under it, which would open the sidebar behind the screen. The whole press is taken, its release included.
+fn live_tuning_keys(app: &mut super::App) {
+    use plx_machine::machine::{Edge, InputKind};
+    thread_local! { static TAKEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+    app.inputs.retain(|ev| match ev.kind {
+        InputKind::Key { sym, wcode, edge, .. } if plx_ui::consts::is_back(sym, wcode) => match edge {
+            Edge::Down => {
+                let taken = super::livetv::cancel_tune();
+                TAKEN.with(|t| t.set(taken));
+                !taken
+            }
+            Edge::Up => !TAKEN.with(|t| t.replace(false)),
+            _ => !TAKEN.with(|t| t.get()),
+        },
+        _ => true,
+    });
 }
 
 /// Amber: while a live channel plays, the remote's CH+ / CH- change channel (`livetv::change_channel`)

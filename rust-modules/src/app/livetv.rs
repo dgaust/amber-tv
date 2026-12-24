@@ -17,6 +17,10 @@ struct Shared {
     /// Unix seconds of the last load that answered (or failed).
     loaded_at: i64,
     tuning: Option<String>,
+    /// Which tune `tuning` is: a cancelled tune's answer carries an older one ([`land_tune`]).
+    tune_id: u32,
+    /// The tune in flight replaces a stream that was lost under the player ([`retune`]).
+    lost: bool,
     tune_failed: bool,
     ready: Option<plx_data::pms::PmsMovie>,
     /// The guide channel of the live session now playing, and the airing its title was last set
@@ -262,9 +266,11 @@ pub(crate) fn tune(channel: String) {
     let Some(dvr) = with(|s| {
         if s.tuning.is_some() { return None; }
         s.tuning = Some(channel.clone());
+        s.lost = false;
         s.tune_failed = false;
         s.dvr.clone()
     }) else { return };
+    let id = with(|s| s.tune_id);
     plx_data::layout::note_recent_channel(&channel);
     let title = with(|s| s.channels.iter().find(|c| c.id == channel).map(|c| c.title.clone()).unwrap_or_default());
     // The forms this channel goes by: the guide's id first (what Plex Web sends), then the tuner's.
@@ -308,21 +314,51 @@ pub(crate) fn tune(channel: String) {
         });
         plx_base::eventlog::log(&format!("livetv: tune {} -> {}", if item.is_some() { "ok" } else { "failed" },
             item.as_ref().map_or("-".to_string(), |m| format!("session (part {})", if m.part == m.rk { "fallback" } else { "from record" }))));
-        with(|s| {
-            s.tuning = None;
-            match item {
-                Some(m) => {
-                    s.ready = Some(m);
-                    // no airing shown yet: the first `retitle` once it plays names the one on now
-                    s.playing = Some((tuned, 0));
-                }
-                None => s.tune_failed = true,
+        if !land_tune(id, tuned, item) {
+            // given up meanwhile: let the server have its tuner back rather than wait for it to notice
+            if let Some(grab) = session.ok().and_then(|path| plx_plex::plex::livetv::playback_session_for(&path)) {
+                let stopped = client.transcode_stop(&grab);
+                plx_base::eventlog::log(&format!("livetv: cancelled tune answered - session released ok={stopped}"));
             }
-        });
+        }
     });
     if spawned.is_err() {
-        with(|s| { s.tuning = None; s.tune_failed = true; });
+        land_tune(id, String::new(), None);
     }
+}
+
+/// Take the answer of tune `id`: the session to play, or a failure. False, changing nothing, when that
+/// tune was cancelled ([`cancel_tune`]) - another may be in flight by now.
+fn land_tune(id: u32, channel: String, item: Option<plx_data::pms::PmsMovie>) -> bool {
+    with(|s| {
+        if s.tune_id != id || s.tuning.is_none() { return false; }
+        s.tuning = None;
+        s.lost = false;
+        match item {
+            Some(m) => {
+                s.ready = Some(m);
+                // no airing shown yet: the first `retitle` once it plays names the one on now
+                s.playing = Some((channel, 0));
+            }
+            None => s.tune_failed = true,
+        }
+        true
+    })
+}
+
+/// Amber: BACK while the tuning screen is up: give the tune up, so the screen goes and the channel does
+/// not start when the server answers. A channel already playing (in the guide's box, or under a channel
+/// change) plays on. True when the press was the tuning screen's; false when nothing was being tuned, or
+/// when the tune was replacing a stream lost under the player - that BACK also leaves the player.
+pub(crate) fn cancel_tune() -> bool {
+    let Some((channel, lost)) = with(|s| {
+        let channel = s.tuning.take()?;
+        s.tune_id = s.tune_id.wrapping_add(1);
+        s.ready = None;
+        Some((channel, std::mem::take(&mut s.lost)))
+    }) else { return false };
+    plx_base::eventlog::log(&format!("livetv: tune of channel {channel} cancelled"));
+    !lost
 }
 
 /// Amber: how much a channel's source must have buffered before its start plays, or `None` for a source
@@ -1036,6 +1072,7 @@ pub(crate) fn retune(now_ms: u64) -> bool {
     }
     plx_base::eventlog::log(&format!("livetv: stream lost - tuning channel {channel} again"));
     tune(channel);
+    with(|s| s.lost = s.tuning.is_some());
     true
 }
 
@@ -1075,4 +1112,62 @@ pub(crate) fn tuning_label() -> Option<(String, String)> {
             .unwrap_or_default();
         Some((channel, programme))
     })
+}
+
+/// Amber: BACK while the tuning screen is up (`draw_tuning_screen`) gives the tune up.
+#[cfg(test)]
+mod cancel_tests {
+    use super::*;
+
+    fn tuning(channel: &str) -> u32 {
+        with(|s| {
+            s.tuning = Some(channel.to_string());
+            s.ready = None;
+            s.tune_failed = false;
+            s.lost = false;
+            s.playing = None;
+            s.tune_id
+        })
+    }
+
+    #[test]
+    fn a_cancelled_tune_takes_the_tuning_screen_down_and_never_plays() {
+        let _g = plx_base::testlock::serial();
+        let id = tuning("102");
+        assert!(tuning_label().is_some());
+        assert!(cancel_tune(), "BACK is the tuning screen's");
+        assert!(tuning_label().is_none(), "the tuning screen is gone");
+        assert!(!land_tune(id, "102".into(), Some(Default::default())), "the server's late answer is not wanted");
+        assert!(take_ready().is_none(), "so nothing starts playing");
+        assert!(with(|s| s.playing.is_none() && !s.tune_failed), "and it is not told as a failure");
+    }
+
+    #[test]
+    fn a_late_answer_does_not_end_the_tune_that_followed_the_cancelled_one() {
+        let _g = plx_base::testlock::serial();
+        let old = tuning("102");
+        assert!(cancel_tune());
+        let new = tuning("7");
+        assert!(!land_tune(old, "102".into(), Some(Default::default())));
+        assert_eq!(with(|s| s.tuning.clone()), Some("7".to_string()), "still tuning the second channel");
+        assert!(land_tune(new, "7".into(), Some(Default::default())));
+        assert!(take_ready().is_some());
+        with(|s| s.playing = None);
+    }
+
+    #[test]
+    fn with_no_tune_in_flight_back_is_the_pages() {
+        let _g = plx_base::testlock::serial();
+        with(|s| { s.tuning = None; s.ready = None; });
+        assert!(!cancel_tune());
+    }
+
+    #[test]
+    fn giving_up_on_a_lost_stream_also_leaves_the_player() {
+        let _g = plx_base::testlock::serial();
+        tuning("102");
+        with(|s| s.lost = true);
+        assert!(!cancel_tune(), "the player under it has a dead stream: BACK goes on to it");
+        assert!(tuning_label().is_none());
+    }
 }
