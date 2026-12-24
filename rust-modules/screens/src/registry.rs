@@ -2378,7 +2378,7 @@ where
                 if let PageMemory::Detail(spot) = &ret.memory {
                     page.restore_memory(spot, H::metadata(cx));
                 } else if let Some(seed) = self.seed.take() {
-                    if seed.sid == *sid && seed.rk == *rk { page.restore_episode(&seed.spot, seed.episode.as_deref(), H::metadata(cx)); }
+                    if seed.sid == *sid && seed.rk == *rk { page.open_from_card(&seed.spot, seed.episode.as_deref(), H::metadata(cx)); }
                 }
                 Box::new(page)
             }

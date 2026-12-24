@@ -243,6 +243,7 @@ fn store(command: &plx_data::stores::StoreCmd) -> Result<Value, &'static str> {
             use plx_data::stores::metadata::MetadataCmd;
             json!({"metadata":match cmd {
                 MetadataCmd::RequestDetail { sid, rk } => json!({"request_detail":[sid.raw(),rk]}),
+                MetadataCmd::NameEpisode { sid, show, episode, season } => json!({"name_episode":[sid.raw(),show,episode,season]}),
                 MetadataCmd::Clear => json!("clear"),
                 MetadataCmd::ClearItem { sid, rk } => json!({"clear_item":[sid.raw(),rk]}),
                 MetadataCmd::Withdraw { sid, rk } => json!({"withdraw":[sid.raw(),rk]}),

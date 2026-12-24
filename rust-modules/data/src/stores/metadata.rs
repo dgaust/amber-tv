@@ -177,6 +177,9 @@ pub enum MetadataCmd {
     /// Supersede any in-flight load and emit the fetch of `(sid, rk)` as a job the application
     /// starts off-thread; lands through `pump_detail`.
     RequestDetail { sid: ServerId, rk: String },
+    /// Amber: the show page about to be requested was opened from this episode's card: the read makes it
+    /// the page's subject (`Detail::on_deck`) until the server's own next episode moves on.
+    NameEpisode { sid: ServerId, show: String, episode: String, season: Option<i64> },
     /// Close the page: drop the item and supersede everything in flight.
     Clear,
     /// A page closing: drop `(sid, rk)` if it is the loaded item and supersede the in-flight load

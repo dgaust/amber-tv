@@ -66,7 +66,7 @@ use plx_data::browse::listing_jobs::{
 use plx_data::browse::section_hubs::{finish_browse_hubs_job, BrowseHubsPort, BrowseHubsReq};
 use plx_data::collection::{finish_collection_job, CollectionPort, CollectionReq};
 use plx_data::metadata::{
-    fetch_full, finish_alt_sources_job, finish_detail_fetch, finish_episodes_job, finish_related_job, finish_season_job, MetaAltSourcesPort, MetaAltSourcesReq, DetailPort,
+    fetch_named, finish_alt_sources_job, finish_detail_fetch, finish_episodes_job, finish_related_job, finish_season_job, MetaAltSourcesPort, MetaAltSourcesReq, DetailPort,
     DetailReq, MetaEpisodesPort, MetaEpisodesReq, MetaRelatedPort, MetaRelatedReq, MetaSeasonPort, MetaSeasonReq,
 };
 use plx_data::person::{finish_person_job, PersonPort, PersonReq};
@@ -575,10 +575,10 @@ impl StoreRunner {
         match self {
             Self::Live => {
                 let source_override = crate::dev::scenarios::metadata_source(plx_data::stores::tape::active());
-                let Job { addr, req: DetailReq { sid, rk, prefer } } = job;
+                let Job { addr, req: DetailReq { sid, rk, prefer, name } } = job;
                 plx_base::task::spawn_small("detail", move || {
                     finish_detail_fetch(&port, addr, (sid, rk.clone()), client, |client| {
-                        fetch_full(client, sid, &rk, prefer, source_override)
+                        fetch_named(client, sid, &rk, prefer, name, source_override)
                     });
                 })
             }
@@ -1183,7 +1183,7 @@ fn start_watchlist_stream(&mut self, job: StoreJob) {
     }
 
     /// TEST ONLY: run every parked job on THIS thread through the production completion path
-    /// (`finish_detail_fetch` over `fetch_full`, `finish_collection_job`, `finish_person_job`,
+    /// (`finish_detail_fetch` over `fetch_named`, `finish_collection_job`, `finish_person_job`,
     /// `finish_hubs_job`, `finish_catalog_job`, `finish_subsearch_job`, `finish_search_job`,
     /// `finish_save_recents_job`, `finish_season_job`, `finish_episodes_job`, `finish_reconcile_job`,
     /// `finish_browse_hubs_job`, `finish_view_write_job`, `finish_browse_directory_job`,
@@ -1318,9 +1318,9 @@ fn start_watchlist_stream(&mut self, job: StoreJob) {
                     // The client is resolved when the job runs (a live one is resolved by
                     // `start_detail`, at the admission); a server with none answers the failure.
                     let source_override = crate::dev::scenarios::metadata_source_scripted(plx_data::stores::tape::active());
-                    let DetailReq { sid, rk, prefer } = job.req;
+                    let DetailReq { sid, rk, prefer, name } = job.req;
                     finish_detail_fetch(&port, job.addr, (sid, rk.clone()), plx_plex::plex::client_for(sid), |client| {
-                        fetch_full(client, sid, &rk, prefer, source_override)
+                        fetch_named(client, sid, &rk, prefer, name, source_override)
                     });
                 }
                 StoreJob::Collection(job, port) => {

@@ -308,6 +308,9 @@ pub struct DetailScreen {
     /// Amber: the episode (its rating key) the page was opened from, and the one the viewer last focused:
     /// what [`Self::strip_target`] answers first.
     opened_from: Option<String>,
+    /// Amber: that episode and its season, when the page was opened from its card ([`Self::open_from_card`]):
+    /// what the page is about (`MetadataCmd::NameEpisode`). A re-seat after playback does not change it.
+    card: Option<(String, Option<i64>)>,
     strip_last: Option<String>,
     tab_scroll: Spring,
     /// The focused episode's pop spring and label-block lift (earned by the TEXT stop alone; the
@@ -599,6 +602,7 @@ impl DetailScreen {
             ep_want: EpWant::default(),
             strip_seat: StripSeat::default(),
             opened_from: None,
+            card: None,
             strip_last: None,
             about_card_lift: TextLift::new(),
             about_lang_lift: TextLift::new(),
@@ -815,6 +819,12 @@ impl DetailScreen {
 
     pub fn restore(&mut self, spot: &Spot, meta: plx_data::metadata::MetadataView<'_>) {
         self.restore_episode(spot, None, meta);
+    }
+
+    /// Amber: the page's first seat, from the card that opened it: an episode's names what the page is about.
+    pub fn open_from_card(&mut self, spot: &Spot, episode: Option<&str>, meta: plx_data::metadata::MetadataView<'_>) {
+        self.card = episode.map(|rk| (rk.to_owned(), spot.season));
+        self.restore_episode(spot, episode, meta);
     }
 
     pub fn restore_episode(&mut self, spot: &Spot, episode: Option<&str>, meta: plx_data::metadata::MetadataView<'_>) {
@@ -2178,6 +2188,14 @@ impl<H: ContentLike + crate::registry::MetadataLike + PlayerLike> Machine<H> for
                     || refresh == DetailRefreshPhase::None
                         && request_status != Some(true)
                         && (fresh_open || self.detail(meta).is_none());
+                if let Some((episode, season)) = self.card.clone().filter(|_| request) {
+                    fx.push(Fx::App(AppFx::Store(
+                        StoreId::Metadata,
+                        StoreCmd::Metadata(MetadataCmd::NameEpisode {
+                            sid: self.sid, show: self.rk.clone(), episode, season,
+                        }),
+                    )));
+                }
                 if request && refresh == DetailRefreshPhase::None {
                     fx.push(Fx::App(AppFx::Store(
                         StoreId::Metadata,

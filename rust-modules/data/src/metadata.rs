@@ -149,6 +149,8 @@ pub struct Playhead {
 /// [`MetadataAdapter`].
 #[derive(Default)]
 pub struct MetadataState {
+    /// Amber: the show page opened from one of its episodes ([`MetadataCmd::NameEpisode`]).
+    naming: Option<Naming>,
     /// The publish order of view-state edits, shared by `stores::Stores`.
     pub(crate) ledger: crate::viewledger::ViewLedger,
     /// Where in that order the detail read now out was issued ([`MetadataCmd::RequestDetail`]).
@@ -1709,6 +1711,10 @@ pub struct Detail {
     /// itself changed every time you browsed to another tab. `None` for a movie, for a show with
     /// nothing on deck (never started, or finished), and on any server that omitted the hub.
     pub on_deck: Option<Episode>,
+    /// Amber: `on_deck` is the episode whose card opened this page ([`NameEpisode`]), standing in for what
+    /// the server says is next.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub named: Option<Named>,
     /// SHOWS: the selected season's POSITION in `seasons` (`episodes` holds its episodes). The
     /// fetch opens a show on its `on_deck` episode's season, else the first; a re-read of the page
     /// already loaded keeps the season selected on it ([`initial_season`]). A tab switch moves it
@@ -2066,6 +2072,7 @@ fn clear_item(state: &mut MetadataState, adapter: &MetadataAdapter, sid: plx_ple
         state.current = None;
         alt_clear(state);
     }
+    if state.naming.as_ref().is_some_and(|n| same(n.sid, &n.show)) { state.naming = None; }
 }
 
 /// A page stops ASKING without letting go of what it shows: it was dismissed (a presented copy on
@@ -2099,6 +2106,7 @@ fn withdraw(adapter: &MetadataAdapter, sid: plx_plex::plex::ServerId, rk: &str) 
 fn reset(state: &mut MetadataState, adapter: &MetadataAdapter) {
     supersede_detail(adapter);
     state.current = None;
+    state.naming = None;
     state.now = None;
     state.playing = None;
     state.played_since_load = None;
@@ -2359,6 +2367,7 @@ fn fetch_detail(client: &'static plx_plex::plex::Client, sid: plx_plex::plex::Se
             .as_ref()
             .and_then(|h| h.metadata.as_deref())
             .map(convert_episode),
+        named: None,
         cur_season: 0,
         related: Vec::new(),
         related_tail: RelatedTail::default(),
@@ -3745,6 +3754,11 @@ fn selected_season_number(state: &MetadataState, sid: plx_plex::plex::ServerId, 
 /// that way: installing the result is the caller's job, and on the async path that must happen on
 /// the main thread (see the `DETAIL_LANDING`/`land_detail` note).
 pub fn fetch_full(client: &'static plx_plex::plex::Client, sid: plx_plex::plex::ServerId, rk: &str, prefer: Option<i64>, source_override: Option<String>) -> Option<Detail> {
+    fetch_named(client, sid, rk, prefer, None, source_override)
+}
+
+/// Amber: [`fetch_full`] for a show page opened from an episode's card (`name`).
+pub fn fetch_named(client: &'static plx_plex::plex::Client, sid: plx_plex::plex::ServerId, rk: &str, prefer: Option<i64>, name: Option<NameEpisode>, source_override: Option<String>) -> Option<Detail> {
     // `ms=` is the whole chain's wall clock. It is the exact cost `request_detail` moves off the
     // SDL loop, so it is the number to read when judging whether a call site can afford to block
     // — note the framedrop breakdown CANNOT show it (fd_pc0 starts after event handling).
@@ -3788,13 +3802,20 @@ pub fn fetch_full(client: &'static plx_plex::plex::Client, sid: plx_plex::plex::
         // "how this plays" describing a file the user is not about to watch. The on-deck episode is
         // known from the item, so it is read beside the seasons; the first episode is known only
         // once they land.
-        let on_deck = d.is_show.then(|| d.on_deck.as_ref().map(|e| e.rk.clone())).flatten()
+        let server = d.on_deck.as_ref().map(|e| e.rk.clone());
+        // Amber: the episode the page was opened from stands in for it, until the server's has moved on
+        let name = name.filter(|n| d.is_show && n.server.as_ref().is_none_or(|was| *was == server)).map(|n| n.episode);
+        let on_deck = d.is_show.then(|| name.clone().or_else(|| server.clone())).flatten()
             .map(|ep| plx_base::task::beside(s, "detail-hero", move || client.metadata(&ep)));
         if d.is_show {
             load_show_seasons(client, rk, &mut d, prefer);
             match on_deck {
                 Some(on_deck) => {
                     if let Some(it) = on_deck.finish() {
+                        if name.is_some() {
+                            d.on_deck = Some(convert_episode(&it));
+                            d.named = Some(Named { server });
+                        }
                         parse_streams(&it, &mut d);
                     }
                 }
@@ -4025,6 +4046,33 @@ fn begin_detail_request(adapter: &MetadataAdapter, sid: plx_plex::plex::ServerId
     (gen, addr, admission)
 }
 
+/// Amber: a show page opened from an episode's card is about THAT episode, watched or not: its hero names
+/// it and Play plays it. It stands until the server's own next episode moves on from what it was when the
+/// page opened (the viewer has watched on from here), which is what a re-read compares.
+#[derive(Clone, Debug)]
+struct Naming {
+    sid: plx_plex::plex::ServerId,
+    show: String,
+    episode: String,
+    season: Option<i64>,
+    /// The server's next episode when the page opened; `None` until the first read answers.
+    server: Option<Option<String>>,
+    over: bool,
+}
+
+/// What a detail fetch needs of a [`Naming`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct NameEpisode {
+    pub episode: String,
+    pub server: Option<Option<String>>,
+}
+
+/// On a landed [`Detail`]: the server's own next episode, which the named one stands in for.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Named {
+    pub server: Option<String>,
+}
+
 /// The detail fetch one `RequestDetail` asks for: everything the worker needs, captured on the
 /// main thread. `sid` names the server to ask and `prefer` is the season the page opens on (read
 /// from the store at request time, [`selected_season_number`]); the worker must not read either
@@ -4037,6 +4085,8 @@ pub struct DetailReq {
     pub sid: plx_plex::plex::ServerId,
     pub rk: String,
     pub prefer: Option<i64>,
+    /// Amber: the episode the page was opened from.
+    pub name: Option<NameEpisode>,
 }
 
 /// Where a detail fetch's ONE answer goes: the owner's landing, captured with the job when it was
@@ -4084,13 +4134,13 @@ impl plx_machine::job::Port<(DetailKey, Option<Detail>)> for DetailPort {
 ///
 /// `sid` names the server to ask and is captured by the CALLER, on the main thread: it travels in
 /// the job (see [`DetailReq`]).
-fn request_detail(state: &mut MetadataState, adapter: &std::sync::Arc<MetadataAdapter>, sid: plx_plex::plex::ServerId, rk: &str, prefer: Option<i64>) {
+fn request_detail(state: &mut MetadataState, adapter: &std::sync::Arc<MetadataAdapter>, sid: plx_plex::plex::ServerId, rk: &str, prefer: Option<i64>, name: Option<NameEpisode>) {
     let (_, addr, admission) = begin_detail_request(adapter, sid, rk);
     // A request refused for capacity owns no worker and emits no job: `begin_detail_request` has
     // already settled it synchronously, and nothing will ever answer it.
     if admission.is_err() { return; }
     state.jobs.push(crate::stores::StoreJob::Detail(
-        plx_machine::job::Job { addr, req: DetailReq { sid, rk: rk.to_string(), prefer } },
+        plx_machine::job::Job { addr, req: DetailReq { sid, rk: rk.to_string(), prefer, name } },
         DetailPort::of(adapter),
     ));
 }
@@ -4171,10 +4221,18 @@ pub fn run_with_keys(state: &mut MetadataState, adapter: &std::sync::Arc<Metadat
     let _ = keys;
     match cmd {
         MetadataCmd::RequestDetail { sid, rk } => {
-            let prefer = selected_season_number(state, sid, &rk);
+            let naming = state.naming.as_ref().filter(|n| !n.over && plx_plex::plex::same_item((n.sid, &n.show), (sid, &rk)));
+            let prefer = selected_season_number(state, sid, &rk).or_else(|| naming.and_then(|n| n.season));
+            let name = naming.map(|n| NameEpisode { episode: n.episode.clone(), server: n.server.clone() });
             state.detail_stamp = state.ledger.stamp();
-            request_detail(state, adapter, sid, &rk, prefer);
+            request_detail(state, adapter, sid, &rk, prefer, name);
             true
+        }
+        MetadataCmd::NameEpisode { sid, show, episode, season } => {
+            // said again by the same page (a re-entry): what has been learnt since stands
+            let same = state.naming.as_ref().is_some_and(|n| n.episode == episode && plx_plex::plex::same_item((n.sid, &n.show), (sid, &show)));
+            if !same { state.naming = Some(Naming { sid, show, episode, season, server: None, over: false }); }
+            !same
         }
         MetadataCmd::Clear => {
             clear(state, adapter);
@@ -4330,6 +4388,12 @@ fn install_landed_detail(state: &mut MetadataState, adapter: &std::sync::Arc<Met
     keys: &plx_plex::plex::ClientKeys, controlled: bool) -> bool {
     let Some(mut d) = d else { return false };
     if controlled { d.source_override = None; }
+    if let Some(n) = state.naming.as_mut().filter(|n| plx_plex::plex::same_item((n.sid, &n.show), (d.sid, &d.rk))) {
+        match &d.named {
+            Some(named) => n.server = Some(named.server.clone()),
+            None => n.over = true,
+        }
+    }
     d.source_credit = keys.facts(d.sid).and_then(|facts| facts.described)
         .map(|facts| facts.handle.clone()).unwrap_or_default();
     // The LANDING is what defines which show's episodes are current, so the season supersede has

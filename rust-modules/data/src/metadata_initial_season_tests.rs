@@ -79,6 +79,7 @@ fn route(path: &str) -> String {
                 .map(|e| format!(r#"{{"ratingKey":"s{n}e{e}","type":"episode","index":{e},"parentIndex":{n}}}"#))
                 .collect()
         }
+        "/library/metadata/s2e9" => vec![r#"{"ratingKey":"s2e9","type":"episode","index":9,"parentIndex":2,"viewCount":1}"#.to_string()],
         _ => return r#"{"MediaContainer":{"size":0}}"#.to_string(),
     };
     format!(r#"{{"MediaContainer":{{"size":{0},"totalSize":{0},"Metadata":[{1}]}}}}"#, rows.len(), rows.join(","))
@@ -146,9 +147,9 @@ fn read_show(sid: plx_plex::plex::ServerId) {
     assert_eq!(jobs.len(), 1, "one request, one job");
     for job in jobs {
         let crate::stores::StoreJob::Detail(job, port) = job else { panic!("a detail request emits a detail job") };
-        let DetailReq { sid, rk, prefer } = job.req;
+        let DetailReq { sid, rk, prefer, name } = job.req;
         // The runner's completion path, on this thread: the fetch, then its answer to the port.
-        finish_detail_fetch(&port, job.addr, (sid, rk.clone()), Some(client_of(sid)), |client| fetch_full(client, sid, &rk, prefer, None));
+        finish_detail_fetch(&port, job.addr, (sid, rk.clone()), Some(client_of(sid)), |client| fetch_named(client, sid, &rk, prefer, name, None));
     }
     assert!(pump_detail(test_state(), test_adapter(), &plx_plex::plex::ClientKeys::default(), false), "the read landed");
 }
@@ -204,4 +205,41 @@ fn another_shows_selected_season_does_not_steer_this_shows_first_open() {
     assert_eq!(selected_season_number(test_state(), sid, "show-1"), None);
     read_show(sid);
     assert_eq!(current(test_state()).map(|d| d.cur_season), Some(2));
+}
+
+// ---- Amber: a page opened from an episode's card -------------------------------------------------
+
+/// Recently Added shows an old episode of a show watched long ago; the server's next one is elsewhere. The page
+/// is about the episode whose card was pressed.
+#[test]
+fn a_page_opened_from_an_episode_is_about_that_episode_not_the_servers_next_one() {
+    let _serial = plx_base::testlock::serial();
+    let server = serve();
+    let sid = open(&server);
+    test_state().current = None;
+    test_state().naming = None;
+    let name = || MetadataCmd::NameEpisode { sid, show: "show-1".into(), episode: "s2e9".into(), season: Some(2) };
+    run(test_state(), test_adapter(), name());
+    read_show(sid);
+    let subject = || {
+        let d = test_state().current.as_ref().expect("landed");
+        (d.on_deck.as_ref().map(|e| (e.rk.clone(), e.season, e.index)), d.named.clone(), d.seasons[d.cur_season].index)
+    };
+    let named = Some(Named { server: Some("s3e14".into()) });
+    assert_eq!(subject(), (Some(("s2e9".into(), 2, 9)), named.clone(), 2), "the episode, in its own season");
+    // back from the player before finishing it: the server's next is where it was, so the page still is about it
+    run(test_state(), test_adapter(), name());
+    read_show(sid);
+    assert_eq!(subject(), (Some(("s2e9".into(), 2, 9)), named, 2));
+    // the server's next one has moved on since: that is what to watch now
+    test_state().naming.as_mut().unwrap().server = Some(Some("s3e13".into()));
+    read_show(sid);
+    let (on_deck, named, _) = subject();
+    assert_eq!((on_deck.map(|e| e.0), named), (Some("s3e14".into()), None));
+    // and it stays that way while the page is open; closing the page forgets the episode
+    run(test_state(), test_adapter(), name());
+    read_show(sid);
+    assert!(subject().1.is_none());
+    run(test_state(), test_adapter(), MetadataCmd::ClearItem { sid, rk: "show-1".into() });
+    assert!(test_state().naming.is_none());
 }

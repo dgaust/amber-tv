@@ -62,7 +62,7 @@ fn a_detail_request_emits_one_job_carrying_everything_the_worker_needs() {
     assert!(store.has_jobs());
     plx_machine::assert_fx!(store.take_jobs(), [
         StoreJob::Detail(
-            Job { addr: detail_addr(1), req: DetailReq { sid, rk: "42".into(), prefer: None } },
+            Job { addr: detail_addr(1), req: DetailReq { sid, rk: "42".into(), prefer: None, name: None } },
             store.detail_port(),
         ),
     ]);
@@ -73,11 +73,11 @@ fn a_detail_request_emits_one_job_carrying_everything_the_worker_needs() {
     request(&mut store, sid, "44");
     plx_machine::assert_fx!(store.take_jobs(), [
         StoreJob::Detail(
-            Job { addr: detail_addr(2), req: DetailReq { sid, rk: "43".into(), prefer: None } },
+            Job { addr: detail_addr(2), req: DetailReq { sid, rk: "43".into(), prefer: None, name: None } },
             store.detail_port(),
         ),
         StoreJob::Detail(
-            Job { addr: detail_addr(3), req: DetailReq { sid, rk: "44".into(), prefer: None } },
+            Job { addr: detail_addr(3), req: DetailReq { sid, rk: "44".into(), prefer: None, name: None } },
             store.detail_port(),
         ),
     ]);
@@ -89,7 +89,7 @@ fn a_detail_request_emits_one_job_carrying_everything_the_worker_needs() {
     request(&mut store, sid, "46");
     plx_machine::assert_fx!(store.take_jobs(), [
         StoreJob::Detail(
-            Job { addr: detail_addr(4), req: DetailReq { sid, rk: "45".into(), prefer: None } },
+            Job { addr: detail_addr(4), req: DetailReq { sid, rk: "45".into(), prefer: None, name: None } },
             store.detail_port(),
         ),
     ]);
@@ -119,11 +119,11 @@ fn a_detail_job_captures_the_season_the_page_shows_for_the_same_item_only() {
     request(&mut store, sid, "another");
     plx_machine::assert_fx!(store.take_jobs(), [
         StoreJob::Detail(
-            Job { addr: detail_addr(1), req: DetailReq { sid, rk: "show".into(), prefer: Some(3) } },
+            Job { addr: detail_addr(1), req: DetailReq { sid, rk: "show".into(), prefer: Some(3), name: None } },
             store.detail_port(),
         ),
         StoreJob::Detail(
-            Job { addr: detail_addr(2), req: DetailReq { sid, rk: "another".into(), prefer: None } },
+            Job { addr: detail_addr(2), req: DetailReq { sid, rk: "another".into(), prefer: None, name: None } },
             store.detail_port(),
         ),
     ]);

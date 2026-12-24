@@ -183,7 +183,7 @@ pub(super) fn bare_held(sid: ServerId, rk: &str) -> DetailScreen {
         tab_scroll: Spring::at(0.0),
         episode_cells: episodes::Cells::new(),
             ep_want: Default::default(),
-            strip_seat: Default::default(), opened_from: None, strip_last: None,
+            strip_seat: Default::default(), opened_from: None, card: None, strip_last: None,
         about_card_lift: plx_ui::text_lift::TextLift::new(),
         about_lang_lift: plx_ui::text_lift::TextLift::new(),
         related: plx_ui::cards::Shelf::new(EntryId(7), plx_ui::cards::RowStyle::HOME),
@@ -5068,6 +5068,37 @@ fn down_from_any_hero_button_lands_on_the_first_unwatched_episode() {
     tick_page(&mut screen, Some(hero::ELEM_PLAY), 0);
     assert_eq!(screen.episode_scroll.pos, episodes::seat_scroll(4, 10), "the strip already stands there");
     clear();
+}
+
+/// Opened from an episode's card, a show page asks for its item naming that episode, and once it lands the hero is
+/// about it: Play plays it although it has been watched, and earlier ones too.
+#[test]
+fn a_page_opened_from_a_watched_episode_plays_that_episode() {
+    let guard = install(part_watched(10));
+    let mut screen = bare(&guard, ServerId::UNSET, "show");
+    clear();
+    screen.open_from_card(&Spot { season: Some(1), ..Default::default() }, Some("e8"), test_store().view());
+    let fresh = ScreenEvent::Enter(plx_ui::screen::Enter::Fresh { focus: plx_ui::screen::FocusTarget::ContainerGroup(GroupId(0)) });
+    let (_, entered) = step(&mut screen, &fresh, None);
+    let asked: Vec<&MetadataCmd> = entered.iter().filter_map(|e| match &e.fx {
+        Fx::App(AppFx::Store(_, StoreCmd::Metadata(cmd))) => Some(cmd),
+        _ => None,
+    }).collect();
+    let name = asked.iter().position(|c| matches!(c, MetadataCmd::NameEpisode { show, episode, season: Some(1), .. } if show == "show" && episode == "e8"));
+    let request = asked.iter().position(|c| matches!(c, MetadataCmd::RequestDetail { .. }));
+    assert!(name.is_some() && name < request, "named before it is asked for");
+
+    let mut d = part_watched(10);
+    assert_eq!(hero_episode_played(&d).map(|e| e.rk.as_str()), Some("e0"), "what Play did before");
+    d.on_deck = d.episodes.get(8).cloned();
+    d.named = Some(plx_data::metadata::Named { server: None });
+    assert_eq!(hero::hero_episode(&d).map(|e| e.rk.as_str()), Some("e8"), "the hero describes it");
+    assert_eq!(hero_episode_played(&d).map(|e| e.rk.as_str()), Some("e8"), "and Play plays it");
+    // an untouched show as well: the first new episode of a show nobody has started
+    let mut d = part_watched(0);
+    d.on_deck = d.episodes.get(3).cloned();
+    d.named = Some(plx_data::metadata::Named { server: Some("e0".into()) });
+    assert_eq!(hero_episode_played(&d).map(|e| e.rk.as_str()), Some("e3"));
 }
 
 /// A server may name no on-deck episode for a show that is under way: Play then starts what Down lands on, not the

@@ -324,7 +324,9 @@ pub fn watch_index(set: HeroSet) -> Option<usize> {
 /// touched, so "there is something on deck" is not the same question as "this show is underway".
 /// A locally marked on-deck leaf remains the subject until the server replaces it.
 pub fn show_started(d: &Detail) -> bool {
-    d.on_deck.as_ref().is_some_and(|e| e.resume_ms > 0 || e.watched)
+    // Amber: opened from an episode's card, the page is about that episode, whatever the show's state
+    d.named.is_some()
+        || d.on_deck.as_ref().is_some_and(|e| e.resume_ms > 0 || e.watched)
         || d.seasons.iter().any(|s| s.viewed_leaf_count > 0)
 }
 
