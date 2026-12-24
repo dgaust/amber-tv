@@ -342,6 +342,9 @@ pub struct Setup {
     /// [`Refusal::TooLarge`]: the runner that wires the store (`app/adapters/huds.rs`) sets it from `appkit`'s
     /// `MAX_ARTIFACT_BYTES` in the `Setup` it sends.
     pub max_pack_bytes: usize,
+    /// Amber: the HUDs compiled into the app beside the built-in one, in the order they are listed.
+    /// Always selectable, never removable, and their ids are claimed by no file.
+    pub shipped: Vec<(Sha, Meta)>,
 }
 
 /// A place under one candidate directory: the runner makes the root (owner-only when
@@ -821,7 +824,7 @@ let (mut listing,): (Listing,) = (Listing { todo, flight: None, stray },);
             HudEvent::Selected { id } => 'select: {
 let (id,): (String,) = (id,);
 
-        let allowed = id == BUILTIN_CLASSIC
+        let allowed = id == BUILTIN_CLASSIC || self.shipped(&id)
             || self.winners().get(id.as_str()).is_some_and(|w| w.loaded.loadable.is_ok() && self.catalog.snapshot().revoked(w.record.sha).is_none());
         if !allowed {
             break 'select Handled::No;
@@ -1409,7 +1412,7 @@ let (mut removing,): (Removing,) = (removing,);
 
 };
 // The cache can land before the installed-pack listing: apply the same rule after either.
-        if self.winners().get(self.selected.as_str()).is_some_and(|w| self.catalog.snapshot().revoked(w.record.sha).is_some()) {
+        if !self.shipped(&self.selected) && self.winners().get(self.selected.as_str()).is_some_and(|w| self.catalog.snapshot().revoked(w.record.sha).is_some()) {
             self.selected = BUILTIN_CLASSIC.into();
             fx.push(HudEffect::Selection { id: self.selected.clone() });
         }
@@ -1434,7 +1437,7 @@ let (mut removing,): (Removing,) = (removing,);
 
     /// What a playback starts with: the selection when it is listed and loadable, else the built-in.
     pub fn resolved(&self) -> &str {
-        if self.selected != BUILTIN_CLASSIC
+        if self.shipped(&self.selected) || self.selected != BUILTIN_CLASSIC
             && self.winners().get(self.selected.as_str()).is_some_and(|w| w.loaded.loadable.is_ok() && self.catalog.snapshot().revoked(w.record.sha).is_none())
         {
             &self.selected
@@ -1443,7 +1446,12 @@ let (mut removing,): (Removing,) = (removing,);
         }
     }
 
-    /// The package list: the built-in first, then one row per installed id, by id.
+    /// Amber: is `id` a HUD compiled into the app beside the built-in one ([`Setup::shipped`])?
+    fn shipped(&self, id: &str) -> bool {
+        self.setup.shipped.iter().any(|(_, meta)| meta.id == id)
+    }
+
+    /// The package list: the built-in first, then Amber's shipped ones, then one row per installed id, by id.
     pub fn entries(&self) -> Vec<Entry> {
         let mut out = vec![Entry {
             id: BUILTIN_CLASSIC.to_string(),
@@ -1456,7 +1464,20 @@ let (mut removing,): (Removing,) = (removing,);
             selected: self.selected == BUILTIN_CLASSIC,
             dev_source: None,
         }];
+        out.extend(self.setup.shipped.iter().map(|(sha, meta)| Entry {
+            id: meta.id.clone(),
+            meta: Some(meta.clone()),
+            sha: Some(*sha),
+            source: None,
+            trust: Trust::BuiltIn,
+            loadable: Ok(()),
+            until_restart: false,
+            selected: self.selected == meta.id,
+            dev_source: None,
+        }));
         for (id, win) in self.winners() {
+            // an `installed.json` can say anything; the compiled-in HUD of that id is the one listed
+            if self.shipped(id) { continue; }
             out.push(Entry {
                 id: id.to_string(),
                 meta: Some(win.loaded.meta.clone()),
@@ -1587,7 +1608,7 @@ let (mut removing,): (Removing,) = (removing,);
             Verdict::Loadable(meta) => (meta, None),
             Verdict::Unloadable(meta, why) => (meta, Some(*why)),
         };
-        if meta.id == BUILTIN_CLASSIC {
+        if meta.id == BUILTIN_CLASSIC || self.shipped(&meta.id) {
             return Err(Refusal::BuiltinId);
         }
         if let Some(why) = unloadable {

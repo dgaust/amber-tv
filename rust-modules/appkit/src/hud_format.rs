@@ -62,6 +62,14 @@ pub const CLASSIC_PACKAGE: &[u8] = include_bytes!("hud_format/fixtures/classic.p
 /// Amber's player HUD: Classic with a transport row under the playbar (back 10 s, play/pause, forward
 /// 30 s). Previous / next stay in the top row and are absent without a queue neighbour.
 pub const AMBER_PACKAGE: &[u8] = include_bytes!("hud_format/fixtures/amber.plxhud");
+/// Amber's other HUDs, compiled in and offered on the Player HUD page beside the built-in one, in the
+/// order the page lists them. Their inks are theme tokens only, so they follow the viewer's theme.
+pub const AMBER_CHOICES: [&[u8]; 4] = [
+    include_bytes!("hud_format/fixtures/amber-slim.plxhud"),
+    include_bytes!("hud_format/fixtures/amber-theatre.plxhud"),
+    include_bytes!("hud_format/fixtures/amber-storyteller.plxhud"),
+    include_bytes!("hud_format/fixtures/amber-bigbuttons.plxhud"),
+];
 
 #[cfg(any(test, feature = "test-support"))]
 pub const CLASSIC_HUD: &str = include_str!("hud_format/fixtures/classic/hud.json");

@@ -93,6 +93,13 @@ xvfb-run -a -s "-screen 0 1920x1080x24" python3 tools/screenshots.py \
 
 ## Since the UI review (2026-11-18 to 11-23)
 
+- **Player HUDs**: Settings > Playback > Player HUD offers four more beside the built-in one: **Slim** (one line),
+  **Theatre** (title and tools over the bar, Info and Chapters as tabs, no play button), **Storyteller** (the
+  synopsis when paused) and **Big Buttons**. They are compiled in (`hud_format::AMBER_CHOICES`, sources in
+  `hud_format/fixtures/amber-*`; repack with `PLX_HUD_BUNDLE_WRITE=1`) and use theme inks only. Buttons draw only
+  in segments that `up_next.replaces` names.
+- **Live TV tuning**: BACK on the tuning screen gives the tune up (`livetv::cancel_tune`); the server's late answer
+  is dropped and its session released.
 - **Player**: Plex-style controls (title, meta line, a thin bar with elapsed/remaining, transport in
   the centre, subtitles / audio / chapters / info / more on the right; `hud_format/fixtures/amber`).
   OK over the picture shows the controls without pausing; focus opens on play/pause; the slider

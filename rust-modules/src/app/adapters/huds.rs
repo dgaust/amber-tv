@@ -89,7 +89,16 @@ pub(crate) fn live_setup() -> Setup {
             Candidate { dir, volatile }
         })
         .collect();
-    Setup { candidates, max_pack_bytes: MAX_ARTIFACT_BYTES }
+    Setup { candidates, max_pack_bytes: MAX_ARTIFACT_BYTES, shipped: shipped() }
+}
+
+/// Amber: the HUDs compiled in beside the built-in one, as the store lists them.
+fn shipped() -> Vec<(Sha, Meta)> {
+    static SHIPPED: std::sync::OnceLock<Vec<(Sha, Meta)>> = std::sync::OnceLock::new();
+    SHIPPED.get_or_init(|| plx_appkit::hud_format::AMBER_CHOICES.iter().filter_map(|bytes| match verdict(bytes, env!("CARGO_PKG_VERSION")) {
+        Verdict::Loadable(meta) => Some((Sha::of(bytes), meta)),
+        _ => None,
+    }).collect()).clone()
 }
 
 /// One effect's blocking work. `None` is an effect with no answer (`Delete`).
@@ -321,6 +330,9 @@ fn delete_file(at: &Loc) {
 /// The bytes of the pack `sha` from the first candidate that holds a copy whose hash is `sha`: what the
 /// player compiles. A file that was altered, or went missing since the listing, is `None`.
 fn read_pack(candidates: &[PathBuf], sha: Sha) -> Option<Vec<u8>> {
+    if let Some(bytes) = plx_appkit::hud_format::AMBER_CHOICES.iter().find(|bytes| Sha::of(bytes) == sha) {
+        return Some(bytes.to_vec());
+    }
     let rel = format!("packs/{}.plxhud", sha.hex());
     candidates.iter().find_map(|root| {
         let bytes = read_file(&Loc { root: root.clone(), rel: rel.clone() }, MAX_ARTIFACT_BYTES).ok()?;
@@ -692,7 +704,7 @@ impl HudDriver {
     #[cfg(test)]
     pub(crate) fn started_in(dir: PathBuf, classic: LoadedHud, app_version: &str) -> Self {
         let mut driver = Self::new(HudRunner::inline(app_version));
-        driver.setup = Some(Setup { candidates: vec![Candidate { dir, volatile: false }], max_pack_bytes: MAX_ARTIFACT_BYTES });
+        driver.setup = Some(Setup { candidates: vec![Candidate { dir, volatile: false }], max_pack_bytes: MAX_ARTIFACT_BYTES, shipped: Vec::new() });
         driver.start(classic, app_version);
         driver
     }
@@ -1133,7 +1145,7 @@ mod tests {
             std::fs::write(self.0.join("drop").join(name), fixture_bytes(text)).unwrap();
         }
         fn setup(&self) -> Setup {
-            Setup { candidates: vec![Candidate { dir: self.0.clone(), volatile: false }], max_pack_bytes: MAX_ARTIFACT_BYTES }
+            Setup { candidates: vec![Candidate { dir: self.0.clone(), volatile: false }], max_pack_bytes: MAX_ARTIFACT_BYTES, shipped: Vec::new() }
         }
     }
     impl Drop for Dir {
@@ -2291,4 +2303,46 @@ mod tests {
         let _ = Facts { id: String::new(), name: String::new(), version: String::new(), package_format: String::new(), hud_format: String::new() };
     }
 
+    fn with_shipped(dir: &Dir) -> HudDriver {
+        let mut driver = HudDriver::new(HudRunner::inline(APP));
+        driver.setup = Some(Setup { shipped: shipped(), ..dir.setup() });
+        driver.faces = Some(pkg_faces());
+        driver.start(load_classic(APP, plx_platform::i18n::english(), &ShippedMeasure), APP);
+        driver
+    }
+
+    /// Amber: the HUDs compiled in are listed beside the built-in one, and each draws when it is chosen, in
+    /// every language, with nothing on disk.
+    #[test]
+    fn every_shipped_hud_is_listed_and_draws_when_chosen_in_every_language() {
+        let names: Vec<String> = shipped().into_iter().map(|(_, m)| m.name).collect();
+        assert_eq!(names, ["Slim", "Theatre", "Storyteller", "Big Buttons"]);
+        for preference in Preference::SHIPPED {
+            let cx = LocaleContext::resolve(preference, None, None, None, None);
+            let dir = Dir::new("shipped");
+            let mut driver = with_shipped(&dir);
+            driver.refresh(String::new());
+            settle(&mut driver, &cx);
+            let entries = driver.store().entries();
+            assert_eq!(entries.len(), 5);
+            assert!(entries.iter().all(|e| e.trust == plx_data::hudpacks::Trust::BuiltIn));
+            for ((sha, meta), bytes) in shipped().into_iter().zip(plx_appkit::hud_format::AMBER_CHOICES) {
+                driver.select(meta.id.clone());
+                let shown = settle(&mut driver, &cx);
+                assert!(driver.unfit(sha, cx.language().tag()).is_none(), "{} in {}: {:?}", meta.name, cx.language().tag(), driver.take_log());
+                assert_eq!(shown.last().map(|h| h.key.sha256), Some(plx_base::sha256::sha256(bytes)), "{} draws", meta.name);
+                assert_eq!(driver.store().resolved(), meta.id);
+            }
+        }
+    }
+
+    /// Amber: their colours are the theme's, so the HUD changes with the theme the viewer chose.
+    #[test]
+    fn the_shipped_huds_name_no_colour_of_their_own() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("appkit/src/hud_format/fixtures");
+        for name in ["amber-slim", "amber-theatre", "amber-storyteller", "amber-bigbuttons"] {
+            let hud = std::fs::read_to_string(root.join(name).join("hud.json")).unwrap();
+            assert!(!hud.contains("palette") && hud.contains("ACCENT"), "{name}");
+        }
+    }
 }

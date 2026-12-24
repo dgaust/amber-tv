@@ -1,0 +1,18 @@
+{
+ "$schema": "https://plxnative.com/hud/schema/manifest/1.0.json",
+ "package_format": "1.0",
+ "id": "com.dgaust.amber.hud.bigbuttons",
+ "version": "1.0.0",
+ "name": "Big Buttons",
+ "author": "Amber",
+ "license": "CC0-1.0",
+ "hud": {
+  "format": "1.0",
+  "entry": "hud.json"
+ },
+ "resources": {
+  "back10": "assets/back10.svg",
+  "eq": "assets/eq.svg",
+  "fwd30": "assets/fwd30.svg"
+ }
+}

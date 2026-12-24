@@ -1,0 +1,17 @@
+{
+ "$schema": "https://plxnative.com/hud/schema/manifest/1.0.json",
+ "package_format": "1.0",
+ "id": "com.dgaust.amber.hud.storyteller",
+ "version": "1.0.0",
+ "name": "Storyteller",
+ "author": "Amber",
+ "license": "CC0-1.0",
+ "hud": {
+  "format": "1.0",
+  "entry": "hud.json"
+ },
+ "resources": {
+  "eq": "assets/eq.svg",
+  "list": "assets/list.svg"
+ }
+}

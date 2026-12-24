@@ -41,7 +41,7 @@ use std::borrow::Cow;
 use std::sync::mpsc::{self, Receiver};
 
 use plx_data::hudpacks::address::{self, AddressError};
-use plx_data::hudpacks::{DropFile, Entry, FetchError, Notice, OfferView, Refusal, Sha, Trust, Unloadable, BUILTIN_CLASSIC};
+use plx_data::hudpacks::{DropFile, Entry, FetchError, Notice, OfferView, Refusal, Sha, Trust, Unloadable};
 use plx_machine::machine::{
     Canon, Cx, Delivery, Edge, Effects, EntryId, FocusKey, Fx, GroupId, Handled, InputEvent, InputKind, InputOwner, InstanceId, Key, LogicalState,
     Machine, MachineId, TextEdit, NavOp,
@@ -364,7 +364,7 @@ fn hud_form(list: &HudList, draft: Option<&TextBuffer>, saving_end_time: bool) -
             list.catalog.index.as_ref().is_some_and(|index| index.entries.iter().any(|p| p.sha() == sha
                 && p.compatible(&list.app_version, &list.language_tag, plx_appkit::hud_format::bundle::MAX_ARTIFACT_BYTES)))
                 && list.catalog.revoked(sha).is_none() && !list.unfit.contains(&sha));
-        if entry.id != BUILTIN_CLASSIC && !managed_in_gallery {
+        if entry.trust != Trust::BuiltIn && !managed_in_gallery {
             let row = Row::new(msg::settings_hud_remove_named(&name)).server_label();
             removals = removals.item_keyed(HudId::Remove(entry.id.clone()), RowKey(REMOVE_KEY + i as u32), RowKind::Button, HudAction::Remove(entry.id.clone()), row).disabled(list.package_busy);
             says.push((HudId::Remove(entry.id.clone()), msg::settings_hud_remove_detail().to_owned()));

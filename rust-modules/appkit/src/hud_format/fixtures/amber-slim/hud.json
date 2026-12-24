@@ -1,0 +1,332 @@
+{
+ "$schema": "https://plxnative.com/hud/schema/hud/1.0.json",
+ "layout": {
+  "anchor": "bottom",
+  "inset": "MD",
+  "x_inset": "LG",
+  "band": "block",
+  "sections": "modal",
+  "scrim": {
+   "cover": "block",
+   "extra": 70
+  },
+  "block": [
+   {
+    "id": "bar",
+    "cells": [
+     {
+      "align": "start",
+      "playbar": {
+       "w": "fill",
+       "fill": "ACCENT",
+       "track": "RAIL_TRACK",
+       "thickness": 5,
+       "knob": "always",
+       "clocks": "ends",
+       "clock_size": "CAPTION",
+       "mark": "busy_only"
+      }
+     }
+    ],
+    "chrome": "steady"
+   },
+   {
+    "id": "row",
+    "cells": [
+     {
+      "align": "start",
+      "vstack": {
+       "gap": 0,
+       "w": 620,
+       "cells": [
+        {
+         "text": {
+          "bind": "title.main",
+          "size": "LABEL",
+          "ink": "TEXT_PRIMARY",
+          "bold": true,
+          "max_lines": 1,
+          "w": "fill"
+         }
+        },
+        {
+         "text": {
+          "bind": "title.kicker",
+          "size": "MICRO",
+          "ink": "TEXT_SECONDARY",
+          "bold": false,
+          "max_lines": 1,
+          "w": "fill"
+         }
+        }
+       ]
+      },
+      "valign": "center"
+     },
+     {
+      "align": "center",
+      "segment": {
+       "id": "center",
+       "gap": "MD",
+       "items": [
+        {
+         "id": "prev",
+         "command": "previous",
+         "widget": "disc",
+         "size": 52,
+         "rest": "bare",
+         "focus": "accent",
+         "face": {
+          "default": "builtin:previous",
+          "restart": "builtin:restart"
+         }
+        },
+        {
+         "id": "play",
+         "command": "toggle_play",
+         "widget": "disc",
+         "size": 64,
+         "rest": "solid",
+         "focus": "ring",
+         "face": {
+          "playing": "builtin:pause",
+          "paused": "builtin:play"
+         }
+        },
+        {
+         "id": "next",
+         "command": "next",
+         "widget": "disc",
+         "size": 52,
+         "rest": "bare",
+         "focus": "accent",
+         "face": "builtin:next"
+        }
+       ]
+      }
+     },
+     {
+      "align": "end",
+      "segment": {
+       "id": "right",
+       "gap": "XS",
+       "items": [
+        {
+         "id": "subs",
+         "command": "open_tracks",
+         "widget": "disc",
+         "size": 52,
+         "rest": "bare",
+         "focus": "accent",
+         "tab": "subtitles",
+         "face": "builtin:cc"
+        },
+        {
+         "id": "audio",
+         "command": "open_tracks",
+         "widget": "disc",
+         "size": 52,
+         "rest": "bare",
+         "focus": "accent",
+         "tab": "audio",
+         "face": "builtin:audio"
+        },
+        {
+         "id": "chaps",
+         "command": "toggle_section",
+         "widget": "disc",
+         "size": 52,
+         "rest": "bare",
+         "focus": "accent",
+         "section": "chapters",
+         "when": "chapters.present",
+         "face": "list"
+        },
+        {
+         "id": "info_btn",
+         "command": "toggle_section",
+         "widget": "disc",
+         "size": 52,
+         "rest": "bare",
+         "focus": "accent",
+         "section": "info",
+         "face": "builtin:info"
+        },
+        {
+         "id": "more",
+         "command": "open_more",
+         "widget": "disc",
+         "size": 52,
+         "rest": "bare",
+         "focus": "accent",
+         "face": "builtin:more"
+        }
+       ]
+      }
+     }
+    ],
+    "gap_before": "MD",
+    "z": 1
+   },
+   {
+    "id": "chapters",
+    "when": "panel.chapters",
+    "gap_before": "MD",
+    "cells": [
+     {
+      "align": "start",
+      "strip": {
+       "bind": "chapters",
+       "w": "fill",
+       "card_w": 240,
+       "card_h": 135,
+       "gap": "SM",
+       "radius": 10,
+       "focus": "ring",
+       "label_align": "leading",
+       "card": {
+        "art": {
+         "bind": "item.thumb",
+         "crop": "cover"
+        },
+        "overlay": [
+         {
+          "when": "item.is_current",
+          "align": "center",
+          "valign": "center",
+          "icon": {
+           "asset": "eq",
+           "size": 28,
+           "ink": "TEXT_PRIMARY"
+          }
+         }
+        ],
+        "below_gap": "XS",
+        "below": [
+         {
+          "text": {
+           "bind": "item.start",
+           "size": "MICRO",
+           "ink": "TEXT_SECONDARY",
+           "bold": false
+          }
+         },
+         {
+          "text": {
+           "bind": "item.title",
+           "size": "CAPTION",
+           "bold": false,
+           "max_lines": 1,
+           "w": "fill",
+           "ink": {
+            "value": "TEXT_SECONDARY",
+            "if": {
+             "item.focused": "TEXT_PRIMARY"
+            }
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   {
+    "id": "info",
+    "when": "panel.info",
+    "gap_before": "MD",
+    "gap": "LG",
+    "cells": [
+     {
+      "align": "start",
+      "image": {
+       "bind": "info.still",
+       "w": 292,
+       "h": 164,
+       "radius": 10,
+       "crop": "cover"
+      }
+     },
+     {
+      "align": "start",
+      "vstack": {
+       "gap": "XS",
+       "w": 820,
+       "cells": [
+        {
+         "text": {
+          "bind": "info.title",
+          "size": "LABEL",
+          "ink": "TEXT_PRIMARY",
+          "bold": true,
+          "max_lines": 1,
+          "w": "fill"
+         }
+        },
+        {
+         "text": {
+          "bind": "info.summary",
+          "size": "CAPTION",
+          "ink": "TEXT_SECONDARY",
+          "bold": false,
+          "max_lines": 3,
+          "w": "fill"
+         }
+        }
+       ]
+      },
+      "valign": "top"
+     },
+     {
+      "align": "end",
+      "valign": "center",
+      "actions": {
+       "axis": "column",
+       "gap": 12,
+       "item_h": 64,
+       "min_w": 340,
+       "items": [
+        {
+         "id": "from_beginning",
+         "command": "from_beginning",
+         "widget": "button",
+         "size": 64,
+         "rest": "film",
+         "focus": "accent"
+        },
+        {
+         "id": "go_to_detail",
+         "command": "go_to_detail",
+         "widget": "button",
+         "size": 64,
+         "rest": "film",
+         "focus": "accent"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "up_next": {
+   "replaces": [
+    "center",
+    "right"
+   ],
+   "band": "row",
+   "align": "center",
+   "still": false,
+   "caption": false,
+   "watch_credits": {
+    "rest": "film",
+    "focus": "accent"
+   },
+   "play_next": {
+    "rest": "solid",
+    "focus": "ring"
+   },
+   "countdown": "ring"
+  }
+ }
+}

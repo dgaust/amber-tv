@@ -21,6 +21,7 @@ fn setup() -> Setup {
     Setup {
         candidates: (0..3).map(|n| Candidate { dir: root(n), volatile: n == 2 }).collect(),
         max_pack_bytes: MAX,
+        shipped: Vec::new(),
     }
 }
 

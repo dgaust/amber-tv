@@ -252,15 +252,21 @@ pub fn row_primary(compiled: &Compiled, open: u8, slot: ControlSlot, model: &Hud
     let Some((state, _)) = package_row(compiled, open, slot, model) else { return slot.primary_btn() };
     let len = i32::try_from(state.row_ids.len()).unwrap_or(0);
     let at = |want: Option<HudCommand>| (0..len).find(|&i| row_command(compiled, open, slot, model, i).is_some_and(|c| want.is_none_or(|w| c == w)));
-    // Amber: the controls come up on play/pause (off under test-support, where upstream's order is graded)
+    // Amber: its own order (off under test-support, where upstream's is graded)
     if !cfg!(any(test, feature = "test-support")) {
-        if let Some(i) = at(Some(HudCommand::TogglePlay)) { return i; }
+        if let Some(i) = amber_primary(at) { return i; }
     }
     at(Some(HudCommand::Next))
         .or_else(|| at(Some(HudCommand::Previous)))
         .or_else(|| at(Some(HudCommand::TogglePlay)))
         .or_else(|| at(None))
         .unwrap_or_else(|| slot.primary_btn())
+}
+
+/// Amber: the controls come up on play/pause, else on the first enabled control: never on Next or Previous
+/// because a HUD places no play button, where one more OK would leave the episode.
+fn amber_primary(at: impl Fn(Option<HudCommand>) -> Option<i32>) -> Option<i32> {
+    at(Some(HudCommand::TogglePlay)).or_else(|| at(None))
 }
 
 /// **An open section's own buttons** (`actions`), in the order the state places them: the controls the
@@ -295,5 +301,23 @@ pub fn opener_elem(state: &CompiledState, section: Section) -> Option<u32> {
             let ordinal = state.row_ids.iter().position(|id| id.as_deref() == Some(c.id.as_str()))?;
             Some(control_elem(i32::try_from(ordinal).ok()?))
         }
+    }
+}
+
+#[cfg(test)]
+mod amber_primary_tests {
+    use super::{amber_primary, HudCommand};
+
+    /// [`amber_primary`] over a row of enabled controls.
+    fn primary(row: &[HudCommand]) -> Option<i32> {
+        amber_primary(|want| row.iter().position(|c| want.is_none_or(|w| w == *c)).map(|i| i as i32))
+    }
+
+    #[test]
+    fn a_hud_without_a_play_button_never_opens_on_next() {
+        let more = HudCommand::ToggleStats;
+        assert_eq!(primary(&[more, HudCommand::Previous, HudCommand::Next]), Some(0));
+        assert_eq!(primary(&[HudCommand::Previous, HudCommand::TogglePlay, HudCommand::Next]), Some(1), "play when there is one");
+        assert_eq!(primary(&[]), None);
     }
 }
