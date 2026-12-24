@@ -254,6 +254,10 @@ impl LiveTvScreen {
             self.slot = live;
             self.follow();
         }
+        // the guide keeps up with the clock: the two hours shown never start before the half hour in
+        // progress. Time passes with no key to `follow` it: the page left open, or covered by the player
+        // for hours, after which the listings no longer reach back to where the window stood
+        self.window = self.window.max(self.floor_now());
         changed || minute_moved || moved_on
     }
 
@@ -1123,5 +1127,59 @@ mod tests {
         s.row = 5;
         s.input(model(8, Some("ch3")), NOW + 60);
         assert_eq!(selected_id(&s), "ch5", "the viewer has moved on; a refresh keeps their place");
+    }
+
+    /// Half-hour programmes back to back on every channel, from an hour before `now` to six hours
+    /// after it: what the application hands the page once the listings have been loaded again.
+    fn listings(now: i64) -> LiveTvModel {
+        let from = (now / HALF_HOUR) * HALF_HOUR - 3600;
+        let slots: Vec<LiveSlot> = (0..14).map(|i| from + i * HALF_HOUR).filter(|b| b + HALF_HOUR > now - 3600)
+            .map(|b| LiveSlot { begins: b, ends: b + HALF_HOUR, title: format!("Show at {b}"), ..Default::default() }).collect();
+        let mut m = model(8, Some("ch3"));
+        for r in &mut m.rows { r.slots = slots.clone(); }
+        m
+    }
+
+    /// The window starts at the half hour in progress, and the programme on now is selected.
+    fn assert_at_now(s: &LiveTvScreen, now: i64) {
+        assert_eq!(s.window, (now / HALF_HOUR) * HALF_HOUR, "the ruler starts at the current half hour");
+        let (_, slot) = s.focused().expect("a programme is selected");
+        assert!(slot.begins <= now && now < slot.ends, "what is on now is selected, not {}", slot.title);
+    }
+
+    #[test]
+    fn after_hours_of_playback_the_guide_stands_at_the_current_time() {
+        let mut s = screen();
+        s.input(listings(NOW), NOW);
+        // the page is not fed while the player covers it; the listings are loaded again meanwhile, and
+        // the programme that was selected is no longer in them
+        let later = NOW + 5 * 3600 + 600;
+        s.input(listings(later), later);
+        assert_eq!(selected_id(&s), "ch3");
+        assert_at_now(&s, later);
+    }
+
+    #[test]
+    fn the_open_guide_moves_on_with_the_half_hour() {
+        let mut s = screen();
+        // one long film on the selected channel: it stays selected across the half hour
+        let mut m = listings(NOW);
+        m.rows[3].slots = vec![LiveSlot { begins: NOW - 600, ends: NOW + 3 * 3600, title: "Film".into(), ..Default::default() }];
+        s.input(m.clone(), NOW);
+        let later = NOW + HALF_HOUR + 60;
+        assert!(s.input(m, later), "the page is drawn again");
+        assert_at_now(&s, later);
+    }
+
+    #[test]
+    fn a_guide_browsed_ahead_stays_where_it_is() {
+        let mut s = screen();
+        s.input(listings(NOW), NOW);
+        s.slot += 8;
+        s.follow();
+        let (window, begins) = (s.window, s.focused().unwrap().1.begins);
+        assert!(window > NOW + 3600);
+        s.input(listings(NOW + HALF_HOUR), NOW + HALF_HOUR);
+        assert_eq!((s.window, s.focused().unwrap().1.begins), (window, begins));
     }
 }
