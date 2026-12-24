@@ -5,7 +5,7 @@
   "inset": "MD",
   "x_inset": "LG",
   "band": "block",
-  "sections": "modal",
+  "sections": "inline",
   "scrim": {
    "cover": "block",
    "extra": 80
@@ -65,10 +65,7 @@
       "valign": "center"
      }
     ],
-    "when": [
-     "transport.paused",
-     "!sections"
-    ],
+    "when": "transport.paused",
     "gap": "LG"
    },
    {
@@ -86,10 +83,7 @@
       "align": "start"
      }
     ],
-    "when": [
-     "!transport.paused",
-     "!sections"
-    ]
+    "when": "!transport.paused"
    },
    {
     "id": "bar",
@@ -125,8 +119,8 @@
          "command": "toggle_play",
          "widget": "disc",
          "size": 60,
-         "rest": "solid",
-         "focus": "ring",
+         "rest": "film",
+         "focus": "accent",
          "face": {
           "playing": "builtin:pause",
           "paused": "builtin:play"
@@ -183,17 +177,6 @@
          "face": "builtin:audio"
         },
         {
-         "id": "chaps",
-         "command": "toggle_section",
-         "widget": "disc",
-         "size": 56,
-         "rest": "bare",
-         "focus": "accent",
-         "section": "chapters",
-         "when": "chapters.present",
-         "face": "list"
-        },
-        {
          "id": "more",
          "command": "open_more",
          "widget": "disc",
@@ -210,21 +193,36 @@
     "z": 1
    },
    {
+    "id": "chapters_head",
+    "when": "panel.chapters",
+    "cells": [
+     {
+      "align": "start",
+      "text": {
+       "bind": "label.chapters",
+       "size": "LABEL",
+       "ink": "TEXT_PRIMARY",
+       "bold": false
+      }
+     }
+    ],
+    "gap_before": "MD"
+   },
+   {
     "id": "chapters",
     "when": "panel.chapters",
-    "gap_before": "MD",
+    "gap_before": "XS",
     "cells": [
      {
       "align": "start",
       "strip": {
        "bind": "chapters",
        "w": "fill",
-       "card_w": 240,
-       "card_h": 135,
+       "card_w": 288,
+       "card_h": 162,
        "gap": "SM",
-       "radius": 10,
+       "radius": 8,
        "focus": "ring",
-       "label_align": "leading",
        "card": {
         "art": {
          "bind": "item.thumb",
@@ -288,8 +286,8 @@
     "focus": "accent"
    },
    "play_next": {
-    "rest": "solid",
-    "focus": "ring"
+    "rest": "film",
+    "focus": "accent"
    },
    "countdown": "ring"
   }

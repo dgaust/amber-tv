@@ -1026,6 +1026,9 @@ impl HudDriver {
         let language = env.cx.language().tag();
         let sha = pending.sha;
         let next = match pending.stage {
+            // Amber: its own HUDs are graded by the tests, as the built-in one is, not against the ceilings a
+            // stranger's package must keep (the built-in's chapters strip, which Storyteller shares, is over one)
+            Stage::Fit if shipped().iter().any(|(own, _)| *own == sha) => Ok(Stage::Load),
             Stage::Fit => self.fit_step(&pending.package, env, language).map(|()| Stage::Price),
             Stage::Price => self.price_step(&pending.package, env, language).map(|()| Stage::Load),
             Stage::Load => match self.load_step(&pending.package, env) {
@@ -2333,6 +2336,24 @@ mod tests {
                 assert_eq!(shown.last().map(|h| h.key.sha256), Some(plx_base::sha256::sha256(bytes)), "{} draws", meta.name);
                 assert_eq!(driver.store().resolved(), meta.id);
             }
+        }
+    }
+
+    /// Amber: Slim, Theatre and Big Buttons keep every rule a gallery package must, in every language;
+    /// Storyteller breaks only the two the built-in HUD's own chapters strip breaks.
+    #[test]
+    fn the_shipped_huds_keep_the_gallerys_rules() {
+        let langs = LintLang::shipped();
+        for bytes in plx_appkit::hud_format::AMBER_CHOICES {
+            let package = plx_appkit::hud_format::bundle::read(bytes, None).package.expect("a package");
+            let mut codes: Vec<&str> = fit_package(&package, &ShippedMeasure, &langs, &LintOptions::default()).iter()
+                .chain(&price_package(&package, &ShippedMeasure, &langs).findings)
+                .filter(|f| f.severity == Severity::Error).map(|f| f.code).collect();
+            codes.sort_unstable();
+            codes.dedup();
+            let storyteller = verdict(bytes, APP);
+            let storyteller = matches!(&storyteller, Verdict::Loadable(m) if m.name == "Storyteller");
+            assert_eq!(codes, if storyteller { vec!["HUD-E1303", "HUD-E1401"] } else { Vec::new() });
         }
     }
 

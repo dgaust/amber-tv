@@ -86,8 +86,8 @@
          "command": "toggle_play",
          "widget": "disc",
          "size": 64,
-         "rest": "solid",
-         "focus": "ring",
+         "rest": "film",
+         "focus": "accent",
          "face": {
           "playing": "builtin:pause",
           "paused": "builtin:play"
@@ -323,8 +323,8 @@
     "focus": "accent"
    },
    "play_next": {
-    "rest": "solid",
-    "focus": "ring"
+    "rest": "film",
+    "focus": "accent"
    },
    "countdown": "ring"
   }
