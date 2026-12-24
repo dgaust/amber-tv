@@ -2061,6 +2061,12 @@ fn bake_fan(
 fn load_content_png<T>(url: &str, sha: plx_data::hudpacks::Sha, cache_gen: u64,
     mut decode: impl FnMut(&[u8]) -> Option<T>) -> Loaded<T> {
     let mut out = Loaded { art: None, from_disk: false, stale: None, transient: false };
+    // Amber: a picture of a HUD the app ships is compiled in: nothing to fetch, nothing to cache
+    if let Some(bytes) = plx_appkit::player_hud::shipped_pictures::bytes(url) {
+        out.art = decode(bytes);
+        out.from_disk = true;
+        return out;
+    }
     let disk = plx_platform::imgcache::classify_content(&sha.hex());
     if let Some(key) = &disk {
         if let Some(hit) = plx_platform::imgcache::read_at(cache_gen, key) {
@@ -4655,5 +4661,24 @@ mod tests {
             "the cards on screen (the newest ordinary slots) were never recycled");
         // And a third ask for the same set claims nothing: the page can go idle.
         assert_eq!(run(&mut slots, &second), 0);
+    }
+}
+
+/// Amber: the Player HUD page's own pictures come out of the binary, through the shared image source.
+#[cfg(test)]
+mod shipped_picture_tests {
+    #[test]
+    fn a_shipped_picture_is_read_without_a_request() {
+        for url in plx_appkit::player_hud::shipped_pictures::frames("builtin:classic", 2) {
+            let sha = super::content_png(url).expect("the image source takes the address");
+            let before = super::FETCHES.load(std::sync::atomic::Ordering::Relaxed);
+            let loaded = super::load_content_png(url, sha, plx_platform::imgcache::generation(), |b| {
+                let (mut w, mut h) = (0, 0);
+                let p = super::img::img_decode_rgba(b.as_ptr(), b.len() as i32, &mut w, &mut h);
+                (!p.is_null()).then_some((w, h))
+            });
+            assert_eq!(loaded.art, Some((720, 405)));
+            assert_eq!(super::FETCHES.load(std::sync::atomic::Ordering::Relaxed), before);
+        }
     }
 }

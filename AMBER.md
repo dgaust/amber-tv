@@ -98,6 +98,8 @@ xvfb-run -a -s "-screen 0 1920x1080x24" python3 tools/screenshots.py \
   synopsis when paused) and **Big Buttons**. They are compiled in (`hud_format::AMBER_CHOICES`, sources in
   `hud_format/fixtures/amber-*`; repack with `PLX_HUD_BUNDLE_WRITE=1`) and use theme inks only. Buttons draw only
   in segments that `up_next.replaces` names.
+  Storyteller shares the built-in HUD's chapters strip. The page shows a picture of each, in the theme's colours
+  (`player_hud::shipped_pictures`): when a HUD's look changes, render it again and run `tools/hud_pictures.py`.
 - **Live TV tuning**: BACK on the tuning screen gives the tune up (`livetv::cancel_tune`); the server's late answer
   is dropped and its session released.
 - **Player**: Plex-style controls (title, meta line, a thin bar with elapsed/remaining, transport in

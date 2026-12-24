@@ -677,6 +677,11 @@ impl HudPage {
     /// Frames belong to one scene AND one resolved language. Cycling never changes a tab,
     /// metadata, package, or translation, and identical content hashes collapse in ArtCycle.
     fn preview_frames(&self) -> Vec<&str> {
+        // Amber: the HUDs the app ships have pictures of their own, in the theme's colours
+        if let (SettingsPage::PlayerHud, Some(HudId::Pack(id))) = (&self.page, self.form.selected_id()) {
+            let own = plx_appkit::player_hud::shipped_pictures::frames(id, theme::theme_index());
+            if !own.is_empty() { return own; }
+        }
         let primary = if self.is_preview() {
             self.scenes().get(self.state.scene as usize).map(|(_, art)| *art)
         } else {

@@ -29,6 +29,7 @@ pub mod classic;
 pub mod command;
 pub mod geometry;
 pub mod loaded;
+pub mod shipped_pictures;
 pub mod model;
 pub mod motion;
 pub mod render;

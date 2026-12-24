@@ -191,6 +191,13 @@ stroke colour set to white.
 The remaining icons in the application are original work by the PlxNative author. See section 4
 for a trademark note that applies to some of them.
 
+**Pictures of the player HUDs** - the JPEGs in `rust-modules/appkit/src/player_hud/shipped_pictures/`,
+shown on the Player HUD settings page, are frames of this player over the open film *Sintel*, with chapter
+stills from it, and the still of *Caminandes: Gran Dillama*.
+Copyright Blender Foundation (durian.blender.org, caminandes.com). Licence: **Creative Commons
+Attribution 3.0** (https://creativecommons.org/licenses/by/3.0/). *Modified*: scaled, darkened by the
+player's scrim, and with the player's controls drawn over them.
+
 ### 2.3 Fonts
 
 **Inter** — `appfont.ttf`, `appfont-bold.ttf`
