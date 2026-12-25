@@ -8,6 +8,13 @@ went. If you read one section of this file before touching text entry, make it �
 reach. Plex Discover and the "Movies & Shows on Plex" catalog are deliberately absent from the
 results, and the Watchlist is its own strip destination rather than a search scope — see §6.
 
+> **Amber differs from what follows** (2026-12-26). The page is one search box, level with the clock, over the
+> results; the box is a capsule wearing the card focus ring, so the ink-only focus described in §1 is upstream's.
+> `CONTENT_TOP` is 190: the first row stands clear of the keyboard with its captions. Six recents are kept, not four.
+> Choosing Search starts a new search with the keyboard up, finishing one lands on the first result, and the page's
+> only neighbour is the sidebar at its left (nothing above it). A **Top results** row precedes the five fixed shelves.
+> The rules and their reasons are in `AMBER.md` ("Search") and graded by `app/search_navigation_tests.rs`.
+
 ---
 
 ## 1. The screen

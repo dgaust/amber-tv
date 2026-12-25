@@ -170,6 +170,7 @@
     "many": "{count} fuentes compartidas",
     "other": "{count} fuentes compartidas"
   },
+  "browse.search.top": "Mejores resultados",
   "browse.search.searching": "Buscando en {sources}",
   "browse.search.unreachable": "No se puede conectar con {sources}",
   "browse.search.partial": "No se puede conectar con {unreachable} · solo hay resultados de {available}",

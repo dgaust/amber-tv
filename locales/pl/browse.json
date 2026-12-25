@@ -180,6 +180,7 @@
     "many": "{count} udostępnionych źródeł",
     "other": "{count} udostępnionego źródła"
   },
+  "browse.search.top": "Najlepsze wyniki",
   "browse.search.searching": "Wyszukiwanie: {sources}",
   "browse.search.unreachable": "Niedostępne: {sources}",
   "browse.search.partial": "Niedostępne: {unreachable} · wyniki tylko z: {available}",

@@ -160,6 +160,7 @@
     "one": "{count} gedeelde bron",
     "other": "{count} gedeelde bronnen"
   },
+  "browse.search.top": "Beste resultaten",
   "browse.search.searching": "Zoeken in {sources}",
   "browse.search.unreachable": "{sources} onbereikbaar",
   "browse.search.partial": "{unreachable} onbereikbaar · alleen resultaten van {available}",

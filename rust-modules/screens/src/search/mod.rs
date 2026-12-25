@@ -108,7 +108,16 @@ pub struct SearchScreen {
     /// [`layout::ordinal`]. Not part of the state hash. It only records the last ask so a
     /// `PageCancel` can name its window: every ask the shelf emits is forwarded, a repeat
     /// included. The shelf paces the repeats and the store takes an identical ask idempotently.
-    page_sent: [Option<(usize, bool, usize)>; 5],
+    page_sent: [Option<(usize, bool, usize)>; 6],
+    /// The answer to the query as it was a letter ago, shown until the next one lands: at a couple
+    /// of seconds a letter, a page that empties at each of them is empty for much of the search.
+    held: Option<plx_data::search::view::SearchSnapshot>,
+    /// The search was finished (OK or Down on the keyboard, a recent picked): focus goes to the
+    /// first result as soon as there is one. Any key takes it back.
+    land: bool,
+    /// The keyboard is owed once focus stands in the box. Raised before that it came down again in
+    /// the same frame, as focus left the sidebar (`keyboard: start`, `keyboard: stop` in the log).
+    raise: bool,
 }
 
 impl SearchScreen {
@@ -119,7 +128,7 @@ impl SearchScreen {
             recent_clear_pending: false, publication: None, content_dirty: true,
             fade: plx_ui::xfade::Xfade::new(), ground: plx_ui::widgets::PageGround::new(),
             owner_row: None, owner: String::new(), owner_alpha: Spring::at(0.0), restored: None, render: Default::default(),
-            notices: 0, page_sent: [None; 5] }
+            notices: 0, page_sent: [None; 6], held: None, land: false, raise: false }
     }
     fn key(&self, elem: u32) -> FocusKey<u32> { FocusKey { entry: self.entry, elem } }
     fn real_query(&self) -> bool { plx_data::search::terms(self.draft.query()).is_some() }
@@ -161,13 +170,49 @@ impl SearchScreen {
     fn edit<H: SearchLike>(&mut self, edit: &TextEdit, fx: &mut Effects<'_, H>) {
         if let Some(query) = self.draft.edit(edit) {
             self.store(SearchCmd::SetQueryScoped { profile_generation: self.draft.profile(), query }, fx);
-            self.wipe_rows();
+            if self.real_query() && !self.rows.is_empty() {
+                if self.held.is_none() { self.held = self.publication.clone(); }
+            } else {
+                self.held = None;
+                self.wipe_rows();
+                self.fade.reload();
+            }
             self.stack.scroll_to(0.0);
             self.content_dirty = true;
-            self.fade.reload();
         }
         self.blink_us = 0;
         fx.invalidate(Provenance::Input);
+    }
+
+    /// Stand in the box with the keyboard up, as choosing Search does.
+    fn type_here<H: SearchLike>(&mut self, fx: &mut Effects<'_, H>) {
+        self.land = false;
+        self.raise = true;
+        self.reseat(FocusTarget::Elem(self.key(FIELD)), fx);
+        fx.invalidate(Provenance::Input);
+    }
+    /// The keyboard comes down on a finished search, and focus goes to its results.
+    fn finish<H: SearchLike>(&mut self, fx: &mut Effects<'_, H>) {
+        self.keyboard(false, true, fx);
+        self.land = self.real_query();
+    }
+    /// Is an answer to the query in the box still to come?
+    fn awaiting<H: SearchLike>(&self, cx: &Cx<'_, H>) -> bool {
+        let view = H::search(cx);
+        self.real_query() && (self.draft.pending() || self.held.is_some()
+            || (view.state() == plx_data::search::State::Searching && view.shelves().is_empty()))
+    }
+    /// Keep the promise [`SearchScreen::finish`] made, once there is something to land on.
+    fn try_land<H: SearchLike>(&mut self, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
+        if !self.land || self.editing || self.awaiting(cx) { return; }
+        // no row yet: the server may answer on a retry, and nothing has been pressed since
+        let Some(row) = self.rows.first() else { return };
+        self.land = false;
+        if cx.focus.current == Some(self.key(FIELD)) { self.reseat(FocusTarget::ContainerGroup(row.group), fx); }
+    }
+    /// The view the rows on the page were built from: the held one while an answer is awaited.
+    pub(super) fn shown<'a, H: SearchLike>(&'a self, cx: &'a Cx<'_, H>) -> plx_data::search::view::SearchView<'a> {
+        match &self.held { Some(held) => held.view(), None => H::search(cx) }
     }
 
     /// Drop the result rows, and with them their shelves.
@@ -175,7 +220,7 @@ impl SearchScreen {
         if !self.rows.is_empty() {
             self.rows.clear();
             self.rows_gen = self.rows_gen.wrapping_add(1);
-            self.page_sent = [None; 5];
+            self.page_sent = [None; 6];
         }
     }
 
@@ -196,6 +241,7 @@ impl SearchScreen {
         } else if self.draft.observe(profile, view.query(), notified) {
             self.keyboard(false, false, fx);
             self.keys.clear();
+            self.held = None; self.land = false; self.raise = false;
             self.wipe_rows(); self.recents.clear();
             self.stack.jump_to(0.0);
             self.recent_clear_pending = false;
@@ -215,6 +261,12 @@ impl SearchScreen {
             !std::ptr::eq(old.view().shelves(), view.shelves()));
         self.publication = Some(view.snapshot());
         self.content_dirty = false;
+        if self.held.is_some() && self.real_query() && (self.draft.pending()
+            || (view.state() == plx_data::search::State::Searching && view.shelves().is_empty())) {
+            self.recents.clear();
+            return false;
+        }
+        let replaced = self.held.take().is_some();
         let query_changed = self.query_gen != view.query_gen();
         self.query_gen = view.query_gen();
         if query_changed && restored.is_none() {
@@ -233,7 +285,8 @@ impl SearchScreen {
         }
         if query_changed {
             self.wipe_rows();
-            self.fade.reload();
+            // rows that take the place of rows arrive as they are
+            if !replaced { self.fade.reload(); }
         }
         self.rows.clear();
         for shelf in view.shelves() {
@@ -272,8 +325,8 @@ impl SearchScreen {
                 TAB_KEY_MOVIES => SearchReq::Tab(HomeTab::Movies),
                 TAB_KEY_SHOWS => SearchReq::Tab(HomeTab::Shows),
                 TAB_KEY_WATCHLIST => SearchReq::Tab(HomeTab::Watchlist),
-                // The Search mark is the page the user is already on: nothing to request.
-                TAB_KEY_SEARCH => return Handled::Yes,
+                // Search chosen on Search: back to the box, ready to type, the words still in it.
+                TAB_KEY_SEARCH => { self.type_here(fx); return Handled::Yes; }
                 TAB_KEY_CHIP => SearchReq::Account,
                 _ => return Handled::No,
             };
@@ -303,13 +356,14 @@ impl SearchScreen {
                 self.remember(fx);
                 self.wipe_rows(); self.recents.clear();
                 self.content_dirty = true;
+                self.land = true;
                 self.reseat(FocusTarget::Elem(self.key(FIELD)), fx);
             }
             return Handled::Yes;
         }
         for (row_index, row) in self.rows.iter().enumerate() {
             let Some(col) = row.elems.iter().position(|key| *key == elem) else { continue };
-            let view = H::search(cx);
+            let view = self.shown(cx);
             let Some(shelf) = view.shelves().get(row_index) else { return Handled::No };
             let Some(item) = shelf.items.get(col) else { return Handled::No };
             match item {
@@ -325,7 +379,7 @@ impl SearchScreen {
                     fx.push(Fx::App(AppFx::Search(SearchReq::Collection {
                         sid: hit.item.sid, rk: hit.item.rk.clone(), tag: hit.tag })));
                 }
-                Item::Tag(tag) if row.kind == Kind::Person && !held => {
+                Item::Tag(tag) if matches!(row.kind, Kind::Person | Kind::Top) && !held => {
                     let key = if tag.id.is_empty() || tag.id == "0" { &tag.tag_key } else { &tag.id };
                     if !key.is_empty() {
                         self.remember(fx);
@@ -359,12 +413,12 @@ impl<H: SearchLike> Machine<H> for SearchScreen {
             ScreenEvent::Mount => {
                 self.fade.mount();
                 self.reseat(FocusTarget::Elem(self.key(FIELD)), fx);
-                // Amber: Search opens ready to type, the keyboard already up on a blank field.
-                if !cfg!(any(test, feature = "test-support")) && self.draft.query().trim().is_empty() {
-                    self.keyboard(true, false, fx);
-                }
             }
-            ScreenEvent::WillLeave(_) | ScreenEvent::Unmount | ScreenEvent::Cover | ScreenEvent::Suspend => self.keyboard(false, false, fx),
+            ScreenEvent::App(crate::registry::AppMsg::Search(crate::registry::SearchPageCmd::Type)) => self.type_here(fx),
+            ScreenEvent::WillLeave(_) | ScreenEvent::Unmount | ScreenEvent::Cover | ScreenEvent::Suspend => {
+                self.land = false; self.raise = false;
+                self.keyboard(false, false, fx);
+            }
             ScreenEvent::Activate(elem) => return self.activate(*elem, false, cx, fx),
             ScreenEvent::PressCommit(_) => {
                 if let Some(CardEvent::Activate(elem)) = card { return self.activate(elem, false, cx, fx); }
@@ -399,6 +453,7 @@ impl<H: SearchLike> Machine<H> for SearchScreen {
                     }
                 }
                 InputKind::Key { key, sym, edge, at_edge, .. } if *edge != Edge::Up => {
+                    self.land = false; self.raise = false;
                     // at the front of the text Left has no caret to move: it goes on to the focus move (the bar)
                     if self.editing && !(*key == Key::Left && self.draft.caret() == 0) {
                         let edit = match (*key, *sym) {
@@ -407,9 +462,17 @@ impl<H: SearchLike> Machine<H> for SearchScreen {
                             (_, plx_ui::consts::SDLK_CLEAR) => Some(TextEdit::Clear), _ => None,
                         };
                         if let Some(edit) = edit { self.edit(&edit, fx); return Handled::Yes; }
-                        if *key == Key::Back { self.keyboard(false, false, fx); return Handled::Yes; }
-                        if *key == Key::Ok { self.keyboard(false, true, fx); return Handled::Yes; }
+                        if *key == Key::Back {
+                            self.keyboard(false, false, fx);
+                            // nothing typed: the press means leave, as it does everywhere else
+                            if self.draft.query().trim().is_empty() {
+                                self.reseat(FocusTarget::ContainerGroup(STRIP), fx);
+                            }
+                            return Handled::Yes;
+                        }
+                        if *key == Key::Ok { self.finish(fx); return Handled::Yes; }
                         if *key == Key::Down {
+                            if self.awaiting(cx) { self.finish(fx); return Handled::Yes; }
                             if let Some(group) = self.first_content() {
                                 self.keyboard(false, true, fx);
                                 self.reseat(FocusTarget::ContainerGroup(group), fx);
@@ -424,8 +487,11 @@ impl<H: SearchLike> Machine<H> for SearchScreen {
                         return Handled::Yes;
                     }
                     if *key == Key::Up && cx.focus.current == Some(self.key(FIELD)) {
-                        self.keyboard(false, true, fx);
-                        self.reseat(FocusTarget::Elem(self.key(plx_ui::widgets::TAB_KEY_SEARCH)), fx);
+                        // the top of the page: the sidebar is to the left of it, not above it
+                        return Handled::Yes;
+                    }
+                    if *key == Key::Down && cx.focus.current == Some(self.key(FIELD)) && self.awaiting(cx) {
+                        self.land = true;
                         return Handled::Yes;
                     }
                     if *key == Key::Back {
@@ -464,6 +530,7 @@ impl SearchScreen {
     /// The trailing edge is also asked for an unfocused row that paints a pending cell on its axis
     /// (`Shelf::page_ask`): Search's `more()` is not gated on focus, so a short row asks too.
     fn page_rows<H: SearchLike>(&mut self, got: &Option<StackEvent<Sec, u32>>, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
+        if self.held.is_some() { return; }
         let view = H::search(cx);
         for row in 0..self.rows.len() {
             let Some(shelf) = view.shelves().get(row) else { continue };
@@ -516,10 +583,10 @@ impl SearchScreen {
         let Some(row) = self.rows.iter().position(|model| model.elems.contains(&key.elem)) else { return };
         let painter = f.painter.alpha(f.page_alpha * self.fade.alpha());
         // The lifted opener is painted after the strip, unlike the ordinary page flow.
-        let floor = plx_ui::widgets::TOP_BAR_BOTTOM;
+        let floor = layout::FLOOR;
         let _clip = f.clip(painter, Rect::new(0.0, floor, SCR_W, SCR_H - floor));
         let cx = f.cx;
-        let view = H::search(cx);
+        let view = self.shown(cx);
         let Some(src) = self.row_cards(view, row, crate::registry::captions::policy_for(H::screen_inputs(cx))) else { return };
         let Some((frame, shelf)) = self.row_frame(cx, row) else { return };
         shelf.redraw_focused(f, painter, &src, frame, Some(key));
@@ -555,7 +622,7 @@ impl SearchScreen {
             Some(elem) => self.rows.iter().enumerate().find_map(|(row, model)|
                 model.elems.iter().position(|key| *key == elem).map(|col| (row, col)))
                 .map(|(row, col)| {
-                    let card = matches!(self.rows[row].kind, Kind::Movie | Kind::Show | Kind::Episode);
+                    let card = matches!(self.rows[row].kind, Kind::Movie | Kind::Show | Kind::Episode | Kind::Top);
                     ("Results", row as i64, col as i64, -1, card)
                 }).unwrap_or(("Field", -1, -1, -1, false)),
             None => ("Field", -1, -1, -1, false),
@@ -600,18 +667,25 @@ impl SearchScreen {
     fn tick<H: SearchLike>(&mut self, tick: plx_machine::machine::Tick, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
         fx.push(Fx::App(AppFx::StoreWork(plx_data::stores::StoreWork::BrowseDiscovery)));
         fx.push(Fx::App(AppFx::StoreWork(plx_data::stores::StoreWork::Search { dt_us: tick.dt_us })));
+        if self.raise && cx.focus.current == Some(self.key(FIELD)) {
+            self.raise = false;
+            self.keyboard(true, false, fx);
+        }
+        self.try_land(cx, fx);
         if self.step_blink(tick.dt_us) { fx.invalidate(Provenance::Input); }
-        self.fade.tick(tick.dt(), !self.draft.pending() && H::search(cx).state() != plx_data::search::State::Searching);
+        self.fade.tick(tick.dt(), self.held.is_some()
+            || (!self.draft.pending() && H::search(cx).state() != plx_data::search::State::Searching));
         let colours = cx.focus.current.and_then(|key| self.rows.iter().enumerate().find_map(|(row, model)|
             model.elems.iter().position(|elem| *elem == key.elem).and_then(|col|
-                H::search(cx).shelves().get(row)?.items.get(col)).and_then(|item| match item {
+                self.shown(cx).shelves().get(row)?.items.get(col)).and_then(|item| match item {
                     Item::Media(media) if media.has_blur => Some(media.blur),
                     Item::Collection(hit) if hit.item.has_blur => Some(hit.item.blur), _ => None,
                 })));
         self.ground.key(colours, plx_ui::widgets::PageGround::CARD_W, tick.dt());
         let target = cx.focus.current.and_then(|key| self.rows.iter().enumerate().find_map(|(row, model)|
             model.elems.iter().position(|elem| *elem == key.elem).map(|col| (row, col))));
-        let view = H::search(cx);
+        let held = self.held.clone();
+        let view = match &held { Some(held) => held.view(), None => H::search(cx) };
         let handle = target.and_then(|(row, col)| view.shelves().get(row)?.items.get(col))
             .and_then(|item| view.scope().sources().iter().find(|source| source.sid == item.sid()))
             .map_or("", |source| source.handle.as_str());
@@ -656,7 +730,7 @@ fn group(id: GroupId, kind: GroupKind, len: usize, extent: Rect, elem: ElemKind,
 /// moves (a wheel or a raised keyboard sets it in between), and the page paints through
 /// `render.rs` (the cards fade in with the results).
 fn new_stack(entry: EntryId) -> Stack<Sec> {
-    let floor = plx_ui::widgets::TOP_BAR_BOTTOM;
+    let floor = layout::FLOOR;
     Stack::new(entry).hold_hint().reveal_on_move(true).clipped(Rect::new(0.0, floor, SCR_W, SCR_H - floor))
 }
 
@@ -665,7 +739,7 @@ impl<H: SearchLike> StackPage<H> for SearchScreen {
     type Cards<'a> = RowCards<'a>;
 
     fn revision(&self, cx: &Cx<'_, H>) -> u64 {
-        let view = H::search(cx);
+        let view = self.shown(cx);
         let mix = |h: u64, v: u64| (h ^ v).wrapping_mul(0x0100_0000_01b3);
         let mut h = mix(mix(0xcbf2_9ce4_8422_2325, self.rows_gen as u64), self.recents.len() as u64);
         for (i, row) in self.rows.iter().enumerate() {
@@ -683,7 +757,7 @@ impl<H: SearchLike> StackPage<H> for SearchScreen {
             out.push(SectionSpec::new(Sec::Clear, plx_ui::cards::Kind::Custom { height: 0.0, focusable: true }, CLEAR_GROUP));
         }
         for row in &self.rows {
-            let elem = if matches!(row.kind, Kind::Movie | Kind::Show | Kind::Episode) { ElemKind::Card } else { ElemKind::Bare };
+            let elem = if matches!(row.kind, Kind::Movie | Kind::Show | Kind::Episode | Kind::Top) { ElemKind::Card } else { ElemKind::Bare };
             // Search owns the vertical model: explicit links between rows and a seat projected from
             // where the move came from, not the shelf's remembered card.
             out.push(SectionSpec::new(Sec::Row(row.kind, self.rows_gen),
@@ -702,7 +776,7 @@ impl<H: SearchLike> StackPage<H> for SearchScreen {
     fn cards<'a>(&'a self, cx: &'a Cx<'_, H>, k: Sec) -> Option<RowCards<'a>> {
         let Sec::Row(kind, _) = k else { return None };
         let row = self.rows.iter().position(|row| row.kind == kind)?;
-        self.row_cards(H::search(cx), row, crate::registry::captions::policy_for(H::screen_inputs(cx)))
+        self.row_cards(self.shown(cx), row, crate::registry::captions::policy_for(H::screen_inputs(cx)))
     }
     /// Only a library item opens an item menu on a hold; a collection hit opens its page.
     fn card_has_menu(&self, cx: &Cx<'_, H>, _k: Sec, elem: &u32) -> bool {
@@ -802,14 +876,13 @@ impl<H: SearchLike> Screen<H> for SearchScreen {
     fn state(&self) -> &dyn LogicalState { self }
     fn crumb(&self, _: &Cx<'_, H>) -> Option<Cow<'_, str>> { None }
     fn prepare(&mut self, _: &mut Budget, cx: &Cx<'_, H>) {
-        self.render.prepare(self.draft.query(), self.draft.caret(), &self.owner, cx);
+        self.render.prepare(self.draft.query(), self.draft.caret(), &self.owner,
+            match &self.held { Some(held) => held.view(), None => H::search(cx) }, cx);
     }
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) { render::draw(self, f); }
     fn render(&self) -> RenderStrategy { RenderStrategy::Page }
     fn memory(&self) -> PageMemory { PageMemory::Search(self.page_memory()) }
     fn links(&self, out: &mut Vec<Link>) {
-        out.push(Link { from: STRIP, dir: Dir::Down, to: FIELD_GROUP });
-        out.push(Link { from: FIELD_GROUP, dir: Dir::Up, to: STRIP });
         if let Some(first) = self.first_content() {
             out.push(Link { from: FIELD_GROUP, dir: Dir::Down, to: first });
             out.push(Link { from: first, dir: Dir::Up, to: FIELD_GROUP });

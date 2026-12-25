@@ -160,6 +160,7 @@
     "one": "{count} megosztott forrás",
     "other": "{count} megosztott forrás"
   },
+  "browse.search.top": "Legjobb találatok",
   "browse.search.searching": "Keresés: {sources}",
   "browse.search.unreachable": "Nem érhető el: {sources}",
   "browse.search.partial": "Nem érhető el: {unreachable} · csak innen vannak találatok: {available}",

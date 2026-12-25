@@ -9,6 +9,8 @@ use plx_ui::widgets::{Art, Button, StatusKind, StatusOverlay};
 use plx_ui::{theme, Env, Painter, View};
 use std::ffi::{CStr, CString};
 
+/// The query's size in the box.
+const FIELD_SIZE: i32 = theme::size::TITLE;
 const CARET_W: f32 = 5.0;
 const CARET_GAP: f32 = 8.0;
 const GHOST_GAP: f32 = theme::size::BODY as f32;
@@ -25,9 +27,9 @@ pub(super) struct Resources {
     scope_line: Option<CString>,
     recents: Option<plx_data::search::recents::RecentsSnapshot>,
     recent_runs: Vec<CString>,
-    titles: [CString; 5],
-    count_keys: [Option<(Kind, usize)>; 5],
-    counts: [CString; 5],
+    titles: [CString; 6],
+    count_keys: [Option<(Kind, usize)>; 6],
+    counts: [CString; 6],
     owner: CString,
 }
 
@@ -37,6 +39,7 @@ impl Resources {
         query: &str,
         caret: usize,
         owner: &str,
+        shown: plx_data::search::view::SearchView<'_>,
         cx: &Cx<'_, H>,
     ) {
         let q = query.split('\0').next().unwrap_or("");
@@ -54,11 +57,11 @@ impl Resources {
             };
             let (_, head) = run_and_head(q, caret);
             self.head = cstring(head);
-            self.run_w = cx.measure.width(&self.run, theme::size::HERO, true);
+            self.run_w = cx.measure.width(&self.run, FIELD_SIZE, true);
             self.head_w = if q.trim().is_empty() {
                 0.0
             } else {
-                cx.measure.width(&self.head, theme::size::HERO, true)
+                cx.measure.width(&self.head, FIELD_SIZE, true)
             };
         }
         let scope = H::search(cx).scope();
@@ -67,7 +70,7 @@ impl Resources {
             .as_ref()
             .is_none_or(|old| !old.same_publication(scope))
         {
-            self.scope_line = scope_text(scope.sources()).map(|line| {
+            self.scope_line = scope_text(scope.sources()).filter(|_| scope_worth_saying(scope.sources())).map(|line| {
                 cstring(&elide(
                     &line,
                     layout::FIELD.w,
@@ -99,8 +102,8 @@ impl Resources {
                 .collect();
             self.recents = Some(recents.clone());
         }
-        let keys = count_keys(H::search(cx).shelves());
-        for (i, kind) in plx_data::search::KINDS.iter().enumerate() {
+        let keys = count_keys(shown.shelves());
+        for (i, kind) in layout::ROWS.iter().enumerate() {
             if self.titles[i].is_empty() {
                 self.titles[i] = cstring(kind.title());
             }
@@ -123,9 +126,12 @@ impl Resources {
 /// `shelves()` is compact: a kind with no results has no shelf at all. Filing counts by position in
 /// that list put every count after a missing kind one slot early, so a search with no TV Shows
 /// headed its Episodes shelf with the Cast & Crew count ("Episodes 2 people").
-fn count_keys(shelves: &[plx_data::search::Shelf]) -> [Option<(Kind, usize)>; 5] {
-    let mut keys = [None; 5];
-    for shelf in shelves {
+///
+/// Only a row that is all here is counted: a row read in windows holds twelve or twenty-four cards of
+/// however many there are, and that is not a number of results. The top row has none of its own.
+fn count_keys(shelves: &[plx_data::search::Shelf]) -> [Option<(Kind, usize)>; 6] {
+    let mut keys = [None; 6];
+    for shelf in shelves.iter().filter(|s| s.kind != Kind::Top && !s.window.before && !s.window.after) {
         keys[layout::ordinal(shelf.kind) as usize] = Some((shelf.kind, shelf.items.len()));
     }
     keys
@@ -135,6 +141,8 @@ pub(super) fn draw<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '
     plx_gfx::gfx::frame_clear(theme::CLEAR_RGB().0, theme::CLEAR_RGB().1, theme::CLEAR_RGB().2);
     let p = f.painter.alpha(f.page_alpha);
     screen.ground.draw(p, Rect::FULL);
+    // how far the page is scrolled, for the clock (`widgets::page_scroll`)
+    plx_ui::widgets::note_page_scroll(screen.stack.scroll());
     field(screen, f, p);
     let p = p.alpha(screen.fade.alpha());
     if !screen.recents.is_empty() {
@@ -170,7 +178,8 @@ pub(super) fn draw<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '
             screen.owner_alpha.pos,
             f.cx.measure,
         );
-        if let Some(src) = screen.row_cards(H::search(f.cx), i, crate::registry::captions::policy_for(H::screen_inputs(f.cx))) {
+        let cx = f.cx;
+        if let Some(src) = screen.row_cards(screen.shown(cx), i, crate::registry::captions::policy_for(H::screen_inputs(cx))) {
             shelf.draw(f, p, &src, frame);
         }
     }
@@ -189,6 +198,16 @@ fn field<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p: 
     );
     let blank = data.query.trim().is_empty();
     let hot = screen.hot.pos;
+    // the box: an idle control's face, wearing the ring every focused card wears
+    let round = rect.h * 0.5;
+    p.rrect(rect, round, round, theme::CONTROL_IDLE_FILL());
+    if hot > 0.01 {
+        p.rring(rect, round, theme::CARD_FOCUS_RING_W, theme::with_a(theme::CARD_FOCUS_RING(), hot.min(1.0)));
+    }
+    plx_ui::icons::draw(p, plx_ui::icons::Icon::Search,
+        Rect::new(rect.x + (layout::TEXT_X - layout::ICON) * 0.5 + 4.0, rect.cy() - layout::ICON * 0.5, layout::ICON, layout::ICON),
+        theme::cross(theme::TEXT_TERTIARY(), theme::TEXT_PRIMARY(), hot));
+    let rect = Rect::new(rect.x + layout::TEXT_X, rect.y, rect.w - layout::TEXT_X - layout::TEXT_END, rect.h);
     let ink = if blank {
         theme::cross(theme::TEXT_TERTIARY(), theme::TEXT_SECONDARY(), hot)
     } else {
@@ -200,19 +219,21 @@ fn field<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p: 
         rect.w,
         screen.editing,
     );
-    let (cap_top, cap_base) = plx_gfx::text::text_cap_band(theme::size::HERO, 1);
+    let (cap_top, cap_base) = plx_gfx::text::text_cap_band(FIELD_SIZE, 1);
     let pad = descent_pad(
         rect.h,
-        plx_gfx::text::text_height(theme::size::HERO, 1),
+        plx_gfx::text::text_height(FIELD_SIZE, 1),
         cap_top,
         cap_base,
     );
     {
         let _clip = f.clip(p, Rect::new(rect.x, rect.y, rect.w, rect.h + pad));
-        Label::new(data.run.as_ptr(), theme::size::HERO, ink)
+        // the placeholder stands clear of the caret blinking in front of it
+        let clear = if blank && screen.editing { caret_dx + CARET_W + CARET_GAP } else { 0.0 };
+        Label::new(data.run.as_ptr(), FIELD_SIZE, ink)
             .bold()
-            .draw(p, Rect::new(rect.x + run_dx, rect.y, rect.w, rect.h));
-        let text_y = plx_gfx::text::text_vcenter_y(theme::size::HERO, 1, rect.cy());
+            .draw(p, Rect::new(rect.x + run_dx + clear, rect.y, rect.w, rect.h));
+        let text_y = plx_gfx::text::text_vcenter_y(FIELD_SIZE, 1, rect.cy());
         if caret_shown(screen.editing, screen.blink_us < super::BLINK_US) {
             p.rect(
                 Rect::new(
@@ -228,7 +249,7 @@ fn field<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p: 
             );
         }
         if ghost_shown(&data.query) {
-            let y = plx_gfx::text::baseline_y(theme::size::BODY, 0, theme::size::HERO, 1, text_y);
+            let y = plx_gfx::text::baseline_y(theme::size::BODY, 0, FIELD_SIZE, 1, text_y);
             p.text(
                 plx_platform::i18n::msg::browse_search_one_more_c().as_ptr(),
                 rect.x + caret_dx + CARET_W + GHOST_GAP,
@@ -244,7 +265,7 @@ fn field<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p: 
         Label::new(line.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY()).draw(
             p,
             Rect::new(
-                rect.x,
+                layout::FIELD.x + theme::space::SM,
                 layout::SCOPE_Y - screen.stack.scroll(),
                 rect.w,
                 layout::SCOPE_H,
@@ -321,7 +342,7 @@ fn recents<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p
 
 fn empty<H: SearchLike>(screen: &SearchScreen, f: &DrawFrame<'_, '_, H>, p: Painter) {
     let state = H::search(f.cx).state();
-    if screen.draft.pending() {
+    if screen.draft.pending() || screen.held.is_some() {
         return;
     }
     let Some(empty) = empty_state(state, false) else {
@@ -388,7 +409,7 @@ pub(super) fn tile_art(kind: Kind, item: &Item) -> Art<'_> {
         (Kind::Episode, Item::Media(media)) => Art::Still(Some(tile_facts::of(media))),
         (_, Item::Media(media)) => Art::Poster(Some(tile_facts::of(media))),
         (_, Item::Collection(hit)) => Art::Poster(Some(tile_facts::of(&hit.item))),
-        (Kind::Person, Item::Tag(tag)) => Art::Person {
+        (Kind::Person | Kind::Top, Item::Tag(tag)) => Art::Person {
             sid: tag.sid.raw(),
             key: &tag.thumb,
             res: (300, 300),
@@ -583,6 +604,12 @@ fn name_set(sources: &[&ScopeSource]) -> String {
     });
     join(&names)
 }
+/// The line under the box is for a choice of servers, or one that is away: with a single server
+/// answering it only says what the page already shows.
+fn scope_worth_saying(sources: &[ScopeSource]) -> bool {
+    sources.len() > 1 || sources.iter().any(|source| !source.live)
+}
+
 fn scope_text(sources: &[ScopeSource]) -> Option<String> {
     if sources.is_empty() {
         return None;

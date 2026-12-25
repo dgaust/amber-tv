@@ -448,7 +448,7 @@ fn a_tile_scrolled_under_the_chrome_is_not_a_pointer_target() {
     fixture.query("chrome").shelves(vec![shelf(Kind::Movie, "t", 4)]);
     let mut screen = fixture.screen();
     let elem = screen.rows[0].elems[0];
-    let floor = plx_ui::widgets::TOP_BAR_BOTTOM;
+    let floor = layout::FLOOR;
     let rest = <SearchScreen as Focusable<HostFixture>>::place(&screen, &elem, &fixture.cx(None), At::Drawn).unwrap().rect;
 
     // Fully on screen: hit anywhere inside it.
@@ -461,8 +461,7 @@ fn a_tile_scrolled_under_the_chrome_is_not_a_pointer_target() {
     let visible = part.rect.intersect(part.clip);
     assert!((visible.h - 20.0).abs() < 0.001, "only the part below the track is taken: {visible:?}");
     assert_eq!(hit(&screen, &fixture, &[elem], rest.cx(), floor + 10.0), Some(elem));
-    assert_eq!(hit(&screen, &fixture, &[elem], rest.cx(), floor - 10.0), None,
-        "above the track is chrome the standing strip owns");
+    assert_eq!(hit(&screen, &fixture, &[elem], rest.cx(), floor - 10.0), None, "above the screen");
 
     // Fully underneath: no target at all, including on the floor line itself.
     park(&mut screen, rest.y + rest.h - floor + 0.5);
@@ -478,7 +477,7 @@ fn the_fields_hit_rect_rides_the_scroll_and_stops_at_the_track() {
     let _serial = plx_base::testlock::serial();
     let fixture = Fixture::new();
     let mut screen = fixture.screen();
-    let floor = plx_ui::widgets::TOP_BAR_BOTTOM;
+    let floor = layout::FLOOR;
     let at_rest = stop_of(&screen, &fixture, None, FIELD).unwrap();
     assert_eq!((at_rest.rect.y, at_rest.rect.h), (layout::FIELD.y, layout::FIELD.h),
         "an unscrolled screen must cost nothing: this is FIELD itself");
@@ -515,7 +514,7 @@ fn revealing_the_second_shelf_carries_the_query_field_under_the_track() {
     step_dir(&mut screen, &fixture, &mut engine, Dir::Down);
     assert!(screen.stack.target() > 0.0, "the second shelf is below the fold and must be revealed");
     for i in 0..120 { frame(&mut screen, &fixture, &engine, i); }
-    let floor = plx_ui::widgets::TOP_BAR_BOTTOM;
+    let floor = layout::FLOOR;
     assert!(screen.stack.scroll() > layout::FIELD.y + layout::FIELD.h - floor,
         "the field must end up wholly under the track (scroll {})", screen.stack.scroll());
     assert!(stop_of(&screen, &fixture, None, FIELD)
@@ -1127,6 +1126,15 @@ mod characterization {
         (screen.recents.clone(), screen.rows.iter().map(|row| row.elems.clone()).collect())
     }
 
+    /// Compare with the pinned text; `PLX_SEARCH_PINS=1` writes it instead, after a layout change.
+    fn pin(got: &str, name: &str, want: &str) {
+        if std::env::var_os("PLX_SEARCH_PINS").is_some() {
+            let path = format!("{}/src/search/characterization/{name}.txt", env!("CARGO_MANIFEST_DIR"));
+            std::fs::write(path, format!("{got}\n")).unwrap();
+            return;
+        }
+        assert_eq!(got, want.trim_end(), "{name}");
+    }
     fn f(v: f32) -> String { format!("{:.1}", if v == 0.0 { 0.0 } else { v }) }
     fn r(rect: Rect) -> String { format!("[{} {} {} {}]", f(rect.x), f(rect.y), f(rect.w), f(rect.h)) }
 
@@ -1218,10 +1226,10 @@ mod characterization {
         let got = [groups(&screen, &fixture, field), neighbours(&screen, &fixture, &elems),
             placed(&screen, &fixture, field, &elems, At::Drawn), placed(&screen, &fixture, field, &elems, At::SpringTarget),
             seats(&screen, &fixture, field, &[FIELD_GROUP, RECENTS_GROUP, CLEAR_GROUP], from)].join("\n--\n");
-        assert_eq!(got, include_str!("characterization/recents.txt").trim_end());
+        pin(&*got, "recents", include_str!("characterization/recents.txt"));
         let mut links = links(&screen).iter().map(|l| format!("{:#x} {:?} {:#x}", l.from.0, l.dir, l.to.0)).collect::<Vec<_>>();
         links.sort();
-        assert_eq!(links.join("\n"), include_str!("characterization/recents_links.txt").trim_end());
+        pin(&*links.join("\n"), "recents_links", include_str!("characterization/recents_links.txt"));
         // a seat from a card-less place (anywhere but the field) enters at the first element
         let down = <SearchScreen as Focusable<HostFixture>>::seat(&screen, RECENTS_GROUP, from, &fixture.cx(Some(screen.key(CLEAR))));
         assert_eq!(name(down.elem, &screen), "recent0");
@@ -1238,10 +1246,10 @@ mod characterization {
         let gids: Vec<GroupId> = [FIELD_GROUP].into_iter().chain((0..5).map(|i| GroupId(0x5345_4200 + i))).collect();
         let got = [groups(&screen, &fixture, field), neighbours(&screen, &fixture, &elems),
             placed(&screen, &fixture, field, &elems, At::Drawn), seats(&screen, &fixture, field, &gids, from)].join("\n--\n");
-        assert_eq!(got, include_str!("characterization/results.txt").trim_end());
+        pin(&*got, "results", include_str!("characterization/results.txt"));
         let mut links = links(&screen).iter().map(|l| format!("{:#x} {:?} {:#x}", l.from.0, l.dir, l.to.0)).collect::<Vec<_>>();
         links.sort();
-        assert_eq!(links.join("\n"), include_str!("characterization/results_links.txt").trim_end());
+        pin(&*links.join("\n"), "results_links", include_str!("characterization/results_links.txt"));
     }
 
     /// Walk ▼ through every shelf (settling each stop) and back ▲: the scroll at rest, where the
@@ -1272,7 +1280,7 @@ mod characterization {
             step_dir(&mut screen, &fixture, &mut engine, Dir::Up);
             record(&mut screen, &engine, "up");
         }
-        assert_eq!(lines.join("\n"), include_str!("characterization/walk.txt").trim_end());
+        pin(&*lines.join("\n"), "walk", include_str!("characterization/walk.txt"));
     }
 
     #[test]
@@ -1301,7 +1309,7 @@ mod characterization {
         let got = format!("scroll={} target={}\n{}", f(fresh.stack.scroll()), f(fresh.stack.target()),
             placed(&fresh, &fixture, Some(focus), &[focus.elem], At::Drawn));
         assert_eq!(got.lines().last().unwrap(), before, "the restored page puts the tile where it stood");
-        assert_eq!(got.lines().next().unwrap(), include_str!("characterization/restore.txt").trim_end());
+        pin(got.lines().next().unwrap(), "restore", include_str!("characterization/restore.txt"));
     }
 
     #[test]
@@ -1326,7 +1334,7 @@ mod characterization {
                 shelf(Kind::Episode, "e", 7), shelf(Kind::Person, "p", 12), shelf(Kind::Collection, "c", 4)]);
             deliver(&mut screen, &fixture, None, ScreenEvent::StoreChanged(StoreId::Search.ord(), 0));
         }
-        assert_eq!(out.join("\n"), include_str!("characterization/reconcile.txt").trim_end());
+        pin(&*out.join("\n"), "reconcile", include_str!("characterization/reconcile.txt"));
     }
 }
 

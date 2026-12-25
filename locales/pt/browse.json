@@ -170,6 +170,7 @@
     "many": "{count} de origens partilhadas",
     "other": "{count} origens partilhadas"
   },
+  "browse.search.top": "Melhores resultados",
   "browse.search.searching": "A pesquisar em {sources}",
   "browse.search.unreachable": "{sources} inacessível",
   "browse.search.partial": "{unreachable} inacessível · resultados apenas de {available}",

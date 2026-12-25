@@ -114,6 +114,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+mod top;
 pub mod view;
 pub mod recents;
 pub mod scope;
@@ -146,6 +147,9 @@ pub enum Kind {
     /// shelf" a data question.
     Person,
     Collection,
+    /// The best matches by name out of every other kind ([`top`]). Never asked of a server and never
+    /// paged, so it is not one of [`KINDS`].
+    Top,
 }
 
 impl Kind {
@@ -157,6 +161,7 @@ impl Kind {
             Kind::Episode => plx_platform::i18n::msg::browse_kind_episodes(),
             Kind::Person => plx_platform::i18n::msg::browse_detail_cast(),
             Kind::Collection => plx_platform::i18n::msg::browse_kind_collections(),
+            Kind::Top => plx_platform::i18n::msg::browse_search_top(),
         }
     }
     /// The count read-out beside it — how many RESULTS are on this shelf, as one complete
@@ -179,6 +184,7 @@ impl Kind {
             Kind::Episode => &["episode"],
             Kind::Person => &["actor", "director"],
             Kind::Collection => &["collection"],
+            Kind::Top => &[],
         }
     }
 }
@@ -1501,7 +1507,11 @@ fn rebuild(state: &mut SearchState) {
     let sources = live_sources(state, &live);
     let los: [usize; NKIND] = std::array::from_fn(|k| state.wins[k].lo);
     let epochs: [u32; NKIND] = std::array::from_fn(|k| state.wins[k].committed);
-    let shelves = merge_refs(&sources, &favs(state), &los, &epochs);
+    let mut shelves = merge_refs(&sources, &favs(state), &los, &epochs);
+    // The best matches by name, off the rows' first windows: paging a row does not move them.
+    let best = if los.iter().all(|lo| *lo == 0) { top::shelf(state.query(), &shelves) }
+        else { top::shelf(state.query(), &merge_refs(&sources, &favs(state), &[0; NKIND], &epochs)) };
+    shelves.splice(0..0, best);
     let items: usize = shelves.iter().map(|s| s.items.len()).sum();
     plx_base::eventlog::log(&format!(
         "search: q[{}ch] shelves={} items={}",

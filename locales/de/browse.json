@@ -160,6 +160,7 @@
     "one": "{count} geteilte Quelle",
     "other": "{count} geteilte Quellen"
   },
+  "browse.search.top": "Top-Treffer",
   "browse.search.searching": "Suche läuft: {sources}",
   "browse.search.unreachable": "{sources} nicht erreichbar",
   "browse.search.partial": "{unreachable} nicht erreichbar · nur Ergebnisse von: {available}",

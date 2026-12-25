@@ -9,7 +9,7 @@ use plx_machine::machine::Addr;
 use std::sync::{Arc, Mutex};
 
 /// Current Search layout admits four terms above the raised keyboard; the UI derives its cap.
-pub const CAP: usize = 4;
+pub const CAP: usize = 6;
 
 #[derive(Clone, Default)]
 pub struct RecentsSnapshot {

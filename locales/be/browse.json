@@ -180,6 +180,7 @@
     "many": "{count} агульных крыніц",
     "other": "{count} агульнай крыніцы"
   },
+  "browse.search.top": "Найлепшыя вынікі",
   "browse.search.searching": "Пошук: {sources}",
   "browse.search.unreachable": "Недаступныя: {sources}",
   "browse.search.partial": "Недаступныя: {unreachable} · вынікі толькі з {available}",

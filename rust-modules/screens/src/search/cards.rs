@@ -9,6 +9,9 @@ use plx_ui::cards::{CardSource, Tile};
 use plx_ui::widgets::Art;
 use plx_ui::Painter;
 
+/// `PmsMovie::kind` of an episode.
+const KIND_EPISODE: std::os::raw::c_int = 3;
+
 /// Row `kind`'s cards. `items[i]` is shown as `elems[i]`; the two are built together by
 /// [`SearchScreen::sync`], and a view that has since moved on shows as fewer cards, never as a
 /// card with no item.
@@ -49,6 +52,17 @@ impl<H: SearchLike> CardSource<H> for RowCards<'_> {
             Item::Collection(hit) => Some(&hit.item),
             Item::Tag(_) => None,
         };
+        if self.kind == Kind::Top {
+            // kinds are mixed here, so the second line says what it is when a year would not
+            let line = match item {
+                Item::Media(row) if row.kind == KIND_EPISODE => plx_ui::caption_policy::join(
+                    [row.show_title.clone(), plx_ui::fmt::episode_address(i64::from(row.season_index), i64::from(row.ep_index))]
+                        .into_iter().filter(|part| !part.is_empty()).collect()),
+                Item::Tag(_) => Some(Kind::Person.title().to_owned()),
+                _ => None,
+            };
+            if let Some(line) = line { return TileLabel::titled(item.title(), &line); }
+        }
         match poster.filter(|_| layout::is_poster(self.kind)) {
             Some(row) => {
                 // a POSTER is worded by the one Under posters builder, like every other poster; a

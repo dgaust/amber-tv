@@ -9,22 +9,31 @@ use plx_ui::Rect;
 /// so `ui::consts`'s overscan-rects audit can reach it as `crate::search::layout::FIELD`
 /// — the deleted legacy Search renderer's own `FIELD`/`CONTENT_TOP` this replaces.
 pub const FIELD: Rect = Rect {
+    // Level with the clock, and short of it: beside the clock stands what is playing in Music.
     x: MARGIN_X,
-    y: 138.0,
-    w: SCR_W - 2.0 * MARGIN_X,
+    y: 52.0,
+    w: 880.0,
     h: 80.0,
 };
-pub(super) const SCOPE_Y: f32 = FIELD.y + FIELD.h + 12.0;
-/// See [`FIELD`]'s doc: also reachable as `crate::search::CONTENT_TOP`. Value pinned at
-/// 300.0 — the overscan audit and the page's `Head` section height (`Stack` stacks the shelves
-/// below it) both depend on it.
-pub const CONTENT_TOP: f32 = 300.0;
+/// Where the typed text runs inside the box: after the magnifier, short of the round end.
+pub(super) const TEXT_X: f32 = 84.0;
+pub(super) const TEXT_END: f32 = 36.0;
+pub(super) const ICON: f32 = 34.0;
+/// Nothing stands over the top of the page (the sidebar is at its left), so it is live to the top.
+pub const FLOOR: f32 = 0.0;
+pub(super) const SCOPE_Y: f32 = FIELD.y + FIELD.h + 8.0;
+/// See [`FIELD`]'s doc: also reachable as `crate::search::CONTENT_TOP`. High enough that the whole
+/// first row, captions included, stands above the raised keyboard; the overscan audit and the
+/// page's `Head` section height (`Stack` stacks the shelves below it) both depend on it.
+pub const CONTENT_TOP: f32 = 190.0;
 pub(super) const HEAD_TO_ROW: f32 = 60.0;
 pub(super) const KEYBOARD_H: f32 = 324.0;
 pub(super) const SCOPE_H: f32 = plx_ui::theme::size::CAPTION as f32 * 1.35;
 pub(super) const CLEAR_H: f32 = 60.0;
 pub(super) const RECENT_CAP: usize = plx_data::search::recents::CAP;
 
+/// Every row the page can hold, at its [`ordinal`].
+pub(super) const ROWS: [Kind; 6] = [Kind::Movie, Kind::Show, Kind::Episode, Kind::Person, Kind::Collection, Kind::Top];
 pub(super) fn ordinal(kind: Kind) -> u32 {
     match kind {
         Kind::Movie => 0,
@@ -32,6 +41,7 @@ pub(super) fn ordinal(kind: Kind) -> u32 {
         Kind::Episode => 2,
         Kind::Person => 3,
         Kind::Collection => 4,
+        Kind::Top => 5,
     }
 }
 pub(super) fn group(kind: Kind) -> GroupId {
@@ -55,7 +65,7 @@ pub(super) fn style(kind: Kind) -> &'static RowStyle {
 /// landscape still and the Person row a headshot: neither is a poster, and both keep the legacy
 /// block under every setting.
 pub(super) fn is_poster(kind: Kind) -> bool {
-    matches!(kind, Kind::Movie | Kind::Show | Kind::Collection)
+    matches!(kind, Kind::Movie | Kind::Show | Kind::Collection | Kind::Top)
 }
 /// A shelf block's height under a caption band of `band` px (a shelf's live
 /// [`Shelf::under_band`](plx_ui::cards::Shelf::under_band), or [`card_row::under_band`] of a
@@ -156,8 +166,8 @@ mod tests {
             let bottom = CONTENT_TOP + HEAD_TO_ROW + style(kind).h;
             assert!(bottom <= floor, "{kind:?}: the first row ends at {bottom}, under the keyboard at {floor}");
         }
-        assert_eq!(CONTENT_TOP + HEAD_TO_ROW + CARD_H, 735.0);
         assert_eq!(floor, 756.0);
+        assert!(CONTENT_TOP + block_h(Kind::Top, full()) <= floor, "the captions too, while typing");
     }
 
     /// Legacy `ui/search/mod.rs`'s `the_content_line_clears_the_documents_head`: the document's

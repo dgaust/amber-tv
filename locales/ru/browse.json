@@ -180,6 +180,7 @@
     "many": "{count} общих источников",
     "other": "{count} общего источника"
   },
+  "browse.search.top": "Лучшие результаты",
   "browse.search.searching": "Поиск: {sources}",
   "browse.search.unreachable": "Недоступно: {sources}",
   "browse.search.partial": "Недоступно: {unreachable} · результаты только из {available}",

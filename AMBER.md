@@ -100,6 +100,13 @@ xvfb-run -a -s "-screen 0 1920x1080x24" python3 tools/screenshots.py \
   in segments that `up_next.replaces` names.
   Storyteller shares the built-in HUD's chapters strip. The page shows a picture of each, in the theme's colours
   (`player_hud::shipped_pictures`): when a HUD's look changes, render it again and run `tools/hud_pictures.py`.
+- **Search** (rebuilt 2026-12-26): choosing Search always starts one - an empty box, the keyboard up
+  (`SearchPageCmd::Type`, sent once the page stands on top; raised at mount it came down again in the same frame as
+  focus left the sidebar). OK on the keyboard goes to the first result, waiting for it if it has not landed. The old
+  results stay until the new ones land. **Top results** (`data::search::top`) comes first: the best matches by NAME
+  across every kind, left out when it would only repeat the shelf under it. Up at the top does nothing.
+- **RIGHT from the sidebar** returns to the exact card LEFT or BACK left, on Home, the libraries, Search and
+  Watchlist as on the item pages (`Bridge::rail_return_key`).
 - **Live TV tuning**: BACK on the tuning screen gives the tune up (`livetv::cancel_tune`); the server's late answer
   is dropped and its session released.
 - **Player**: Plex-style controls (title, meta line, a thin bar with elapsed/remaining, transport in
@@ -113,7 +120,7 @@ xvfb-run -a -s "-screen 0 1920x1080x24" python3 tools/screenshots.py \
   Watchlist title on the grey plate and no sort control with nothing to sort; the account menu
   beside the sidebar; the Hold OK hint never frozen under a menu; the clock steps aside while a page
   is scrolled (`widgets::page_scroll`); a full-screen trailer hides the sidebar and clock
-  (`Screen::hides_chrome`); Search opens with the keyboard up.
+  (`Screen::hides_chrome`).
 - **Performance**: the Live TV guide rebuilds its snapshot only when the guide, tune or minute moves
   (`livetv::model_stamp`; it held the guide at ~42 Hz); a focused long title glides twice then rests
   (`Marquee::settled`; looping forever held any page at 60 fps); the player's menus dim with one

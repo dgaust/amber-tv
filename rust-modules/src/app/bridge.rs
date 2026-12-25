@@ -674,6 +674,8 @@ pub(crate) struct Bridge {
     /// `update_home_chrome` is called from.
     strip: plx_ui::widgets::StripRender,
     home_commands: std::collections::VecDeque<HomeCmd>,
+    /// Search was chosen: its page is told to raise the keyboard once it stands on top.
+    search_type: bool,
     library_commands: std::collections::VecDeque<plx_screens::registry::LibraryCmd>,
     library_pages: Option<(u32, LibraryViews)>,
     library_page_visit: Option<LibraryPageVisit>,
@@ -973,6 +975,7 @@ impl Bridge {
             blur_dissolve: false,
             strip: plx_ui::widgets::StripRender::new(),
             home_commands: std::collections::VecDeque::new(),
+            search_type: false,
             library_commands: std::collections::VecDeque::new(),
             library_pages: None,
             library_page_visit: None,
@@ -1552,11 +1555,16 @@ impl Bridge {
     /// (so LEFT from a row cannot jump to the row above), which left a sideways search from the
     /// sidebar nothing to land on: focus could not get back into the page. LEFT out of the page
     /// remembers the element it left from; RIGHT in the sidebar puts focus back on it.
+    /// The tab pages (Home, the libraries, Search, Watchlist) keep the same promise, however focus
+    /// got to the sidebar: RIGHT from a stop level with the sidebar's entry landed on whatever row
+    /// happened to be beside it, not on the card BACK or LEFT had left.
     pub(crate) fn rail_return_key(&mut self, d: &mut Dispatcher<AppHost>, key: plx_ui::consts::Key) -> bool {
         use plx_ui::consts::Key;
         if crate::app::chrome::editing() { return false; }
         let settings = matches!(d.top_arg(), Some(AppArg::Settings(_)));
-        if !settings && !matches!(d.top_arg(), Some(AppArg::Content(_))) { return false; }
+        let tab = matches!(d.top_arg(), Some(AppArg::Home | AppArg::Library | AppArg::LibraryCollections { .. }
+            | AppArg::LibraryRecommended { .. } | AppArg::Search | AppArg::Watchlist));
+        if !settings && !tab && !matches!(d.top_arg(), Some(AppArg::Content(_))) { return false; }
         let Some(entry) = d.nav.top_page().map(|e| e.id) else { return false };
         let Some(focus) = Self::home_focus(d) else { return false };
         // Settings' rows answer LEFT with BACK (their left edge): at the family's first page,
@@ -1573,6 +1581,10 @@ impl Bridge {
             return true;
         }
         match key {
+            Key::Up | Key::Back if tab && focus.elem < plx_ui::dispatch::STRIP_BASE => {
+                RAIL_RETURN.with(|r| r.set(Some((entry, focus))));
+                false
+            }
             Key::Left { .. } if focus.elem < plx_ui::dispatch::STRIP_BASE => {
                 RAIL_RETURN.with(|r| r.set(Some((entry, focus))));
                 false
@@ -1970,6 +1982,16 @@ impl Bridge {
         if self.home_commands.len() >= 8 { return false; }
         self.home_commands.push_back(command);
         true
+    }
+
+    fn deliver_search_commands(&mut self, d: &mut Dispatcher<AppHost>) {
+        if !self.search_type { return; }
+        let Some(entry) = d.nav.top_page().filter(|entry| entry.arg == AppArg::Search) else { return };
+        if d.nav.input_owner() != Some(InputOwner::Entry(entry.id)) { return; }
+        let Some(instance) = entry.inst.as_ref().map(|instance| instance.id) else { return };
+        self.search_type = false;
+        d.emit(MachineId::Nav, Fx::Deliver(MachineId::Instance(instance),
+            Delivery::Screen(ScreenEvent::App(AppMsg::Search(plx_screens::registry::SearchPageCmd::Type)))));
     }
 
     fn deliver_home_commands(&mut self, d: &mut Dispatcher<AppHost>) {
@@ -4262,6 +4284,7 @@ fn frame_ingest(
     }
     rig.capture_chrome(d);
     rig.deliver_home_commands(d);
+    rig.deliver_search_commands(d);
     rig.deliver_library_commands(d);
     let mut search_notified = false;
     let mut browse_notified = false;
@@ -5357,7 +5380,15 @@ pub(crate) fn nav_tab(
             }
             AppArg::Library
         }
-        HomeTab::Search => AppArg::Search,
+        // Choosing Search starts a search: an empty box and the keyboard up. The last one is the first
+        // of the recent searches; Back from a result is what returns to it as it was.
+        HomeTab::Search => {
+            if d.top_arg() != Some(&AppArg::Search) {
+                rig.search_run(plx_data::stores::search::SearchCmd::SetQuery(String::new()));
+            }
+            rig.search_type = true;
+            AppArg::Search
+        }
         HomeTab::Watchlist => AppArg::Watchlist,
         HomeTab::LiveTv => AppArg::LiveTv,
         HomeTab::Music => AppArg::Music,
@@ -6233,6 +6264,10 @@ mod watchlist_wiring_tests;
 #[cfg(test)]
 #[path = "search_publication_tests.rs"]
 mod search_publication_tests;
+
+#[cfg(test)]
+#[path = "search_navigation_tests.rs"]
+mod search_navigation_tests;
 
 #[cfg(test)]
 #[path = "search_owned_tests.rs"]

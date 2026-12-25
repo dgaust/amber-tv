@@ -317,6 +317,13 @@ pub enum SearchReq {
     Account,
 }
 
+/// Sent to the Search page by the app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchPageCmd {
+    /// Search was chosen: stand in the box with the keyboard up.
+    Type,
+}
+
 /// Bounded actions emitted by the owned Home page. Item identity is always server-scoped.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HomeReq {
@@ -1498,6 +1505,7 @@ pub enum AppMsg {
     StoreWork(StoreWork),
     HubsResult(plx_data::stores::hubs::HubsResult),
     Home(HomeCmd),
+    Search(SearchPageCmd),
     Library(LibraryCmd),
     LibraryEdit { target: plx_data::stores::browse::SectionAddress, edit: plx_data::stores::browse::QueryEdit },
     LibrarySelect(plx_data::stores::browse::SectionAddress),

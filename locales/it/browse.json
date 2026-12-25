@@ -170,6 +170,7 @@
     "many": "{count} sorgenti condivise",
     "other": "{count} sorgenti condivise"
   },
+  "browse.search.top": "Risultati migliori",
   "browse.search.searching": "Ricerca in {sources}",
   "browse.search.unreachable": "Impossibile raggiungere {sources}",
   "browse.search.partial": "Impossibile raggiungere {unreachable} · risultati solo da {available}",

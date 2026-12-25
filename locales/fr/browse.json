@@ -170,6 +170,7 @@
     "many": "{count} sources partagées",
     "other": "{count} sources partagées"
   },
+  "browse.search.top": "Meilleurs résultats",
   "browse.search.searching": "Recherche dans {sources}",
   "browse.search.unreachable": "Source non joignable : {sources}",
   "browse.search.partial": "Source non joignable : {unreachable} · résultats de {available} uniquement",

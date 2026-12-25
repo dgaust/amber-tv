@@ -301,8 +301,8 @@ fn owned_search_wheel_scrolls_without_moving_focus_and_dpad_reveals_again() {
         let split = rig.split();
         let cx = parts.cx::<AppHost>(split.views, split.measure);
         let placed = d.top_screen().unwrap().place(&field.elem, &cx, At::Drawn).unwrap();
-        assert_eq!(placed.clip.y, plx_ui::widgets::TOP_BAR_BOTTOM,
-            "scrolling under the tab track must not leave an active page hit above its floor");
+        assert_eq!(placed.clip.y, plx_screens::search::layout::FLOOR,
+            "nothing stands over the top of the page, so it is live to the top of the screen");
     }
     frame(&mut d, &mut rig, AppArg::Search, tick(80), script_key(Key::Down, tick(80)));
     frame(&mut d, &mut rig, AppArg::Search, tick(81), script_key(Key::Up, tick(81)));
@@ -570,9 +570,8 @@ fn owned_search_opens_system_ownership_and_empty_down_keeps_editing() {
     assert!(!d.input.keyboard);
     assert!(owned_search_probe(&d).contains("editing=false"));
     assert_eq!(d.nav.tabs.stack.depth(), 1);
-    frame(&mut d, &mut rig, AppArg::Search, tick(4), script_key(Key::Up, tick(4)));
     assert_eq!(d.focus().unwrap().elem, plx_ui::dispatch::STRIP_BASE + 3,
-        "UP from the field chooses Search's own shared-strip pill");
+        "with nothing typed, BACK goes on to the navigation, on Search's own entry");
 }
 
 #[test]

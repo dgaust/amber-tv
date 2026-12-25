@@ -170,6 +170,7 @@
     "many": "{count} fonts compartides",
     "other": "{count} fonts compartides"
   },
+  "browse.search.top": "Millors resultats",
   "browse.search.searching": "Cercant a {sources}",
   "browse.search.unreachable": "No es pot connectar amb {sources}",
   "browse.search.partial": "No es pot connectar amb {unreachable} · només hi ha resultats de {available}",

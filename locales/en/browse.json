@@ -632,6 +632,10 @@
     },
     "description": "browse search shared_sources"
   },
+  "browse.search.top": {
+    "value": "Top results",
+    "description": "heading of the search row holding the best matches by name, of any kind"
+  },
   "browse.search.searching": {
     "value": "Searching {sources}",
     "args": {
