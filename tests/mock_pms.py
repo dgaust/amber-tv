@@ -3797,32 +3797,122 @@ class MockPms:
                                                       "ChannelMapping": [{"channelKey": f"k{c['vcn']}", "deviceIdentifier": c["vcn"],
                                                                           "lineupIdentifier": c["id"], "enabled": "1"}
                                                                          for c in lt_channels()]}]}]))
-        # Amber: the DVR holds no recording rules and nothing scheduled
-        if p in ("/media/subscriptions", "/media/subscriptions/scheduled"):
-            return j(self.container(size=0))
-        if p == f"/{EPG}/lineups/dvr/channels":
-            return j(self.container(Channel=lt_channels()))
-        if p == f"/{EPG}/grid":
-            films = lt_films()
-            now = int(time.time())
-            lo = int(q.get("endsAt>", now - 1800)) if str(q.get("endsAt>", "")).isdigit() else now - 1800
-            hi = int(q.get("beginsAt<", now + 4 * 3600)) if str(q.get("beginsAt<", "")).isdigit() else now + 4 * 3600
+        # Amber: the airings of the demo channels between two times. Channel 2 plays the demo shows' episodes, the others
+        # films; every programme carries the guid a recording rule is made for.
+        def lt_grid(lo, hi):
+            films, now = lt_films(), int(time.time())
+            episodes = sorted((it for it in lib.items.values() if it.get("type") == "episode"),
+                              key=lambda it: (it.get("grandparentTitle", ""), it.get("parentIndex", 0), it.get("index", 0)))
             rows = []
             for ci, ch in enumerate(lt_channels()):
+                pool = episodes if ci == 1 and episodes else films
                 t = (now // 1800) * 1800 - 5400 + ci * 300
                 k = ci * 3
                 while t < hi:
-                    f = films[k % len(films)] if films else {"title": "Programme", "ratingKey": "0"}
+                    f = pool[k % len(pool)] if pool else {"title": "Programme", "ratingKey": "0"}
                     dur = 1200 + ((k * 7919 + ci * 104729) % 4) * 900
                     if t + dur > lo:
-                        rows.append({"type": "movie", "title": f.get("title", ""), "summary": f.get("summary", ""),
-                                     "year": f.get("year", 0), "contentRating": f.get("contentRating", ""),
-                                     "thumb": f.get("thumb", ""), "art": f.get("art", ""), "duration": dur * 1000,
-                                     "Media": [{"channelIdentifier": ch["id"], "channelVcn": ch["vcn"],
-                                                "channelTitle": ch["title"], "beginsAt": t, "endsAt": t + dur,
-                                                "onAir": t <= now < t + dur}]})
+                        row = {"type": "movie", "title": f.get("title", ""), "summary": f.get("summary", ""),
+                               "year": f.get("year", 0), "contentRating": f.get("contentRating", ""),
+                               "guid": f"tv.plex.xmltv://movie/{urllib.parse.quote(f.get('title', ''))}",
+                               "thumb": f.get("thumb", ""), "art": f.get("art", ""), "duration": dur * 1000,
+                               "Media": [{"channelIdentifier": ch["id"], "channelVcn": ch["vcn"],
+                                          "channelTitle": ch["title"], "beginsAt": t, "endsAt": t + dur,
+                                          "onAir": t <= now < t + dur}]}
+                        if pool is episodes:
+                            show = urllib.parse.quote(f.get("grandparentTitle", ""))
+                            row.update({"type": "episode", "grandparentTitle": f.get("grandparentTitle", ""),
+                                        "parentIndex": f.get("parentIndex", 0), "index": f.get("index", 0),
+                                        "grandparentThumb": f.get("grandparentThumb", ""),
+                                        "grandparentGuid": f"tv.plex.xmltv://show/{show}",
+                                        "guid": f"tv.plex.xmltv://episode/{show}/{f.get('parentIndex', 0)}/{f.get('index', 0)}"})
+                        # a guide that has posters and nothing else, as an ErsatzTV one does
+                        if os.environ.get("MOCK_GUIDE_POSTERS"):
+                            row["art"], row["thumb"] = "", row.get("grandparentThumb") or row["thumb"]
+                        rows.append(row)
                     t += dur
                     k += 1
+            return rows
+        # Amber: the DVR's recording rules, kept in this process and never written to the library
+        def lt_settings(kind, values=None):
+            chans = "|".join([":Any"] + [f"{c['id']}:{urllib.parse.quote(c['title'])}" for c in lt_channels()])
+            rows = [("minVideoQuality", "Resolution", "0", "0:Prefer HD|720:HD only"),
+                    ("startOffsetMinutes", "Minutes before start", "0", None), ("endOffsetMinutes", "Minutes after end", "0", None),
+                    ("lineupChannel", "Limit to channel", "", chans), ("startTimeslot", "Limit to airing time", "-1", "-1:Any"),
+                    ("comskipMethod", "Detect commercials", "-1", "-1:Use DVR Setting|0:Disabled|1:Detect and delete commercials|2:Detect commercials and mark for skip")]
+            if kind == 2:
+                rows = [("onlyNewAirings", "Airings", "0", "0:New and Repeat Airings|1:New Airings Only")] + rows + [
+                    ("autoDeletionItemPolicyUnwatchedLibrary", "Keep", "0", "0:All episodes|5:5 latest episodes|3:3 latest episodes|1:Latest episode|-7:Episodes added in the past 7 days"),
+                    ("autoDeletionItemPolicyWatchedLibrary", "Delete episodes after playing", "0", "0:Never|1:After a day|7:After a week|100:On next refresh")]
+            out = [{"id": i, "label": l, "default": d, "value": (values or {}).get(i, d), "hidden": False, **({"enumValues": e} if e else {})}
+                   for i, l, d, e in rows]
+            return out + [{"id": "oneShot", "label": "", "default": "false", "value": "true" if kind != 2 else "false", "hidden": True}]
+        def lt_target(kind, guid):
+            key = "grandparentGuid" if kind == 2 else "guid"
+            now = int(time.time())
+            row = next((r for r in lt_grid(now, now + 2 * 86400) if r.get(key) == guid), None)
+            if not row: return None
+            item = {k: v for k, v in row.items() if k != "Media"}
+            if kind == 2:
+                item = {"type": "show", "title": row["grandparentTitle"], "guid": guid, "thumb": row["grandparentThumb"]}
+            return {"Directory" if kind == 2 else "Video": item}
+        def lt_rule(rid, r):
+            return {"key": rid, "type": r["kind"], "title": r["title"], "targetLibrarySectionID": r["section"],
+                    "Setting": lt_settings(r["kind"], r["prefs"]), **r["target"]}
+        lt_prefs = lambda: {k[6:-1]: v for k, v in q.items() if k.startswith("prefs[")}
+        if p == "/media/subscriptions/template":
+            guid = q.get("guid", "")
+            now = int(time.time())
+            row = next((r for r in lt_grid(now - 3600, now + 2 * 86400) if guid in (r["guid"], r.get("grandparentGuid"))), None)
+            if not row: return j(self.container(size=0))
+            forms = [(2, row["grandparentGuid"])] if row["type"] == "episode" else [(1, row["guid"])]
+            if row["type"] == "episode" and guid == row["guid"]: forms.insert(0, (4, guid))
+            section = next((s["key"] for s in lib.sections if s["type"] == ("movie" if forms[0][0] == 1 else "show")), "1")
+            return j(self.container(size=1, SubscriptionTemplate=[{"MediaSubscription": [
+                {"type": k, "selected": i == 0, "targetLibrarySectionID": int(section), "title": {4: "This Episode", 2: "All Episodes", 1: "This Movie"}[k],
+                 "parameters": "hints%5Bguid%5D=" + urllib.parse.quote(g, safe=""), "Setting": lt_settings(k), **(lt_target(k, g) or {})}
+                for i, (k, g) in enumerate(forms)]}]))
+        if p == "/media/subscriptions" and method == "POST":
+            kind, guid = int(q.get("type", 0) or 0), q.get("hints[guid]", "")
+            target = lt_target(kind, guid)
+            if not target: return j({"error": "Bad Request"}, 400)
+            rid = str(431 + len(LT_RULES) + LT_DROPPED[0])
+            item = next(iter(target.values()))
+            LT_RULES[rid] = {"kind": kind, "guid": guid, "title": item["title"], "section": int(q.get("targetLibrarySectionID", 1)),
+                             "prefs": lt_prefs(), "target": target}
+            return j(self.container(size=1, MediaSubscription=[lt_rule(rid, LT_RULES[rid])]))
+        if p == "/media/subscriptions":
+            return j(self.container(size=len(LT_RULES), MediaSubscription=[lt_rule(i, r) for i, r in LT_RULES.items()]))
+        if p == "/media/subscriptions/scheduled":
+            now, ops, seen = int(time.time()), [], set()
+            for row in lt_grid(now, now + 2 * 86400):
+                m = row["Media"][0]
+                for rid, r in LT_RULES.items():
+                    if r["guid"] not in (row["guid"], row.get("grandparentGuid")) or (rid, row["guid"]) in seen: continue
+                    if r["prefs"].get("lineupChannel", "") not in ("", m["channelIdentifier"]) or m["beginsAt"] < now: continue
+                    seen.add((rid, row["guid"]))
+                    ops.append({"id": f"{rid}-{m['beginsAt']}", "mediaSubscriptionID": int(rid), "mediaIndex": 0, "Metadata": row})
+            return j(self.container(size=len(ops), MediaGrabOperation=ops))
+        if p.startswith("/media/subscriptions/"):
+            rid = p.rsplit("/", 1)[1]
+            if rid not in LT_RULES: return j({"error": "Not Found"}, 404)
+            if method == "DELETE":
+                del LT_RULES[rid]
+                LT_DROPPED[0] += 1
+                return j(self.container(size=0))
+            if method == "PUT": LT_RULES[rid]["prefs"].update(lt_prefs())
+            return j(self.container(size=1, MediaSubscription=[lt_rule(rid, LT_RULES[rid])]))
+        if p == f"/{EPG}/lineups/dvr/channels":
+            return j(self.container(Channel=lt_channels()))
+        if p == f"/{EPG}/grid":
+            now = int(time.time())
+            at = lambda k, d: int(q[k]) if str(q.get(k, "")).isdigit() else d
+            if "show.guid" in q:
+                frm = at("beginsAt>", now)
+                rows = [r for r in lt_grid(frm, at("beginsAt<", now + 4 * 3600))
+                        if r.get("grandparentGuid") == q["show.guid"] and r["Media"][0]["beginsAt"] >= frm]
+            else:
+                rows = lt_grid(at("endsAt>", now - 1800), at("beginsAt<", now + 4 * 3600))
             return j(self.container(Metadata=rows, size=len(rows)))
         if method == "POST" and p.startswith("/livetv/dvrs/9/channels/") and p.endswith("/tune"):
             films = lt_films()
@@ -4562,6 +4652,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         self._do("DELETE")
+
+
+# Amber: the demo DVR's recording rules by id, and how many were ended (an id is never used twice).
+LT_RULES = {}
+LT_DROPPED = [0]
 
 
 class Server(ThreadingHTTPServer):

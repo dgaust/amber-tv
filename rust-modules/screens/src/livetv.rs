@@ -4,7 +4,8 @@
 //! one row per channel (number and name on the left, its programmes along the time axis). The
 //! focused programme is a white plate; what has already aired of a programme is dimmed. Up/Down
 //! move between channels keeping the time, Left/Right between programmes; Left from the earliest
-//! one goes to the sidebar. OK on a programme that is on now tunes its channel and plays it.
+//! one goes to the sidebar. OK on a programme that is on now tunes its channel and plays it; on one that is on
+//! later it opens the recording page ([`record`]), a view inside this page. INFO or a held OK opens it for either.
 //!
 //! The page owns no data: the application hands it a snapshot (`LiveTvScreen::input`) - the
 //! channels with their programmes and the wall clock - and the page asks for a tune with
@@ -24,6 +25,10 @@ use plx_ui::page_header::{HeaderItem, HeaderSwap, PageHeader, PageHeaderSpec};
 use plx_ui::widgets::{CtlPop, TabStrip};
 use plx_ui::{theme, Painter, Rect};
 use std::ffi::CString;
+
+mod record;
+pub use record::{RecordAiring, RecordChoice, RecordForm, RecordOption, RecordSubject, LIBRARY};
+use record::{Outcome, RecordView};
 
 /// One airing, as the page draws it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -65,6 +70,14 @@ pub struct LiveRec {
     pub detail: String,
     /// Unix seconds a scheduled recording begins; 0 for a rule.
     pub begins: i64,
+    /// What the rule is made for, and the show it belongs to (a film's and a series' own guid).
+    pub guid: String,
+    pub show: String,
+    /// The rule a scheduled recording comes from.
+    pub rule: String,
+    /// Its poster, and a scheduled recording's channel.
+    pub thumb: String,
+    pub channel: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -108,6 +121,8 @@ pub struct LiveTvModel {
     /// Amber: the guide channel that is playing (its row id) while the box shows it. The page opens with
     /// that channel selected, so the viewer navigates on from what they are watching.
     pub playing: Option<String>,
+    /// Amber: what the server offers for the programme the recording page is open for; `None` until it answers.
+    pub form: Option<RecordForm>,
 }
 
 /// What the guide asks of the application.
@@ -118,8 +133,14 @@ pub enum LiveTvOut {
     /// which). WRITES to the server.
     /// `show` is what a series rule is made for, `episode` the airing's own (equal for a film).
     Record { show: String, episode: String, title: String },
-    /// Amber: end a recording rule from the Recordings view. WRITES to the server.
+    /// Amber: end a recording rule. WRITES to the server.
     CancelRule { id: String },
+    /// Amber: the recording page opened for a programme: read what the server offers for it (reads only).
+    OpenRecord { show: String, episode: String },
+    /// Amber: record as set up on the recording page; `settings` are the ones changed. WRITES to the server.
+    SetRecord { kind: RecKind, show: String, episode: String, title: String, settings: Vec<(String, String)> },
+    /// Amber: change one setting of a rule. WRITES to the server.
+    EditRule { id: String, setting: String, value: String },
     /// Amber: move a channel one place up (`-1`) or down (`1`) in the viewer's own order.
     MoveChannel { id: String, dir: i32 },
     /// Amber: leave the guide for Home (BACK with the sidebar holding focus), Home then the selected page.
@@ -134,6 +155,10 @@ const E_TAB_GUIDE: u32 = 3;
 const E_TAB_RECS: u32 = 4;
 const E_CELL: u32 = 0x10_0000;
 const E_REC: u32 = 0x20_0000;
+/// In an [`E_REC`] stop: a line of the right-hand list (the rules).
+const E_REC_RULE: u32 = 0x8000;
+/// The recording page's stops, with its own code below.
+const E_RECORD: u32 = 0x30_0000;
 /// The recording mark.
 const REC_RED: [f32; 4] = [0.93, 0.27, 0.27, 1.0];
 /// Group 0: the group a page's fresh entry seats focus in, so opening the guide lands in it.
@@ -152,6 +177,16 @@ const ROW_GAP: f32 = 8.0;
 const CHANNEL_W: f32 = 260.0;
 const CELL_GAP: f32 = 6.0;
 const X0: f32 = LEFT + CHANNEL_W + CELL_GAP;
+/// The Recordings view: what is coming up at the left, the rules at the right.
+const RECS_HEAD: f32 = 270.0;
+const RECS_Y: f32 = 312.0;
+const RECS_W: f32 = 980.0;
+const RULES_X: f32 = LEFT + RECS_W + 72.0;
+const REC_H: f32 = 92.0;
+/// How far a right-hand column moves down to clear a playing channel's box.
+const UNDER_BOX: f32 = 130.0;
+const REC_PITCH: f32 = 104.0;
+const DAY_H: f32 = 44.0;
 /// The guide shows two hours across.
 const WINDOW_S: i64 = 2 * 3600;
 const HALF_HOUR: i64 = 1800;
@@ -170,6 +205,15 @@ fn rows_visible() -> usize {
     (((plx_ui::consts::SCR_H - plx_ui::consts::MARGIN_Y - GRID_Y) / (ROW_H + ROW_GAP)).floor() as usize).max(1)
 }
 
+fn kind_word(kind: RecKind) -> &'static str {
+    match kind {
+        RecKind::Series => "Series",
+        RecKind::Episode => "Episode",
+        RecKind::Film => "Film",
+        RecKind::Scheduled => "",
+    }
+}
+
 pub struct LiveTvScreen {
     entry: EntryId,
     instance: InstanceId,
@@ -182,10 +226,15 @@ pub struct LiveTvScreen {
     slot: usize,
     first_row: usize,
     window: i64,
-    /// Amber: the Recordings view is showing, its selected line and its first visible one.
+    /// Amber: the Recordings view is showing; focus is in its rules; each list's selected line and first visible one.
     recs: bool,
+    in_rules: bool,
     rec_sel: usize,
     rec_first: usize,
+    rule_sel: usize,
+    rule_first: usize,
+    /// Amber: the recording page, while it is open.
+    record: Option<RecordView>,
     /// Focus is on the tab row.
     tabs: bool,
     /// The programme the guide was asked to open on ([`LiveTvScreen::open_at`]): its channel and when it begins.
@@ -198,10 +247,10 @@ pub struct LiveTvScreen {
 
 impl LiveTvScreen {
     pub const WORD: &'static str = "livetv";
-    pub const SHAPE: &'static str = "LiveTvScreen{entry:u32,row:u32,slot:u32,recs:u32,sel:u32,tabs:u32}";
+    pub const SHAPE: &'static str = "LiveTvScreen{entry:u32,row:u32,slot:u32,recs:u32,sel:u32,tabs:u32,rules:u32,rule:u32,record:u32,at:u32}";
 
     pub fn new(entry: EntryId, instance: InstanceId) -> Self {
-        Self { entry, instance, on_video: false, model: LiveTvModel::default(), now: 0, row: 0, slot: 0, first_row: 0, window: 0, recs: false, rec_sel: 0, rec_first: 0, at: None, tabs: false, moving: false, hcaps: TabStrip::new(), hpop: CtlPop::new() }
+        Self { entry, instance, on_video: false, model: LiveTvModel::default(), now: 0, row: 0, slot: 0, first_row: 0, window: 0, recs: false, in_rules: false, rec_sel: 0, rec_first: 0, rule_sel: 0, rule_first: 0, record: None, at: None, tabs: false, moving: false, hcaps: TabStrip::new(), hpop: CtlPop::new() }
     }
 
     /// Amber: where a playing live channel's video is placed while the guide is up (1920x1080 screen space): top right,
@@ -215,10 +264,74 @@ impl LiveTvScreen {
     /// Open on the programme that begins at `begins` on `channel` (a result of Search), not on what is on now.
     pub fn open_at(&mut self, channel: String, begins: i64) {
         self.at = Some((channel, begins));
+        self.record = None;
+        self.recs = false;
     }
 
-    /// Is BACK about to leave the page, not put down a channel being moved?
-    pub fn at_rest(&self) -> bool { !self.moving }
+    /// Is BACK about to leave the page, not put down a channel being moved or step back in the recording page?
+    pub fn at_rest(&self) -> bool { !self.moving && self.record.is_none() }
+
+    /// The Recordings view's two lists: what is lined up, and the rules.
+    fn lined_up(&self) -> impl Iterator<Item = &LiveRec> { self.model.recs.iter().filter(|r| r.kind == RecKind::Scheduled) }
+    fn rules(&self) -> impl Iterator<Item = &LiveRec> { self.model.recs.iter().filter(|r| r.kind != RecKind::Scheduled) }
+
+    /// Is focus on the rules? Never on a list with nothing in it while the other has something.
+    fn on_rules(&self) -> bool {
+        (self.in_rules || self.lined_up().next().is_none()) && self.rules().next().is_some()
+    }
+
+    fn open_record<H: ContentLike>(&mut self, subject: RecordSubject, fx: &mut Effects<'_, H>) {
+        let view = RecordView::new(subject);
+        fx.push(Fx::App(AppFx::LiveTv(view.opening())));
+        self.record = Some(view);
+        fx.invalidate(Provenance::Input);
+    }
+
+    /// The recording page for the focused programme; one the guide has no guid for is refused by the application's note.
+    fn record_focused<H: ContentLike>(&mut self, fx: &mut Effects<'_, H>) {
+        let Some((row, s)) = self.focused() else { return };
+        if s.record_guid.is_empty() {
+            fx.push(Fx::App(AppFx::LiveTv(LiveTvOut::Record { show: String::new(), episode: String::new(), title: s.title.clone() })));
+            return;
+        }
+        let subject = RecordSubject {
+            show: s.record_guid.clone(), episode: s.episode_guid.clone(), title: s.title.clone(), subtitle: s.subtitle.clone(),
+            meta: s.meta.clone(), summary: s.summary.clone(), channel: format!("{} {}", row.number, row.title).trim().to_owned(),
+            begins: s.begins, ends: s.ends, art: s.art.clone(), poster: s.poster.clone(),
+        };
+        self.open_record(subject, fx);
+    }
+
+    /// The rule the Recordings view's focus is on: itself, or the one its scheduled recording comes from.
+    fn focused_rule(&self) -> Option<LiveRec> {
+        if self.on_rules() { return self.rules().nth(self.rule_sel).cloned(); }
+        let of = self.lined_up().nth(self.rec_sel)?.rule.clone();
+        self.rules().find(|r| r.id == of).cloned()
+    }
+
+    fn open_rule<H: ContentLike>(&mut self, fx: &mut Effects<'_, H>) {
+        let Some(r) = self.focused_rule() else { return };
+        // the guide knows more of it than the rule does, when it is on in the hours shown
+        let known = self.model.rows.iter().flat_map(|row| &row.slots).find(|s| s.episode_guid == r.guid || s.record_guid == r.guid);
+        let summary = known.filter(|_| r.kind != RecKind::Series).map(|s| s.summary.clone()).unwrap_or_default();
+        let subject = RecordSubject {
+            show: r.show.clone(), episode: if r.kind == RecKind::Series { String::new() } else { r.guid.clone() },
+            title: r.title.clone(), subtitle: r.detail.clone(), summary, poster: r.thumb.clone(), ..Default::default()
+        };
+        self.open_record(subject, fx);
+    }
+
+    /// A key or click for the recording page.
+    fn record_input<H: ContentLike>(&mut self, fx: &mut Effects<'_, H>, act: impl FnOnce(&mut RecordView, &LiveTvModel, &mut Vec<LiveTvOut>) -> Outcome) -> Handled {
+        let Some(view) = self.record.as_mut() else { return Handled::No };
+        let mut out = Vec::new();
+        let outcome = act(view, &self.model, &mut out);
+        for o in out { fx.push(Fx::App(AppFx::LiveTv(o))); }
+        if outcome == Outcome::Close { self.record = None; }
+        if outcome == Outcome::Pass { return Handled::No; }
+        fx.invalidate(Provenance::Input);
+        Handled::Yes
+    }
 
     /// Amber: a page that has had no snapshot yet; the feed rebuilds one for it whatever its stamp.
     pub fn wants_model(&self) -> bool {
@@ -256,7 +369,11 @@ impl LiveTvScreen {
                 self.slot = self.slot_at(row, begins);
                 self.follow();
             }
-            self.rec_sel = self.rec_sel.min(self.model.recs.len().saturating_sub(1));
+            self.rec_sel = self.rec_sel.min(self.lined_up().count().saturating_sub(1));
+            self.rule_sel = self.rule_sel.min(self.rules().count().saturating_sub(1));
+            self.rec_first = self.rec_first.min(self.rec_sel);
+            self.rule_first = self.rule_first.min(self.rule_sel);
+            if let Some(view) = self.record.as_mut() { view.settle(&self.model); }
             self.row = self.row.min(self.model.rows.len().saturating_sub(1));
             let n = self.model.rows.get(self.row).map_or(0, |r| r.slots.len());
             self.slot = self.slot.min(n.saturating_sub(1));
@@ -328,17 +445,23 @@ impl LiveTvScreen {
             Key::Left if self.recs => self.recs = false,
             Key::Left => return Handled::No,
             Key::Right if !self.recs => {
-                self.recs = true;
-                self.rec_sel = 0;
-                self.rec_first = 0;
+                self.show_recs();
             }
             Key::Right if self.recs && self.model.video => { self.tabs = false; self.on_video = true; }
             Key::Right | Key::Up | Key::Ok => return Handled::Yes,
+            // an empty Recordings view has nothing to go down to
+            Key::Down if self.recs && self.model.recs.is_empty() => return Handled::Yes,
             Key::Down => self.tabs = false,
             _ => return Handled::No,
         }
         fx.invalidate(Provenance::Input);
         Handled::Yes
+    }
+
+    fn show_recs(&mut self) {
+        self.recs = true;
+        self.in_rules = false;
+        (self.rec_sel, self.rec_first, self.rule_sel, self.rule_first) = (0, 0, 0, 0);
     }
 
     /// The tab row, laid out the way the library pages' header row is.
@@ -350,22 +473,60 @@ impl LiveTvScreen {
         (page, layout)
     }
 
-    /// Amber: keys in the Recordings view. Up from its first line returns to the guide.
+    /// Amber: keys in the Recordings view: two lists side by side. Up from a list's first line goes to the tabs, OK opens
+    /// the recording page of the line's rule.
     fn rec_key<H: ContentLike>(&mut self, key: Key, fx: &mut Effects<'_, H>) -> Handled {
-        let n = self.model.recs.len();
+        let rules = self.on_rules();
+        let n = if rules { self.rules().count() } else { self.lined_up().count() };
+        let sel = if rules { &mut self.rule_sel } else { &mut self.rec_sel };
         match key {
-            Key::Up if self.rec_sel > 0 => self.rec_sel -= 1,
+            Key::Up if *sel > 0 => *sel -= 1,
             Key::Up => self.tabs = true,
-            Key::Down if self.rec_sel + 1 < n => self.rec_sel += 1,
-            Key::Down | Key::Right | Key::Ok => return Handled::Yes,
-            Key::Left => return Handled::No,
+            Key::Down if *sel + 1 < n => *sel += 1,
+            Key::Right if !rules && self.rules().next().is_some() => self.in_rules = true,
+            Key::Left if rules && self.lined_up().next().is_some() => self.in_rules = false,
+            Key::Ok => self.open_rule(fx),
+            Key::Down | Key::Right => return Handled::Yes,
             _ => return Handled::No,
         }
-        let visible = rows_visible();
-        if self.rec_sel < self.rec_first { self.rec_first = self.rec_sel; }
-        else if self.rec_sel >= self.rec_first + visible { self.rec_first = self.rec_sel + 1 - visible; }
+        self.follow_recs();
         fx.invalidate(Provenance::Input);
         Handled::Yes
+    }
+
+    /// Where each visible line of the "Coming up" list stands from `first`, and the day it opens (empty when the line
+    /// before it is on the same day).
+    fn rec_lines(&self, first: usize) -> Vec<(usize, f32, String)> {
+        let (mut y, mut last, mut out) = (RECS_Y, String::new(), Vec::new());
+        for (i, r) in self.lined_up().enumerate().skip(first) {
+            let day = record::day(r.begins, self.now);
+            let new = day != last;
+            if new {
+                if !out.is_empty() { y += 8.0; }
+                y += DAY_H;
+            }
+            if y + REC_H > plx_ui::consts::SCR_H - plx_ui::consts::MARGIN_Y { break; }
+            out.push((i, y, if new { day.clone() } else { String::new() }));
+            y += REC_PITCH;
+            last = day;
+        }
+        out
+    }
+
+    /// The `i`th visible rule.
+    fn rule_rect(&self, i: usize) -> Rect {
+        let y = RECS_Y + DAY_H + if self.model.video { UNDER_BOX } else { 0.0 };
+        Rect::new(RULES_X, y + i as f32 * REC_PITCH, RIGHT - RULES_X, REC_H)
+    }
+
+    fn rules_visible(&self) -> usize {
+        ((plx_ui::consts::SCR_H - plx_ui::consts::MARGIN_Y - self.rule_rect(0).y + (REC_PITCH - REC_H)) / REC_PITCH) as usize
+    }
+
+    fn follow_recs(&mut self) {
+        self.rec_first = self.rec_first.min(self.rec_sel);
+        while self.rec_first < self.rec_sel && self.rec_lines(self.rec_first).last().is_some_and(|l| l.0 < self.rec_sel) { self.rec_first += 1; }
+        self.rule_first = self.rule_first.min(self.rule_sel).max((self.rule_sel + 1).saturating_sub(self.rules_visible()));
     }
 
     /// Amber: keys while a channel is being moved. Up/Down carry it (the application keeps the order and
@@ -389,6 +550,7 @@ impl LiveTvScreen {
     }
 
     fn key_press<H: ContentLike>(&mut self, key: Key, fx: &mut Effects<'_, H>) -> Handled {
+        if self.record.is_some() { return self.record_input(fx, |view, model, out| view.key(key, model, out)); }
         if self.moving { return self.move_key(key, fx); }
         if self.on_video {
             match key {
@@ -438,6 +600,9 @@ impl LiveTvScreen {
                 if let Some((row, s)) = self.focused() {
                     if s.begins <= self.now && self.now < s.ends && self.model.tuning.is_none() {
                         fx.push(Fx::App(AppFx::LiveTv(LiveTvOut::Tune { channel: row.id.clone() })));
+                    } else if s.begins > self.now {
+                        // on later: there is nothing to play yet, so OK sets up its recording
+                        self.record_focused(fx);
                     }
                 }
                 return Handled::Yes;
@@ -459,9 +624,13 @@ impl LiveTvScreen {
     }
 
     fn focus_rect(&self) -> Rect {
+        if let Some(view) = &self.record { return view.focus_rect(); }
         if self.recs {
-            let y = GRID_Y + (self.rec_sel.saturating_sub(self.rec_first)) as f32 * (ROW_H + ROW_GAP);
-            return Rect::new(X0, y, RIGHT - X0, ROW_H);
+            if self.on_rules() {
+                return self.rule_rect(self.rule_sel - self.rule_first.min(self.rule_sel));
+            }
+            let y = self.rec_lines(self.rec_first).iter().find(|l| l.0 == self.rec_sel).map_or(RECS_Y, |l| l.1);
+            return Rect::new(LEFT, y, RECS_W, REC_H);
         }
         let Some((_, s)) = self.focused() else { return Rect::new(X0, GRID_Y, 10.0, ROW_H) };
         let x = self.x_of(s.begins).max(X0);
@@ -579,79 +748,57 @@ impl LiveTvScreen {
             let film = s.episode_guid.is_empty() || s.episode_guid == s.record_guid;
             let hint = if !self.model.note.is_empty() {
                 self.model.note.clone()
-            } else if series {
-                "Recording the series \u{b7} REC to cancel".to_string()
-            } else if single {
-                "Recording this episode \u{b7} REC again for the series".to_string()
-            } else if film {
-                "Press REC to record this".to_string()
             } else {
-                "Press REC to record this episode".to_string()
+                // OK plays what is on now, so there a held OK opens the recording page
+                let key = if s.begins > self.now { "OK" } else { "Hold OK" };
+                if series { format!("Recording the series \u{b7} {key} to change it") }
+                else if single && !film { format!("Recording this episode \u{b7} {key} to change it") }
+                else if recording { format!("Recording this film \u{b7} {key} to change it") }
+                else { format!("{key} to set up a recording \u{b7} REC to record it straight away") }
             };
-            let ink = if recording { REC_RED } else { theme::TEXT_SECONDARY() };
-            Self::text(p, &hint, LEFT, 352.0 + HEAD_SHIFT, theme::size::CAPTION, ink, if recording { 1 } else { 0 }, w);
+            let ink = if recording { theme::TEXT_PRIMARY() } else { theme::TEXT_SECONDARY() };
+            let cy = 352.0 + HEAD_SHIFT;
+            if recording { p.rrect(Rect::new(LEFT, cy - 8.0, 16.0, 16.0), 8.0, 8.0, REC_RED); }
+            let x = if recording { LEFT + 28.0 } else { LEFT };
+            Self::text(p, &hint, x, cy, theme::size::CAPTION, ink, if recording { 1 } else { 0 }, w - (x - LEFT));
         }
     }
 
-    /// "in 3 h", "in 2 days": when a scheduled recording begins, from the clock the page was given.
-    fn when(&self, t: i64) -> String {
-        let d = t - self.now;
-        if d <= 0 { "Recording now".to_string() }
-        else if d < 3600 { format!("{} \u{b7} in {} min", self.clock(t), (d + 59) / 60) }
-        else if d < 48 * 3600 { format!("{} \u{b7} in {} h", self.clock(t), (d + 1800) / 3600) }
-        else { format!("{} \u{b7} in {} days", self.clock(t), d / 86400) }
-    }
-
-    /// Amber: the Recordings view - the server's rules, then what it has lined up to record.
+    /// Amber: the Recordings view - what the server has lined up, day by day, and the rules it comes from.
     fn draw_recs(&self, p: Painter, active: bool) {
-        let recs = &self.model.recs;
-        let rules = recs.iter().filter(|r| r.kind != RecKind::Scheduled).count();
-        let count = format!("{} rule{} \u{b7} {} scheduled", rules, if rules == 1 { "" } else { "s" }, recs.len() - rules);
-        Self::text(p, &count, LEFT, 104.0 + HEAD_SHIFT, theme::size::TITLE, theme::TEXT_PRIMARY(), 1, 1000.0);
-        let hint = if !self.model.note.is_empty() {
-            self.model.note.clone()
-        } else {
-            match recs.get(self.rec_sel) {
-                None => "Nothing is set to record yet. Press REC on a programme in the guide.".to_string(),
-                Some(r) if r.kind == RecKind::Scheduled => "Lined up by a rule".to_string(),
-                Some(_) => "Press REC to cancel this rule".to_string(),
-            }
-        };
-        Self::text(p, &hint, LEFT, 352.0 + HEAD_SHIFT, theme::size::CAPTION, theme::TEXT_SECONDARY(), 0, 1200.0);
-        let band = theme::with_a(theme::TEXT_PRIMARY(), 0.06);
-        p.rrect(Rect::new(LEFT, RULER_Y, CHANNEL_W, RULER_H), 4.0, 4.0, band);
-        Self::text(p, "TYPE", LEFT + 16.0, RULER_Y + RULER_H * 0.5, theme::size::MICRO, theme::TEXT_SECONDARY(), 1, CHANNEL_W);
-        p.rrect(Rect::new(X0, RULER_Y, RIGHT - X0, RULER_H), 4.0, 4.0, band);
-        Self::text(p, "RECORDING", X0 + 14.0, RULER_Y + RULER_H * 0.5, theme::size::MICRO, theme::TEXT_SECONDARY(), 1, 400.0);
-        let idle = theme::with_a(theme::TEXT_PRIMARY(), 0.08);
-        for i in self.rec_first..(self.rec_first + rows_visible()).min(recs.len()) {
-            let r = &recs[i];
-            let y = GRID_Y + (i - self.rec_first) as f32 * (ROW_H + ROW_GAP);
-            p.rrect(Rect::new(LEFT, y, CHANNEL_W, ROW_H), 6.0, 6.0, theme::with_a(theme::TEXT_PRIMARY(), 0.05));
-            let (label, dots) = match r.kind {
-                RecKind::Series => ("SERIES", 3),
-                RecKind::Episode => ("EPISODE", 1),
-                RecKind::Film => ("FILM", 1),
-                RecKind::Scheduled => ("SCHEDULED", 0),
+        if !self.model.note.is_empty() {
+            Self::text(p, &self.model.note, LEFT + 420.0, 48.0 + HEAD_SHIFT, theme::size::CAPTION, theme::TEXT_SECONDARY(), 0, 780.0);
+        }
+        if self.model.recs.is_empty() {
+            Self::text(p, "Nothing is set to record yet.", LEFT, 480.0, theme::size::TITLE, theme::TEXT_PRIMARY(), 1, 1200.0);
+            Self::text(p, "Pick a programme that is on later in the guide and press OK.", LEFT, 540.0, theme::size::BODY, theme::TEXT_SECONDARY(), 0, 1200.0);
+            return;
+        }
+        let on_rules = self.on_rules();
+        Self::text(p, "Coming up", LEFT, RECS_HEAD, theme::size::BODY, theme::TEXT_PRIMARY(), 1, RECS_W);
+        let lined: Vec<&LiveRec> = self.lined_up().collect();
+        if lined.is_empty() {
+            Self::text(p, "Nothing in the guide yet for what you record.", LEFT, RECS_Y + DAY_H + REC_H * 0.5, theme::size::LABEL, theme::TEXT_SECONDARY(), 0, RECS_W);
+        }
+        for (i, y, day) in self.rec_lines(self.rec_first) {
+            if !day.is_empty() { Self::text(p, &day, LEFT, y - 24.0, theme::size::CAPTION, theme::TEXT_SECONDARY(), 1, RECS_W); }
+            let r = lined[i];
+            let kind = self.rules().find(|x| x.id == r.rule).map_or("", |x| kind_word(x.kind));
+            let title = record::joined(&r.title, &r.detail);
+            record::airing(p, Rect::new(LEFT, y, RECS_W, REC_H), self.model.sid, &r.thumb, &title,
+                &record::joined(&if r.begins <= self.now { "Recording now".to_owned() } else { record::clock(r.begins) }, &r.channel), if kind.is_empty() { "Will record" } else { kind },
+                active && !on_rules && i == self.rec_sel);
+        }
+        Self::text(p, "What you record", RULES_X, RECS_HEAD + if self.model.video { UNDER_BOX } else { 0.0 }, theme::size::BODY, theme::TEXT_PRIMARY(), 1, 600.0);
+        for (k, r) in self.rules().enumerate().skip(self.rule_first).take(self.rules_visible()) {
+            let coming = lined.iter().filter(|x| x.rule == r.id).count();
+            let line = match (r.kind, coming) {
+                (RecKind::Series, 0) => "Series \u{b7} nothing in the guide yet".to_owned(),
+                (RecKind::Series, n) => format!("Series \u{b7} {n} coming up"),
+                (kind, _) => record::joined(kind_word(kind), &r.detail),
             };
-            let mut x = LEFT + 16.0;
-            for (k, a) in [1.0f32, 0.6, 0.3].iter().take(dots).enumerate() {
-                let c = [REC_RED[0], REC_RED[1], REC_RED[2], REC_RED[3] * a];
-                p.rrect(Rect::new(x + 15.0 * k as f32, y + ROW_H * 0.5 - 6.0, 12.0, 12.0), 6.0, 6.0, c);
-            }
-            if dots > 0 { x += 15.0 * dots as f32 + 8.0; }
-            Self::text(p, label, x, y + ROW_H * 0.5, theme::size::CAPTION, theme::TEXT_SECONDARY(), 1, LEFT + CHANNEL_W - 10.0 - x);
-            let focused = active && i == self.rec_sel;
-            let cell = Rect::new(X0, y, RIGHT - X0, ROW_H);
-            p.rrect(cell, 6.0, 6.0, if focused { theme::ACCENT() } else { idle });
-            let (ink, sub) = if focused { (theme::ACCENT_INK(), theme::ACCENT_INK()) } else { (theme::TEXT_PRIMARY(), theme::TEXT_SECONDARY()) };
-            Self::text(p, &r.title, X0 + 14.0, y + 28.0, theme::size::CAPTION, ink, if focused { 1 } else { 0 }, cell.w - 28.0);
-            let line = match r.kind {
-                RecKind::Scheduled => if r.detail.is_empty() { self.when(r.begins) } else { format!("{} \u{b7} {}", self.when(r.begins), r.detail) },
-                RecKind::Series => "Every new episode".to_string(),
-                _ => r.detail.clone(),
-            };
-            Self::text(p, &line, X0 + 14.0, y + 58.0, theme::size::MICRO, sub, 0, cell.w - 28.0);
+            record::airing(p, self.rule_rect(k - self.rule_first), self.model.sid, &r.thumb, &r.title, &line, "",
+                active && on_rules && k == self.rule_sel);
         }
     }
 
@@ -771,6 +918,10 @@ impl LiveTvScreen {
             f.stop(p, Stop { key: FocusKey { entry: self.entry, elem }, rect, rest_rect: rect, clip: Rect::FULL,
                 hover: Hover::Ignore, activate: Activate::Direct });
         };
+        if let Some(view) = &self.record {
+            for (code, rect) in view.stops(&self.model) { add(f, E_RECORD | code, rect); }
+            return;
+        }
         let (_, layout) = self.header(f.measure);
         for (i, item) in layout.items.iter().take(2).enumerate() {
             add(f, if i == 0 { E_TAB_GUIDE } else { E_TAB_RECS }, item.plate);
@@ -782,9 +933,9 @@ impl LiveTvScreen {
         }
         let visible = rows_visible();
         if self.recs {
-            for k in self.rec_first..(self.rec_first + visible).min(self.model.recs.len()) {
-                let y = GRID_Y + (k - self.rec_first) as f32 * (ROW_H + ROW_GAP);
-                add(f, E_REC | k as u32, Rect::new(X0, y, RIGHT - X0, ROW_H));
+            for (k, y, _) in self.rec_lines(self.rec_first) { add(f, E_REC | k as u32, Rect::new(LEFT, y, RECS_W, REC_H)); }
+            for k in self.rule_first..(self.rule_first + self.rules_visible()).min(self.rules().count()) {
+                add(f, E_REC | E_REC_RULE | k as u32, self.rule_rect(k - self.rule_first));
             }
             return;
         }
@@ -804,10 +955,20 @@ impl LiveTvScreen {
     /// screen. Focus comes to the page as the click lands.
     fn pick<H: ContentLike>(&mut self, e: u32, holds: bool, fx: &mut Effects<'_, H>) -> Handled {
         if self.moving { return Handled::Yes; }
+        let (instance, entry) = (self.instance, self.entry);
+        let to_page = move |fx: &mut Effects<'_, H>| if !holds {
+            fx.push(Fx::Deliver(MachineId::Instance(instance), Delivery::Screen(ScreenEvent::Enter(Enter::Fresh {
+                focus: FocusTarget::Elem(FocusKey { entry, elem: ELEM }) }))));
+        };
+        if self.record.is_some() {
+            if e & 0xfff0_0000 != E_RECORD { return Handled::No; }
+            to_page(fx);
+            return self.record_input(fx, |view, model, out| view.pick(e & 0xffff, model, out));
+        }
         let ok = match e {
             E_TAB_GUIDE | E_TAB_RECS => {
                 let recs = e == E_TAB_RECS;
-                if recs && !self.recs { self.rec_sel = 0; self.rec_first = 0; }
+                if recs && !self.recs { self.show_recs(); }
                 self.recs = recs;
                 self.tabs = true;
                 self.on_video = false;
@@ -815,10 +976,11 @@ impl LiveTvScreen {
             }
             E_VIDEO if self.model.video => { self.tabs = false; self.on_video = true; true }
             e if e & 0xfff0_0000 == E_REC => {
-                let k = (e & 0xf_ffff) as usize;
-                if k >= self.model.recs.len() { return Handled::Yes; }
-                self.recs = true; self.tabs = false; self.on_video = false; self.rec_sel = k;
-                false
+                let (rule, k) = (e & E_REC_RULE != 0, (e & 0x7fff) as usize);
+                if k >= if rule { self.rules().count() } else { self.lined_up().count() } { return Handled::Yes; }
+                self.tabs = false; self.on_video = false; self.in_rules = rule;
+                if rule { self.rule_sel = k; } else { self.rec_sel = k; }
+                true
             }
             e if e & 0xfff0_0000 == E_CELL => {
                 let (r, i) = (((e & 0xf_ffff) >> 10) as usize, (e & 0x3ff) as usize);
@@ -831,10 +993,7 @@ impl LiveTvScreen {
             }
             _ => return Handled::No,
         };
-        if !holds {
-            fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(ScreenEvent::Enter(Enter::Fresh {
-                focus: FocusTarget::Elem(FocusKey { entry: self.entry, elem: ELEM }) }))));
-        }
+        to_page(fx);
         fx.invalidate(Provenance::Input);
         if ok { self.key_press(Key::Ok, fx) } else { Handled::Yes }
     }
@@ -854,9 +1013,11 @@ impl LiveTvScreen {
 impl LogicalState for LiveTvScreen {
     fn write(&self, c: &mut Canon) {
         c.u32(self.entry.0).u32(self.row as u32).u32(self.slot as u32).u32(self.recs as u32).u32(self.rec_sel as u32).u32(self.tabs as u32);
+        let (level, at) = self.record.as_ref().map_or((0, 0), RecordView::canon);
+        c.u32(self.in_rules as u32).u32(self.rule_sel as u32).u32(level).u32(at);
     }
     fn probe(&self, out: &mut String) {
-        out.push_str(&format!("livetv rows={} row={} slot={}", self.model.rows.len(), self.row, self.slot));
+        out.push_str(&format!("livetv rows={} row={} slot={} record={:?}", self.model.rows.len(), self.row, self.slot, self.record.as_ref().map(RecordView::canon)));
     }
 }
 
@@ -887,8 +1048,13 @@ impl<H: ContentLike> Machine<H> for LiveTvScreen {
             ScreenEvent::Activate(e) if *e == ELEM => self.key_press(Key::Ok, fx),
             ScreenEvent::Activate(e) if *e != ELEM && *e < plx_ui::dispatch::STRIP_BASE => self.pick(*e, holds, fx),
             ScreenEvent::PressCommit(_) if holds => self.key_press(Key::Ok, fx),
-            // INFO, or a held OK: record the focused airing's show (or cancel its rule)
-            ScreenEvent::PressHold(_) if holds && (self.tabs || self.moving) => Handled::Yes,
+            ScreenEvent::PressHold(_) if holds && (self.tabs || self.moving || self.on_video || self.record.is_some()) => {
+                plx_ui::dispatch::take_rec_hold();
+                Handled::Yes
+            }
+            // BACK in the recording page goes up a level, and from its first back to the guide
+            ScreenEvent::Input(input) if holds && self.record.is_some() && matches!(input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. }) =>
+                self.record_input(fx, |view, _, _| view.back()),
             // Back puts a carried channel down rather than leaving the page
             ScreenEvent::Input(input) if holds && self.moving && matches!(input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. }) => {
                 self.moving = false;
@@ -909,24 +1075,30 @@ impl<H: ContentLike> Machine<H> for LiveTvScreen {
                 Handled::Yes
             }
             ScreenEvent::PressHold(_) if holds && self.recs => {
-                // in the Recordings view the same keys end the selected rule
-                plx_ui::dispatch::take_rec_hold();
-                if let Some(r) = self.model.recs.get(self.rec_sel).filter(|r| r.kind != RecKind::Scheduled) {
-                    fx.push(Fx::App(AppFx::LiveTv(LiveTvOut::CancelRule { id: r.id.clone() })));
+                // REC on a rule ends it; anything else opens its page, as OK does
+                let rule = self.focused_rule().filter(|_| self.on_rules());
+                if let Some(r) = rule.filter(|_| plx_ui::dispatch::take_rec_hold()) {
+                    fx.push(Fx::App(AppFx::LiveTv(LiveTvOut::CancelRule { id: r.id })));
+                } else {
+                    self.open_rule(fx);
                 }
+                Handled::Yes
+            }
+            // INFO or a held OK: the recording page, for a programme that is on now too
+            ScreenEvent::PressHold(_) if holds && !plx_ui::dispatch::take_rec_hold() => {
+                self.record_focused(fx);
                 Handled::Yes
             }
             ScreenEvent::PressHold(_) if holds => {
                 if let Some((_, s)) = self.focused() {
-                    // REC, INFO or a held OK: the application steps episode -> series -> off
-                    plx_ui::dispatch::take_rec_hold();
+                    // REC: the application steps episode -> series -> off
                     let episode = if s.episode_guid.is_empty() { s.record_guid.clone() } else { s.episode_guid.clone() };
                     fx.push(Fx::App(AppFx::LiveTv(LiveTvOut::Record { show: s.record_guid.clone(), episode, title: s.title.clone() })));
                 }
                 Handled::Yes
             }
             // a colour key (red, green, yellow, blue) on the grid picks the focused channel up; again, it is dropped
-            ScreenEvent::Input(input) if holds && !self.tabs && !self.recs && matches!(input.kind,
+            ScreenEvent::Input(input) if holds && !self.tabs && !self.recs && self.record.is_none() && matches!(input.kind,
                 InputKind::Key { wcode, edge: Edge::Down, .. } if is_colour_key(wcode)) => {
                 if !self.model.rows.is_empty() {
                     self.moving = !self.moving;
@@ -1027,6 +1199,11 @@ impl<H: ContentLike> Screen<H> for LiveTvScreen {
             return;
         }
         let holds = f.focus.current.is_some_and(|k| k.entry == self.entry && k.elem == ELEM);
+        if let Some(view) = &self.record {
+            view.draw(p, holds, &self.model, self.now, video, f.measure);
+            self.record_stops(f, p, video);
+            return;
+        }
         {
             let (page, layout) = self.header(f.measure);
             page.draw_with(p, &layout, &self.hcaps, self.hpop.scale_with(0, f.press), None, &HeaderSwap::new());
@@ -1196,5 +1373,82 @@ mod tests {
         assert!(window > NOW + 3600);
         s.input(listings(NOW + HALF_HOUR), NOW + HALF_HOUR);
         assert_eq!((s.window, s.focused().unwrap().1.begins), (window, begins));
+    }
+
+    /// Two recordings lined up on different days, and three rules.
+    fn with_recs() -> LiveTvScreen {
+        let rec = |id: &str, kind, begins, rule: &str| LiveRec { id: id.into(), kind, begins, rule: rule.into(), guid: format!("g{id}"), show: format!("g{id}"), title: format!("t{id}{rule}"), ..Default::default() };
+        let mut s = screen();
+        let mut m = model(3, None);
+        m.recs = vec![rec("1", RecKind::Series, 0, ""), rec("2", RecKind::Film, 0, ""), rec("3", RecKind::Episode, 0, ""),
+            rec("", RecKind::Scheduled, NOW + 3_600, "2"), rec("", RecKind::Scheduled, NOW + 3 * 86_400, "1")];
+        s.input(m, NOW);
+        s.show_recs();
+        s
+    }
+
+    #[test]
+    fn a_line_of_the_schedule_opens_the_rule_it_comes_from() {
+        let mut s = with_recs();
+        assert_eq!(s.focused_rule().map(|r| r.id), Some("2".into()));
+        s.rec_sel = 1;
+        assert_eq!(s.focused_rule().map(|r| r.id), Some("1".into()));
+        s.in_rules = true;
+        s.rule_sel = 2;
+        assert_eq!(s.focused_rule().map(|r| r.id), Some("3".into()));
+    }
+
+    #[test]
+    fn each_day_is_named_once_and_its_lines_do_not_overlap() {
+        let s = with_recs();
+        let lines = s.rec_lines(0);
+        assert_eq!(lines.len(), 2);
+        assert!(lines.iter().all(|l| !l.2.is_empty()), "two days, two headings");
+        assert!(lines[0].1 + REC_H + DAY_H <= lines[1].1);
+    }
+
+    /// Nothing to press, in the lists or the recording page, stands under a playing channel's box.
+    #[test]
+    fn nothing_stands_under_the_video_box() {
+        let clear = |what: &str, r: Rect| {
+            let b = LiveTvScreen::video_box();
+            let x = r.x + plx_ui::widgets::PAGE_SHIFT_CLOSED;
+            assert!(x + r.w <= b.x || r.y >= b.y + b.h + 16.0, "{what}: {r:?} is under the box {b:?}");
+        };
+        let mut s = with_recs();
+        s.model.video = true;
+        for (i, _) in s.rules().enumerate() { clear("a rule", s.rule_rect(i)); }
+        let mut m = s.model.clone();
+        let choices: Vec<(String, String)> = (0..12).map(|i| (i.to_string(), i.to_string())).collect();
+        m.form = Some(RecordForm { show: "s".into(), episode: "e".into(), choices: vec![RecordChoice { kind: RecKind::Episode,
+            options: vec![RecordOption { id: "minVideoQuality".into(), value: "0".into(), choices }] }], ..Default::default() });
+        let mut view = RecordView::new(RecordSubject { show: "s".into(), episode: "e".into(), ..Default::default() });
+        for keys in [&[][..], &[Key::Down, Key::Ok][..]] {
+            for k in keys { view.key(*k, &m, &mut Vec::new()); }
+            let stops = view.stops(&m);
+            assert!(stops.len() > 1);
+            for (code, r) in stops {
+                clear(&format!("stop {code:x}"), r);
+                assert!(r.y + r.h <= plx_ui::consts::SCR_H - 40.0, "stop {code:x} runs off the screen: {r:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn with_nothing_lined_up_focus_is_on_the_rules() {
+        let mut s = with_recs();
+        let mut m = model(3, None);
+        m.recs = s.model.recs.iter().filter(|r| r.kind != RecKind::Scheduled).cloned().collect();
+        s.input(m, NOW);
+        assert!(s.on_rules());
+        assert_eq!(s.focused_rule().map(|r| r.id), Some("1".into()));
+    }
+
+    #[test]
+    fn back_is_the_recording_pages_while_it_is_open() {
+        let mut s = screen();
+        assert!(s.at_rest());
+        s.record = Some(RecordView::new(RecordSubject::default()));
+        assert!(!s.at_rest(), "BACK there goes back to the guide, not out of it");
     }
 }

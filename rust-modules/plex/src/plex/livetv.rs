@@ -322,8 +322,10 @@ impl Client {
 // - `GET /media/subscriptions/template?guid=<show or film guid>` -> `SubscriptionTemplate[0].
 //   MediaSubscription[]`: `type` (2 = show, 1 = movie), `targetLibrarySectionID`, `parameters` (an
 //   already-encoded query string to send back as it is), and `Setting[]` with each one's `id` and
-//   default `value`;
+//   default `value`. An EPISODE's guid answers with two of them, "This Episode" (type 4, the selected
+//   one) and "All Episodes" (type 2); a show's with the second alone, a film's with its own (type 1);
 // - `POST /media/subscriptions?...` creates a rule; `DELETE /media/subscriptions/<id>` cancels it;
+// - `PUT /media/subscriptions/<id>?prefs[..]=..` changes a rule's settings (its library is not one);
 // - `GET /media/subscriptions` lists the rules, `/media/subscriptions/scheduled` what will record.
 
 /// What the server says a rule for one show or film is made of.
@@ -335,23 +337,78 @@ pub struct RecordTemplate {
     pub parameters: String,
     /// `(setting id, default value)`.
     pub prefs: Vec<(String, String)>,
+    /// The same settings as the server describes them, for a page that offers them.
+    pub settings: Vec<RecordSetting>,
+    /// The one the server would pick itself.
+    pub selected: bool,
 }
 
+/// One setting of a recording rule, as the server describes it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RecordSetting {
+    pub id: String,
+    pub label: String,
+    /// Its value (a template's is the default); empty is a value too (`lineupChannel`: any channel).
+    pub value: String,
+    /// `(value, label)` in the server's order, decoded; empty for a free number or a switch.
+    pub choices: Vec<(String, String)>,
+}
+
+/// A rule's or a template's `Setting[]`, without the ones the server hides.
+fn parse_settings(m: &Value) -> Vec<RecordSetting> {
+    let shown = |st: &&Value| !st.get("hidden").is_some_and(|h| h.as_bool() == Some(true) || h.as_i64() == Some(1));
+    m.get("Setting").and_then(|x| x.as_array()).map_or_else(Vec::new, |a| a.iter().filter(shown).filter_map(|st| {
+        let id = s(st, "id");
+        if id.is_empty() { return None; }
+        let choices = s(st, "enumValues").split('|').filter_map(|c| {
+            let (value, label) = c.split_once(':')?;
+            (!label.is_empty()).then(|| (dec(value), dec(label)))
+        }).collect();
+        Some(RecordSetting { id, label: s(st, "label"), value: s(st, "value"), choices })
+    }).collect())
+}
+
+/// Every rule the server offers for what was asked about.
+pub fn parse_templates(body: &[u8]) -> Vec<RecordTemplate> {
+    let Ok(v) = serde_json::from_slice::<Value>(body) else { return Vec::new() };
+    arr(&v, "/MediaContainer/SubscriptionTemplate/0/MediaSubscription").iter().filter_map(|m| {
+        let parameters = s(m, "parameters");
+        if parameters.is_empty() { return None; }
+        let prefs = m.get("Setting").and_then(|x| x.as_array()).map_or_else(Vec::new, |a| {
+            a.iter().filter_map(|st| {
+                let (id, value) = (s(st, "id"), s(st, "value"));
+                // an empty value is the server's default; sending it adds nothing
+                (!id.is_empty() && !value.is_empty()).then_some((id, value))
+            }).collect()
+        });
+        Some(RecordTemplate { kind: n(m, "type"), section: n(m, "targetLibrarySectionID"), parameters, prefs,
+            settings: parse_settings(m), selected: m.get("selected").and_then(|x| x.as_bool()) == Some(true) })
+    }).collect()
+}
+
+/// The one the server marks selected, else the first.
 pub fn parse_template(body: &[u8]) -> Option<RecordTemplate> {
-    let v = serde_json::from_slice::<Value>(body).ok()?;
-    let subs = arr(&v, "/MediaContainer/SubscriptionTemplate/0/MediaSubscription");
-    // the one the server marks selected, else the first
-    let m = subs.iter().find(|m| m.get("selected").and_then(|x| x.as_bool()) == Some(true)).or_else(|| subs.first())?;
-    let parameters = s(m, "parameters");
-    if parameters.is_empty() { return None; }
-    let prefs = m.get("Setting").and_then(|x| x.as_array()).map_or_else(Vec::new, |a| {
-        a.iter().filter_map(|st| {
-            let (id, value) = (s(st, "id"), s(st, "value"));
-            // an empty value is the server's default; sending it adds nothing
-            (!id.is_empty() && !value.is_empty()).then_some((id, value))
-        }).collect()
-    });
-    Some(RecordTemplate { kind: n(m, "type"), section: n(m, "targetLibrarySectionID"), parameters, prefs })
+    let mut all = parse_templates(body);
+    let at = all.iter().position(|t| t.selected).unwrap_or(0);
+    (at < all.len()).then(|| all.swap_remove(at))
+}
+
+impl RecordTemplate {
+    /// Set `id` to `value` in what [`create_path`] sends. An empty value is the server's own default and is left out.
+    pub fn set(&mut self, id: &str, value: &str) {
+        self.prefs.retain(|(k, _)| k != id);
+        if !value.is_empty() { self.prefs.push((id.to_owned(), value.to_owned())); }
+    }
+}
+
+/// The PUT that changes a rule's settings. An empty value is sent: it is how a limit is taken off again.
+pub fn edit_path(id: &str, prefs: &[(String, String)]) -> String {
+    let list: Vec<String> = prefs.iter().map(|(k, v)| format!("prefs%5B{}%5D={}", enc(k), enc(v))).collect();
+    format!("/media/subscriptions/{id}?{}", list.join("&"))
+}
+
+fn is_rule_id(id: &str) -> bool {
+    !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 /// The POST that creates a rule from its template.
@@ -377,6 +434,12 @@ pub struct LiveRule {
     pub kind: i64,
     /// A single episode's own title (empty for a series).
     pub detail: String,
+    /// What the rule is set to; empty when the server did not say.
+    pub settings: Vec<RecordSetting>,
+    /// Its poster, a server path or an address (may be empty).
+    pub thumb: String,
+    /// A single episode's show, by guid (empty when the server did not say, and for a series or film).
+    pub show: String,
 }
 
 pub fn parse_rules(body: &[u8]) -> Vec<LiveRule> {
@@ -394,7 +457,8 @@ pub fn parse_rules(body: &[u8]) -> Vec<LiveRule> {
         } else {
             (show, s(target, "title"))
         };
-        Some(LiveRule { id, title, guid: s(target, "guid"), kind: n(m, "type"), detail })
+        let thumb = [s(target, "thumb"), s(target, "grandparentThumb")].into_iter().find(|t| !t.is_empty()).unwrap_or_default();
+        Some(LiveRule { id, title, guid: s(target, "guid"), kind: n(m, "type"), detail, settings: parse_settings(m), thumb, show: s(target, "grandparentGuid") })
     }).collect()
 }
 
@@ -411,6 +475,13 @@ pub struct LiveScheduled {
     pub detail: String,
     pub begins: i64,
     pub ends: i64,
+    /// The rule that lined it up.
+    pub rule: String,
+    /// The airing's own guid, its guide channel and that channel's name, and a poster; each may be empty.
+    pub guid: String,
+    pub channel: String,
+    pub channel_title: String,
+    pub thumb: String,
 }
 
 /// `GET /media/subscriptions/scheduled`. Read leniently: the entries' shape was only measured empty
@@ -433,7 +504,10 @@ pub fn parse_scheduled(body: &[u8]) -> Vec<LiveScheduled> {
             (show, if season > 0 || ep > 0 { format!("S{season} E{ep} {sub}").trim().to_string() } else { sub })
         };
         if title.is_empty() { return None; }
-        Some(LiveScheduled { title, detail, begins: at("beginsAt"), ends: at("endsAt") })
+        let of_media = |k: &str| media.map_or(String::new(), |m| s(m, k));
+        let thumb = [s(item, "grandparentThumb"), s(item, "thumb")].into_iter().find(|t| !t.is_empty()).unwrap_or_default();
+        Some(LiveScheduled { title, detail, begins: at("beginsAt"), ends: at("endsAt"), rule: s(e, "mediaSubscriptionID"),
+            guid: s(item, "guid"), channel: of_media("channelIdentifier"), channel_title: of_media("channelTitle"), thumb })
     }).collect();
     out.sort_by_key(|r| r.begins);
     out
@@ -454,10 +528,49 @@ impl Client {
     /// it. `Ok` is the new rule's id. `Err` says why not, for the event log and the guide's note.
     /// THIS WRITES to the server.
     pub fn livetv_record(&self, guid: &str) -> Result<String, String> {
-        let tpl_path = format!("/media/subscriptions/template?guid={}", enc(guid));
-        let body = self.body_2xx_bulk(&tpl_path, &[crate::http::ACCEPT_JSON]).ok_or("no template from the server")?;
+        let body = self.livetv_template_body(guid).ok_or("no template from the server")?;
         let tpl = parse_template(&body).ok_or("the server's template was empty")?;
-        let reply = self.send(&create_path(&tpl), crate::http::Method::Post, &[crate::http::ACCEPT_JSON])
+        self.livetv_create(&tpl)
+    }
+
+    fn livetv_template_body(&self, guid: &str) -> Option<Vec<u8>> {
+        self.body_2xx_bulk(&format!("/media/subscriptions/template?guid={}", enc(guid)), &[crate::http::ACCEPT_JSON])
+    }
+
+    /// Every rule the server offers for `guid`: this episode and its series, or a film. `None`: no answer.
+    pub fn livetv_templates(&self, guid: &str) -> Option<Vec<RecordTemplate>> {
+        Some(parse_templates(&self.livetv_template_body(guid)?))
+    }
+
+    /// One rule, with its settings.
+    pub fn livetv_rule(&self, id: &str) -> Option<LiveRule> {
+        if !is_rule_id(id) { return None; }
+        let body = self.body_2xx_bulk(&format!("/media/subscriptions/{id}"), &[crate::http::ACCEPT_JSON])?;
+        parse_rules(&body).into_iter().next()
+    }
+
+    /// The airings of one show that begin between `from` and `to`, soonest first. Measured: the guide's
+    /// `show.guid` filter answers in 56 ms where the unfiltered days took 5 s and 4.6 MB.
+    pub fn livetv_show_airings(&self, epg: &str, show: &str, from: i64, to: i64) -> Option<Vec<LiveProgramme>> {
+        let path = format!("/{epg}/grid?type=4&beginsAt%3E={from}&beginsAt%3C={to}&show.guid={}", enc(show));
+        let mut airings = parse_grid(&self.body_2xx_bulk(&path, &[crate::http::ACCEPT_JSON])?);
+        // a server that does not know the filter answers with everything
+        airings.retain(|p| p.record_guid == show && p.begins >= from);
+        airings.sort_by_key(|p| p.begins);
+        Some(airings)
+    }
+
+    /// Change a rule's settings. THIS WRITES to the server.
+    pub fn livetv_edit(&self, id: &str, prefs: &[(String, String)]) -> Result<(), String> {
+        if !is_rule_id(id) { return Err("not a rule id".into()); }
+        let reply = self.send(&edit_path(id, prefs), crate::http::Method::Put, &[crate::http::ACCEPT_JSON])
+            .ok_or("no answer to the change")?;
+        if reply.ok() { Ok(()) } else { Err(format!("HTTP {}", reply.status)) }
+    }
+
+    /// Create a rule from its template. `Ok` is the new rule's id. THIS WRITES to the server.
+    pub fn livetv_create(&self, tpl: &RecordTemplate) -> Result<String, String> {
+        let reply = self.send(&create_path(tpl), crate::http::Method::Post, &[crate::http::ACCEPT_JSON])
             .ok_or("no answer to the record request")?;
         if !reply.ok() {
             let head = String::from_utf8_lossy(&reply.body[..reply.body.len().min(160)]).replace('\n', " ");
@@ -468,9 +581,7 @@ impl Client {
 
     /// Cancel a rule. THIS WRITES to the server.
     pub fn livetv_cancel(&self, id: &str) -> Result<(), String> {
-        if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
-            return Err("not a rule id".into());
-        }
+        if !is_rule_id(id) { return Err("not a rule id".into()); }
         let reply = self.send(&format!("/media/subscriptions/{id}"), crate::http::Method::Delete, &[crate::http::ACCEPT_JSON])
             .ok_or("no answer to the cancel request")?;
         if reply.ok() { Ok(()) } else { Err(format!("HTTP {}", reply.status)) }
@@ -526,6 +637,45 @@ mod tests {
         assert_eq!(create_path(&t),
             "/media/subscriptions?targetLibrarySectionID=3&targetSectionLocationID=-1&type=2&includeGrabs=1&hints%5Bguid%5D=g&params%5BlibraryType%5D=2&prefs%5BonlyNewAirings%5D=1&prefs%5BminVideoQuality%5D=0");
     }
+    /// As PMS answered for an episode of a guide's show on 2026-12-29, shortened.
+    const EPISODE_TEMPLATE: &[u8] = br#"{"MediaContainer":{"size":1,"SubscriptionTemplate":[{"MediaSubscription":[
+        {"parameters":"hints%5Bguid%5D=ep","selected":true,"type":4,"targetLibrarySectionID":3,"title":"This Episode","Setting":[
+            {"id":"startOffsetMinutes","label":"Minutes before start","type":"int","value":"0","hidden":false},
+            {"id":"lineupChannel","label":"Limit to channel","type":"text","value":"","hidden":false,"enumValues":":Any|C2.146.ersatztv.org:2 Brit Com"},
+            {"id":"startTimeslot","label":"Limit to airing time","type":"int","value":"-1","hidden":false,"enumValues":"-1:Any|1798621337:08%3A02 PM"},
+            {"id":"oneShot","label":"","type":"bool","value":"true","hidden":true}]},
+        {"parameters":"hints%5Bguid%5D=show","type":2,"targetLibrarySectionID":3,"title":"All Episodes","Setting":[
+            {"id":"onlyNewAirings","label":"Airings","type":"int","value":"0","hidden":false,"enumValues":"0:New and Repeat Airings|1:New Airings Only"}]}]}]}}"#;
+    #[test]
+    fn an_episode_is_offered_on_its_own_and_as_its_series() {
+        let t = parse_templates(EPISODE_TEMPLATE);
+        assert_eq!(t.iter().map(|t| (t.kind, t.selected)).collect::<Vec<_>>(), [(4, true), (2, false)]);
+        assert_eq!(t[0].settings.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["startOffsetMinutes", "lineupChannel", "startTimeslot"],
+            "a hidden setting is not offered");
+        assert!(t[0].prefs.iter().any(|(k, _)| k == "oneShot"), "but it is sent back");
+        assert_eq!(t[0].settings[1].choices, [(String::new(), "Any".to_string()), ("C2.146.ersatztv.org".into(), "2 Brit Com".into())]);
+        assert_eq!(t[0].settings[2].choices[1], ("1798621337".to_string(), "08:02 PM".to_string()), "a label is decoded");
+        assert_eq!(parse_template(EPISODE_TEMPLATE).unwrap().kind, 4, "REC takes the one the server selects");
+    }
+    #[test]
+    fn a_chosen_setting_replaces_the_default_in_the_create_request() {
+        let mut t = parse_templates(EPISODE_TEMPLATE).remove(0);
+        t.set("startOffsetMinutes", "5");
+        t.set("lineupChannel", "C2.146.ersatztv.org");
+        t.section = 4;
+        let p = create_path(&t);
+        assert!(p.starts_with("/media/subscriptions?targetLibrarySectionID=4&") && p.contains("&type=4&"), "{p}");
+        assert!(p.contains("&prefs%5BstartOffsetMinutes%5D=5") && !p.contains("startOffsetMinutes%5D=0"), "{p}");
+        assert!(p.contains("&prefs%5BlineupChannel%5D=C2.146.ersatztv.org"), "{p}");
+        t.set("lineupChannel", "");
+        assert!(!create_path(&t).contains("lineupChannel"));
+    }
+    #[test]
+    fn a_change_sends_only_what_changed_and_can_take_a_limit_off() {
+        let prefs = [("onlyNewAirings".to_string(), "1".to_string()), ("lineupChannel".to_string(), String::new())];
+        assert_eq!(edit_path("431", &prefs), "/media/subscriptions/431?prefs%5BonlyNewAirings%5D=1&prefs%5BlineupChannel%5D=");
+        assert!(!is_rule_id("4/../5") && !is_rule_id("") && is_rule_id("431"));
+    }
     #[test]
     fn an_empty_template_is_none() {
         assert!(parse_template(br#"{"MediaContainer":{"size":0}}"#).is_none());
@@ -544,6 +694,11 @@ mod tests {
             {"Metadata":{"title":"Film","year":1999,"Media":[{"beginsAt":1000,"endsAt":1900}]}}]}}"#;
         let r = parse_scheduled(body);
         assert_eq!((r[0].title.as_str(), r[0].begins), ("Film", 1000));
+        let body = br#"{"MediaContainer":{"MediaGrabOperation":[{"mediaSubscriptionID":431,"status":"scheduled","Metadata":{"grandparentTitle":"Plebs",
+            "grandparentThumb":"/t","guid":"tv.plex.xmltv://episode/Plebs/4/5","title":"L","Media":[{"beginsAt":1,"endsAt":2,"channelIdentifier":"C2.146","channelTitle":"2 Brit Com"}]}}]}}"#;
+        let g = &parse_scheduled(body)[0];
+        assert_eq!((g.rule.as_str(), g.guid.as_str(), g.channel.as_str(), g.channel_title.as_str(), g.thumb.as_str()),
+            ("431", "tv.plex.xmltv://episode/Plebs/4/5", "C2.146", "2 Brit Com", "/t"));
         assert_eq!((r[1].title.as_str(), r[1].detail.as_str()), ("Plebs", "S4 E5 Lupercalia"));
         assert!(parse_scheduled(br#"{"MediaContainer":{"size":0}}"#).is_empty());
     }

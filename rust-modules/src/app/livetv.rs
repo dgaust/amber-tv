@@ -2,8 +2,8 @@
 //! the frame thread. The guide page reads a snapshot of it each frame (`Bridge::livetv_feed`); a
 //! tune that lands is played by the frame loop (`take_ready`).
 
-use plx_plex::plex::livetv::{LiveChannel, LiveDvr, LiveProgramme, LiveRule, LiveScheduled};
-use plx_screens::livetv::{LiveRow, LiveSlot, LiveStatus, LiveTvModel};
+use plx_plex::plex::livetv::{LiveChannel, LiveDvr, LiveProgramme, LiveRule, LiveScheduled, RecordTemplate};
+use plx_screens::livetv::{LiveRow, LiveSlot, LiveStatus, LiveTvModel, RecKind, RecordAiring, RecordChoice, RecordForm, RecordOption, LIBRARY};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 
@@ -34,6 +34,23 @@ struct Shared {
     note: String,
     note_until: i64,
     recording: bool,
+    /// Amber: what the recording page is open for, and what the server offers for it.
+    offer: Option<Offer>,
+    /// Moves whenever the rules, the schedule or the offer were read again ([`model_stamp`]).
+    recorded: u32,
+}
+
+/// What the server offers for one programme, for the recording page.
+#[derive(Default)]
+struct Offer {
+    show: String,
+    episode: String,
+    /// The server answered (or could not be reached): the page stops saying that it is reading.
+    landed: bool,
+    templates: Vec<RecordTemplate>,
+    /// Every film and show library: `(is it films, its id, its name)`.
+    libraries: Vec<(bool, String, String)>,
+    airings: Vec<LiveProgramme>,
 }
 
 static SHARED: Mutex<Option<Shared>> = Mutex::new(None);
@@ -199,8 +216,7 @@ pub(crate) fn model_stamp(now: i64) -> u64 {
         s.tune_failed.hash(&mut h);
         playing_live().hash(&mut h);
         plx_data::layout::generation().hash(&mut h);
-        s.rules.iter().map(|r| r.id.as_str()).collect::<Vec<_>>().hash(&mut h);
-        s.scheduled.iter().map(|r| (r.title.as_str(), r.begins)).collect::<Vec<_>>().hash(&mut h);
+        s.recorded.hash(&mut h);
         (now < s.note_until).hash(&mut h);
         s.note.hash(&mut h);
     });
@@ -236,7 +252,8 @@ pub(crate) fn model(now: i64) -> LiveTvModel {
         LiveTvModel { status: s.status, rows, tuning: s.tuning.clone(), tune_failed: s.tune_failed,
             sid: plx_plex::plex::current_server().raw(),
             rules: s.rules.iter().map(|r| r.guid.clone()).collect(),
-            recs: build_recs(&s.rules, &s.scheduled),
+            recs: with_guide(build_recs(&s.rules, &s.scheduled), &s.grid),
+            form: s.offer.as_ref().filter(|o| o.landed).map(|o| form_of(o, &s.rules, &s.scheduled, &s.channels)),
             note: if now < s.note_until { s.note.clone() } else { String::new() },
             video: playing_live(),
             playing: if playing_live() { s.playing.as_ref().map(|(c, _)| c.clone()) } else { None } }
@@ -1062,24 +1079,187 @@ mod channel_tests {
 
 /// Pure: the Recordings view's lines - series, episodes and films by rule, then what is scheduled.
 pub(crate) fn build_recs(rules: &[LiveRule], scheduled: &[LiveScheduled]) -> Vec<plx_screens::livetv::LiveRec> {
-    use plx_screens::livetv::{LiveRec, RecKind};
-    let kind = |r: &LiveRule| match r.kind { 4 => RecKind::Episode, 1 => RecKind::Film, _ => RecKind::Series };
+    use plx_screens::livetv::LiveRec;
+    let kind = |r: &LiveRule| rec_kind(r.kind);
     let mut out: Vec<LiveRec> = Vec::new();
     for want in [RecKind::Series, RecKind::Film, RecKind::Episode] {
         out.extend(rules.iter().filter(|r| kind(r) == want).map(|r| LiveRec {
             id: r.id.clone(), kind: want, title: r.title.clone(), detail: r.detail.clone(), begins: 0,
+            guid: r.guid.clone(), show: if want == RecKind::Episode { r.show.clone() } else { r.guid.clone() }, thumb: r.thumb.clone(), ..Default::default()
         }));
     }
     out.extend(scheduled.iter().map(|r| LiveRec {
         id: String::new(), kind: RecKind::Scheduled, title: r.title.clone(), detail: r.detail.clone(), begins: r.begins,
+        guid: r.guid.clone(), rule: r.rule.clone(), thumb: r.thumb.clone(), channel: r.channel_title.clone(), ..Default::default()
     }));
     out
 }
 
+fn rec_kind(kind: i64) -> RecKind {
+    match kind { 4 => RecKind::Episode, 1 => RecKind::Film, _ => RecKind::Series }
+}
+
+/// Pure: what the rule list left out and the guide knows - an episode's show, and a poster.
+fn with_guide(mut recs: Vec<plx_screens::livetv::LiveRec>, grid: &[LiveProgramme]) -> Vec<plx_screens::livetv::LiveRec> {
+    for r in recs.iter_mut().filter(|r| !r.guid.is_empty() && (r.thumb.is_empty() || (r.kind == RecKind::Episode && r.show.is_empty()))) {
+        let Some(p) = grid.iter().find(|p| p.episode_guid == r.guid || p.record_guid == r.guid) else { continue };
+        if r.thumb.is_empty() { r.thumb = p.thumb.clone(); }
+        if r.kind == RecKind::Episode && r.show.is_empty() { r.show = p.record_guid.clone(); }
+    }
+    recs
+}
+
+/// Pure: the recording page's form - the server's settings, holding a rule's own values where there is one, the
+/// libraries it can save to, and the coming airings with the ones already lined up marked.
+fn form_of(o: &Offer, rules: &[LiveRule], scheduled: &[LiveScheduled], channels: &[LiveChannel]) -> RecordForm {
+    let choices = o.templates.iter().map(|t| {
+        let kind = rec_kind(t.kind);
+        let guid = if kind == RecKind::Series { &o.show } else { &o.episode };
+        let rule = rules.iter().find(|r| !guid.is_empty() && r.guid == *guid);
+        let mut options: Vec<RecordOption> = t.settings.iter().filter_map(|st| {
+            let value = match rule {
+                // a rule's setting the server did not tell is not shown with the default in its place
+                Some(r) => r.settings.iter().find(|x| x.id == st.id)?.value.clone(),
+                None => st.value.clone(),
+            };
+            Some(RecordOption { id: st.id.clone(), value, choices: st.choices.clone() })
+        }).collect();
+        let films = kind == RecKind::Film;
+        let libraries: Vec<(String, String)> = o.libraries.iter().filter(|l| l.0 == films).map(|l| (l.1.clone(), l.2.clone())).collect();
+        // one library is no choice
+        if rule.is_none() && libraries.len() > 1 {
+            options.push(RecordOption { id: LIBRARY.into(), value: t.section.to_string(), choices: libraries });
+        }
+        RecordChoice { kind, options }
+    }).collect();
+    let airings = o.airings.iter().map(|p| RecordAiring {
+        begins: p.begins,
+        title: match (p.season, p.episode) {
+            (0, 0) => if p.subtitle.is_empty() { p.title.clone() } else { p.subtitle.clone() },
+            (s, e) => [format!("S{s} E{e}"), p.subtitle.clone()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("  "),
+        },
+        channel: p.channel.clone(),
+        channel_title: channels.iter().find(|c| c.id == p.channel).map(|c| c.title.clone()).unwrap_or_default(),
+        thumb: p.thumb.clone(),
+        scheduled: scheduled.iter().any(|x| x.begins == p.begins && (x.guid.is_empty() || x.guid == p.episode_guid)),
+    }).collect();
+    RecordForm { show: o.show.clone(), episode: o.episode.clone(), choices, airings }
+}
+
+/// How far ahead the recording page lists a show's airings.
+const AIRINGS_AHEAD: i64 = 7 * 86_400;
+
+/// Amber: the recording page opened: read what the server offers for the programme. Reads only.
+pub(crate) fn open_record(show: String, episode: String) {
+    let Some(client) = plx_plex::plex::client_opt() else { return };
+    let guid = if episode.is_empty() { show.clone() } else { episode.clone() };
+    // a film has no further airings to list
+    let series = (!show.is_empty() && show != episode).then(|| show.clone());
+    let epg = with(|s| {
+        s.offer = Some(Offer { show: show.clone(), episode: episode.clone(), ..Default::default() });
+        s.recorded = s.recorded.wrapping_add(1);
+        s.dvr.as_ref().map(|d| d.epg.clone())
+    });
+    let land = move |f: &mut dyn FnMut(&mut Offer)| with(|s| {
+        // an answer for a page that was left since is nobody's
+        if let Some(o) = s.offer.as_mut().filter(|o| o.show == show && o.episode == episode) {
+            f(o);
+            s.recorded = s.recorded.wrapping_add(1);
+        }
+    });
+    let _ = std::thread::Builder::new().name("livetv-record".into()).spawn(move || {
+        let templates = client.livetv_templates(&guid);
+        if templates.is_none() { plx_base::eventlog::log("livetv: no recording options from the server"); }
+        let libraries = client.sections().map(|c| c.directory.into_iter().filter_map(|d| {
+            matches!(d.kind.as_str(), "movie" | "show").then(|| (d.kind == "movie", d.key, d.title))
+        }).collect::<Vec<_>>()).unwrap_or_default();
+        reload_rules(client);
+        land(&mut |o| {
+            o.templates = templates.clone().unwrap_or_default();
+            o.libraries = libraries.clone();
+            o.landed = true;
+        });
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+        if let (Some(epg), Some(series)) = (epg, series) {
+            let airings = client.livetv_show_airings(&epg, &series, now, now + AIRINGS_AHEAD).unwrap_or_default();
+            land(&mut |o| o.airings = airings.clone());
+        }
+    });
+}
+
+/// Run a write to the server's recordings off the frame thread, one at a time; `work` answers with the line to show.
+fn recording_job(work: impl FnOnce(&plx_plex::plex::Client) -> String + Send + 'static) {
+    let Some(client) = plx_plex::plex::client_opt() else { return };
+    if with(|s| std::mem::replace(&mut s.recording, true)) {
+        say("Still saving the last change", 4);
+        return;
+    }
+    let spawned = std::thread::Builder::new().name("livetv-record".into()).spawn(move || {
+        let note = work(client);
+        reload_rules(client);
+        with(|s| s.recording = false);
+        say(&note, 6);
+    });
+    if spawned.is_err() { with(|s| s.recording = false); }
+}
+
+/// Pure: `template` with what was chosen on the recording page.
+fn chosen(mut template: RecordTemplate, settings: &[(String, String)]) -> RecordTemplate {
+    for (id, value) in settings {
+        if id == LIBRARY { template.section = value.parse().unwrap_or(template.section); } else { template.set(id, value); }
+    }
+    template
+}
+
+/// Amber: record as set up on the recording page. WRITES to the server.
+pub(crate) fn set_record(kind: RecKind, show: String, episode: String, title: String, settings: Vec<(String, String)>) {
+    let guid = if kind == RecKind::Series { show.clone() } else { episode.clone() };
+    let held = with(|s| s.offer.as_ref().filter(|o| o.show == show && o.episode == episode)
+        .and_then(|o| o.templates.iter().find(|t| rec_kind(t.kind) == kind).cloned()));
+    // the series covers the episode; the episode's own rule would only duplicate it
+    let covered = with(|s| s.rules.iter().find(|r| kind == RecKind::Series && !episode.is_empty() && r.guid == episode).map(|r| r.id.clone()));
+    recording_job(move |client| {
+        let log = |m: &str| plx_base::eventlog::log(&format!("livetv: {m}"));
+        // pressed before the page's own read answered: ask now
+        let template = held.or_else(|| client.livetv_templates(&guid)?.into_iter().find(|t| rec_kind(t.kind) == kind));
+        let made = template.ok_or_else(|| "the server doesn't offer it".to_owned()).and_then(|t| client.livetv_create(&chosen(t, &settings)));
+        match made {
+            Ok(id) => {
+                log(&format!("recording rule {id} created with {} changed settings", settings.len()));
+                if let Some(drop) = covered {
+                    if let Err(why) = client.livetv_cancel(&drop) { log(&format!("episode rule {drop} not dropped - {why}")); }
+                }
+                match kind {
+                    RecKind::Series => format!("Recording the series {title}"),
+                    RecKind::Film => format!("Recording {title}"),
+                    _ => format!("Recording this episode of {title}"),
+                }
+            }
+            Err(why) => { log(&format!("record failed - {why}")); format!("Couldn't record: {why}") }
+        }
+    });
+}
+
+/// Amber: change one setting of a rule. WRITES to the server.
+pub(crate) fn edit_rule(id: String, setting: String, value: String) {
+    recording_job(move |client| match client.livetv_edit(&id, &[(setting.clone(), value)]) {
+        Ok(()) => { plx_base::eventlog::log(&format!("livetv: recording rule {id} changed ({setting})")); "Saved".to_owned() }
+        Err(why) => { plx_base::eventlog::log(&format!("livetv: change of rule {id} failed - {why}")); format!("Couldn't save: {why}") }
+    });
+}
+
 /// Read the server's rules and what it has scheduled again.
 fn reload_rules(client: &plx_plex::plex::Client) {
-    if let Some(rules) = client.livetv_rules() { with(|s| s.rules = rules); }
+    let open = with(|s| s.offer.as_ref().map(|o| (o.show.clone(), o.episode.clone())));
+    if let Some(mut rules) = client.livetv_rules() {
+        // the list may leave a rule's settings out; the recording page needs those of the rule it shows
+        for r in rules.iter_mut().filter(|r| r.settings.is_empty() && open.as_ref().is_some_and(|(show, ep)| r.guid == *show || r.guid == *ep)) {
+            if let Some(full) = client.livetv_rule(&r.id) { r.settings = full.settings; }
+        }
+        with(|s| s.rules = rules);
+    }
     if let Some(sched) = client.livetv_scheduled() { with(|s| s.scheduled = sched); }
+    with(|s| s.recorded = s.recorded.wrapping_add(1));
 }
 
 /// Amber: end a rule from the Recordings view. WRITES to the server, off the frame thread.
@@ -1165,13 +1345,60 @@ mod record_tests {
     #[test]
     fn the_recordings_list_puts_series_first_and_the_schedule_last() {
         use plx_plex::plex::livetv::{LiveRule, LiveScheduled};
-        use plx_screens::livetv::RecKind;
+        use super::RecKind;
         let rule = |id: &str, kind: i64| LiveRule { id: id.into(), title: format!("t{id}"), kind, ..Default::default() };
         let sched = [LiveScheduled { title: "s".into(), begins: 5, ..Default::default() }];
         let l = super::build_recs(&[rule("1", 4), rule("2", 2), rule("3", 1)], &sched);
         let kinds: Vec<RecKind> = l.iter().map(|x| x.kind).collect();
         assert_eq!(kinds, [RecKind::Series, RecKind::Film, RecKind::Episode, RecKind::Scheduled]);
         assert_eq!(l[3].id, "", "a scheduled recording has no rule id to cancel");
+    }
+    fn offer() -> super::Offer {
+        use plx_plex::plex::livetv::{LiveProgramme, RecordSetting, RecordTemplate};
+        let st = |id: &str, value: &str| RecordSetting { id: id.into(), value: value.into(), ..Default::default() };
+        let t = |kind, settings| RecordTemplate { kind, section: 3, settings, ..Default::default() };
+        super::Offer {
+            show: "show".into(), episode: "ep".into(), landed: true,
+            templates: vec![t(4, vec![st("startOffsetMinutes", "0")]), t(2, vec![st("onlyNewAirings", "0"), st("startOffsetMinutes", "0")])],
+            libraries: vec![(true, "1".into(), "Movies".into()), (false, "3".into(), "TV Shows".into()), (false, "4".into(), "Kids TV".into())],
+            airings: vec![LiveProgramme { begins: 50, season: 4, episode: 5, subtitle: "Name".into(), episode_guid: "e5".into(), ..Default::default() },
+                LiveProgramme { begins: 90, season: 4, episode: 5, subtitle: "Name".into(), episode_guid: "e5".into(), ..Default::default() }],
+        }
+    }
+    #[test]
+    fn the_form_offers_the_defaults_and_the_libraries_of_its_kind() {
+        let f = super::form_of(&offer(), &[], &[], &[]);
+        let series = &f.choices[1];
+        assert_eq!(series.options.iter().map(|o| (o.id.as_str(), o.value.as_str())).collect::<Vec<_>>(),
+            [("onlyNewAirings", "0"), ("startOffsetMinutes", "0"), (super::LIBRARY, "3")]);
+        assert_eq!(series.options[2].choices, [("3".to_string(), "TV Shows".to_string()), ("4".into(), "Kids TV".into())]);
+        assert_eq!(f.airings[0].title, "S4 E5  Name");
+        assert!(!f.airings[0].scheduled);
+    }
+    #[test]
+    fn the_form_of_a_rule_holds_the_rules_own_values() {
+        use plx_plex::plex::livetv::{LiveRule, LiveScheduled, RecordSetting};
+        let rule = LiveRule { id: "7".into(), guid: "show".into(), kind: 2,
+            settings: vec![RecordSetting { id: "onlyNewAirings".into(), value: "1".into(), ..Default::default() }], ..Default::default() };
+        let lined = LiveScheduled { begins: 50, guid: "e5".into(), rule: "7".into(), ..Default::default() };
+        let f = super::form_of(&offer(), &[rule], &[lined], &[]);
+        assert_eq!(f.choices[1].options.iter().map(|o| (o.id.as_str(), o.value.as_str())).collect::<Vec<_>>(), [("onlyNewAirings", "1")],
+            "a setting the server did not tell is left out, and the library can no longer be chosen");
+        assert_eq!(f.choices[0].options[0].value, "0", "the episode's own choice is untouched");
+        assert_eq!(f.airings.iter().map(|a| a.scheduled).collect::<Vec<_>>(), [true, false], "only the airing that was lined up");
+    }
+    #[test]
+    fn what_was_chosen_goes_into_the_request() {
+        let t = super::chosen(offer().templates.remove(0), &[("startOffsetMinutes".into(), "5".into()), (super::LIBRARY.into(), "4".into())]);
+        assert_eq!((t.section, t.prefs), (4, vec![("startOffsetMinutes".to_string(), "5".to_string())]));
+    }
+    #[test]
+    fn the_guide_fills_in_an_episode_rules_show_and_poster() {
+        use plx_plex::plex::livetv::{LiveProgramme, LiveRule};
+        let rule = LiveRule { id: "7".into(), guid: "ep".into(), kind: 4, ..Default::default() };
+        let grid = [LiveProgramme { episode_guid: "ep".into(), record_guid: "show".into(), thumb: "/t".into(), ..Default::default() }];
+        let r = &super::with_guide(super::build_recs(&[rule], &[]), &grid)[0];
+        assert_eq!((r.show.as_str(), r.thumb.as_str()), ("show", "/t"));
     }
     #[test]
     fn an_episode_steps_to_the_series_and_then_off() {
