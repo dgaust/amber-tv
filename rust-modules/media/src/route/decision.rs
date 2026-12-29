@@ -7076,8 +7076,8 @@ pub fn cur_rk(ps: &PlaybackSession) -> String {
     ps.cur_rk.clone()
 }
 /// Make `ps` the playback of item `rk`, for a player test whose rig installs a fixed one.
-#[cfg(all(test, feature = "hostsim"))]
-pub(crate) fn set_cur_rk_for_test(ps: &mut PlaybackSession, rk: &str) {
+#[cfg(any(all(test, feature = "hostsim"), feature = "test-support"))]
+pub fn set_cur_rk_for_test(ps: &mut PlaybackSession, rk: &str) {
     ps.cur_rk = rk.to_string();
 }
 /// The playing version's `mediaIndex` — see [`PlaybackSession::cur_media_index`].

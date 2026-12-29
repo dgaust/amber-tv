@@ -2307,11 +2307,12 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         // the player (back to the detail page or home, whichever is behind), instead of freezing
         // on the last frame.
         // Amber: a live stream that errors or is ended by the server is tuned again (a few times,
-        // `livetv::retune`) rather than ending the viewing.
+        // `livetv::retune`) rather than ending the viewing. Not one the server's admin stopped.
         let live_lost = playback_may_run(app) && super::bridge::player(&app.pages).is_some()
             && (plx_media::player::state(&app.player.session) == plx_media::player::PlaybackState::Error
                 || plx_media::player::ended(&app.player.session) == Some(true))
-            && super::livetv::retune(crate::app::clock::unix_ms().unwrap_or(0) as u64);
+            && !plx_media::player::server_stop_applies(&app.player.session)
+            && super::livetv::retune(&plx_media::route::cur_rk(&app.player.session), crate::app::clock::unix_ms().unwrap_or(0) as u64);
         if live_lost {
             // the new session replaces this one when `take_ready` hands it over
         } else if playback_may_run(app) && super::bridge::player(&app.pages).is_some() && plx_media::player::ended(&app.player.session) == Some(true) {
@@ -3102,8 +3103,9 @@ pub(crate) unsafe fn update(app: &mut App, fr: &mut Frame) {
         // a tune that lands while the app is away waits for its return (`livetv::tune_after_away`)
         if let Some(mm) = app.window_activity.allow_present(true).then(super::livetv::take_ready).flatten() {
             // a channel change while one plays: the old channel is ended first (a live engine another load does
-            // not own makes the new load fail), the new one starts on the player that is already up
-            if super::livetv::playing_live() && plx_media::player::state(&app.player.session) != plx_media::player::PlaybackState::Idle {
+            // not own makes the new load fail), the new one starts on the player that is already up. Asked of
+            // the item, not `playing_live`: a channel that failed has no timeline but still has its engine.
+            if super::livetv::is_live_session(&plx_media::route::cur_rk(&app.player.session)) && plx_media::player::state(&app.player.session) != plx_media::player::PlaybackState::Idle {
                 plx_base::eventlog::log("livetv: ending the channel being replaced");
                 app.player.session.finish_metric_request(plx_media::player::attempt_metrics::RequestOutcome::Ended);
                 app.adapters.player.sync_request_metrics(&mut app.player.session);
@@ -7727,6 +7729,98 @@ mod lifecycle_regression_tests {
         assert!(!plx_media::route::play_pending());
         assert_eq!(rig.app.player.lifecycle.state(), ForegroundState::Idle);
         assert!(playback_may_run(&rig.app));
+    }
+
+    /// A live channel on the player whose stream then failed for good, as a server that accepts the
+    /// tune and loses its transcoder leaves it: the failure read-out is up and the session is dead.
+    fn failed_live_channel(rig: &mut Rig) -> Frame {
+        rig.request();
+        rig.resolve();
+        rig.accept_start();
+        frame(&mut rig.app, 16);
+        // the rig's media URL never opens: the engine runs out of ways to play it, as on the TV
+        let mut now = 16;
+        poll_until("the rig engine never settled on its failure", || {
+            now += 16;
+            plx_media::player::pump(&mut rig.app.player.session, &mut rig.app.adapters.player, now);
+            !plx_media::route::recovery_flight_outstanding()
+                && plx_media::player::state(&rig.app.player.session) == plx_media::player::PlaybackState::Error
+        });
+        assert!(plx_media::route::timeline_identity().is_none(), "premise: the failure took the timeline along");
+        plx_media::route::set_cur_rk_for_test(&mut rig.app.player.session, "/livetv/sessions/dead");
+        crate::app::livetv::seat_playing_for_test(Some("C13.196.ersatztv.org"));
+        assert!(super::super::bridge::player(&rig.app.pages).is_some());
+        let mut fr = Frame::begin(&rig.app.player.session, rig.app.bridge.metadata_view());
+        fr.now = now + 16;
+        fr
+    }
+
+    /// A live session that failed is gone from the server: asking for it again is refused every time.
+    #[test]
+    fn retry_on_a_failed_live_channel_tunes_the_channel_again() {
+        let _serial = plx_base::testlock::serial();
+        let Some(mut rig) = Rig::new() else {
+            eprintln!("SKIPPED live retry: lifecycle fixture worker could not be spawned");
+            return;
+        };
+        let fr = failed_live_channel(&mut rig);
+        player_requests(
+            &mut rig.app.player, &mut rig.app.adapters.player, &mut rig.app.repause_at,
+            vec![plx_screens::registry::PlayerReq::RetryPlayback], fr.now, &mut rig.app.refresh_hubs,
+            &mut rig.app.pages, &mut rig.app.bridge,
+        );
+        let tuning = crate::app::livetv::tuning_for_test();
+        let asked_again = plx_media::route::play_pending();
+        crate::app::livetv::seat_playing_for_test(None);
+        assert_eq!(tuning.as_deref(), Some("C13.196.ersatztv.org"));
+        assert!(!asked_again, "the dead session is not asked for again");
+    }
+
+    /// The failure takes the timeline with it, so the re-tune cannot learn from there that it was live.
+    #[test]
+    fn a_live_channel_that_fails_to_start_is_tuned_again_by_itself() {
+        let _serial = plx_base::testlock::serial();
+        let Some(mut rig) = Rig::new() else {
+            eprintln!("SKIPPED live re-tune: lifecycle fixture worker could not be spawned");
+            return;
+        };
+        let mut fr = failed_live_channel(&mut rig);
+        unsafe { playback_tick(&mut rig.app, &mut fr); }
+        let tuning = crate::app::livetv::tuning_for_test();
+        crate::app::livetv::seat_playing_for_test(None);
+        assert_eq!(tuning.as_deref(), Some("C13.196.ersatztv.org"));
+        assert!(super::super::bridge::player(&rig.app.pages).is_some(), "the player stays for the new session");
+    }
+
+    /// Stopped by the server's admin: not a lost stream, so nothing starts it again.
+    #[test]
+    fn a_live_channel_the_server_stopped_is_not_tuned_again() {
+        let _serial = plx_base::testlock::serial();
+        let Some(mut rig) = Rig::serving_with(|request| {
+            if request.contains("/:/timeline?") && request.contains("state=playing") {
+                return r#"{"MediaContainer":{"terminationCode":2006,"terminationText":"stopped by the admin"}}"#.into();
+            }
+            queue_body(request, true).to_owned()
+        }) else {
+            eprintln!("SKIPPED live server stop: lifecycle fixture worker could not be spawned");
+            return;
+        };
+        let mut fr = rig.due_up_next();
+        let transaction = plx_media::route::begin_route_start().unwrap();
+        assert!(plx_media::route::prepare_route_start(transaction));
+        let attempt = plx_media::route::claim_route_start_attempt(transaction).unwrap();
+        assert!(plx_media::route::settle_route_start(
+            &mut rig.app.player.session, attempt, plx_media::route::RouteStartResult::Started,
+        ));
+        plx_media::route::set_cur_rk_for_test(&mut rig.app.player.session, "/livetv/sessions/stopped");
+        crate::app::livetv::seat_playing_for_test(Some("C13.196.ersatztv.org"));
+        let lease = plx_media::route::begin_timeline_reporting(&rig.app.player.session).unwrap();
+        assert!(!plx_media::route::report_timeline(&lease, plx_plex::plex::TimelineState::Playing, 12_000, 60_000));
+        assert!(plx_media::player::server_stop_applies(&rig.app.player.session));
+        unsafe { playback_tick(&mut rig.app, &mut fr); }
+        let tuning = crate::app::livetv::tuning_for_test();
+        crate::app::livetv::seat_playing_for_test(None);
+        assert_eq!(tuning, None);
     }
 
     #[test]

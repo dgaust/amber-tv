@@ -183,6 +183,27 @@ fn meta_of(p: &LiveProgramme) -> String {
     parts.join("  \u{b7}  ")
 }
 
+/// Test-only: `channel` was tuned and handed to the player, and nothing is being tuned now. No DVR is
+/// seated, so a tune asked for in a test is recorded ([`tuning_for_test`]) and never reaches a server.
+/// The recent channels a tune adds to are emptied: they are the whole process's, and Home reads them.
+#[cfg(all(test, feature = "hostsim"))]
+pub(crate) fn seat_playing_for_test(channel: Option<&str>) {
+    with(|s| {
+        s.playing = channel.map(|c| (c.to_string(), 0));
+        s.tuning = None;
+        s.ready = None;
+        s.lost = false;
+        s.tune_failed = false;
+        s.dvr = None;
+    });
+    STARTS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    plx_data::layout::update(|l| l.recent_channels.clear());
+}
+
+/// Test-only: the channel being tuned.
+#[cfg(all(test, feature = "hostsim"))]
+pub(crate) fn tuning_for_test() -> Option<String> { with(|s| s.tuning.clone()) }
+
 /// A cheap fingerprint of everything [`model`] reads: the last load, the tune state and the minute.
 /// The guide page rebuilds its snapshot only when this moves. Rebuilding it every frame (every
 /// channel against every airing, every title and summary cloned, then compared whole) cost about
@@ -300,6 +321,12 @@ pub(crate) fn tune(channel: String) {
         PROMOTE.store(true, std::sync::atomic::Ordering::Relaxed);
         return;
     }
+    start_tune(channel);
+}
+
+/// [`tune`] for a channel that needs a new session whatever is on the player: a lost stream's
+/// ([`retune`]) is the channel "already playing", and going full screen on it would show nothing.
+fn start_tune(channel: String) {
     if channel.is_empty() { return; }
     let Some(dvr) = with(|s| {
         if s.tuning.is_some() { return None; }
@@ -706,7 +733,7 @@ pub(crate) fn publish_on_now(now: i64) {
         recent_ids.hash(&mut h);
         (h.finish() >> 40) as i64
     };
-    let stamp = now / 30 + i64::from(generation()) * 1_000_000_007 + recent_hash * 17_000_000_000_000;
+    let stamp = (now / 30 + i64::from(generation()) * 1_000_000_007) ^ recent_hash.wrapping_mul(17_000_000_000_000);
     if LAST.swap(stamp, Ordering::Relaxed) == stamp { return; }
     let sid = plx_plex::plex::current_server();
     // every channel's airing now, with whether it is a film (no episode, a year) or an episode
@@ -860,7 +887,7 @@ pub(crate) fn forget_box() {
 
 /// Is a live session what the player has now?
 pub(crate) fn playing_live() -> bool {
-    plx_media::route::timeline_identity().is_some_and(|(rk, _)| rk.starts_with("/livetv/sessions/"))
+    plx_media::route::timeline_identity().is_some_and(|(rk, _)| is_live_session(&rk))
 }
 
 /// Amber: the wall-clock moment (ms) the playing live session's position 0 stands for, by playback
@@ -1106,6 +1133,9 @@ const RETUNE_MAX: usize = 3;
 const RETUNE_WINDOW_MS: u64 = 120_000;
 const RETUNE_GAP_MS: u64 = 3_000;
 
+/// When [`retune`] started its recent re-tunes (`retune_allowed`).
+static STARTS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+
 /// Pure policy for [`retune`]: may another re-tune start at `now_ms`, given the starts so far
 /// (oldest first)? Drops the ones older than the window.
 pub(crate) fn retune_allowed(starts: &mut Vec<u64>, now_ms: u64) -> bool {
@@ -1121,22 +1151,38 @@ pub(crate) fn retune_allowed(starts: &mut Vec<u64>, now_ms: u64) -> bool {
 /// the new session (`take_ready`), instead of leaving the viewer on an error or back at the guide.
 /// Returns true while a re-tune is in flight or was just started, so the caller keeps the player
 /// where it is; false when the stream is not live, the channel is unknown or the budget is spent.
-pub(crate) fn retune(now_ms: u64) -> bool {
-    static STARTS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
-    let Some((rk, _)) = plx_media::route::timeline_identity() else { return false };
-    if !rk.starts_with("/livetv/sessions/") { return false; }
-    if with(|s| s.tuning.is_some() || s.ready.is_some()) { return true; }
+///
+/// `rk` is the player's own item (`route::cur_rk`), not the timeline's: a stream that failed has no
+/// timeline any more (`route::fail_current_engine`), and that is the case this exists for.
+///
+/// Asked every frame the failure is on screen, so a refusal is silent.
+pub(crate) fn retune(rk: &str, now_ms: u64) -> bool {
+    if !is_live_session(rk) { return false; }
+    if tune_in_flight() { return true; }
+    if with(|s| s.playing.is_none()) { return false; }
+    if !retune_allowed(&mut STARTS.lock().unwrap_or_else(|e| e.into_inner()), now_ms) { return false; }
+    replace_lost("stream lost")
+}
+
+/// Amber: the viewer asked for a failed live stream again (the failure screen's Retry, or a quality
+/// picked there). Its session died with it and the server refuses that one from then on, so the
+/// channel is tuned again. Not counted against [`retune`]'s budget: a press is not a loop. False
+/// when `rk` is not a live session or its channel is unknown.
+pub(crate) fn retune_asked(rk: &str) -> bool {
+    is_live_session(rk) && (tune_in_flight() || replace_lost("retry"))
+}
+
+/// Tune the channel on the player again, in place of its dead session.
+fn replace_lost(why: &str) -> bool {
     let Some(channel) = with(|s| s.playing.as_ref().map(|(c, _)| c.clone())) else { return false };
-    let allowed = retune_allowed(&mut STARTS.lock().unwrap_or_else(|e| e.into_inner()), now_ms);
-    if !allowed {
-        plx_base::eventlog::log("livetv: re-tune budget spent - leaving the failed stream to the player");
-        return false;
-    }
-    plx_base::eventlog::log(&format!("livetv: stream lost - tuning channel {channel} again"));
-    tune(channel);
+    plx_base::eventlog::log(&format!("livetv: {why} - tuning channel {channel} again"));
+    start_tune(channel);
     with(|s| s.lost = s.tuning.is_some());
     true
 }
+
+/// Is `rk` a tuned live session (what [`tune`] hands the player)?
+pub(crate) fn is_live_session(rk: &str) -> bool { rk.starts_with("/livetv/sessions/") }
 
 #[cfg(test)]
 mod retune_tests {

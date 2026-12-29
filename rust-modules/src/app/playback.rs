@@ -209,6 +209,11 @@ pub(crate) fn retry_failed_playback(
     if plx_media::player::server_stop_applies(ps) {
         return false;
     }
+    // Amber: a live session is dead once it failed, so the channel is tuned again; the new session
+    // replaces this one when it lands (`livetv::take_ready`), under the pick just made, if any.
+    if super::livetv::retune_asked(&plx_media::route::cur_rk(ps)) {
+        return true;
+    }
     if !plx_media::route::can_retry_current_play(ps) {
         log("playback retry: current source has no reusable Plex request");
         return false;
