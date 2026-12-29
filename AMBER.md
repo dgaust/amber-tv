@@ -141,8 +141,8 @@ keepalive, the guide snapshot).
   screen shown); the HUD shows what is on next; its title follows the guide every frame.
 - **Start buffering**: a broadcast-tuner channel (by source) holds its start until 10 s are buffered,
   15 s at most, so a pause in the feed does not freeze the picture.
-- **DVR**: in the guide, REC (scancode 453, not 416) steps the focused airing through episode, series,
-  off. OK on a programme that is on later (INFO or a held OK on any) opens the **recording page**
+- **DVR**: in the guide, REC (scancode 453, not 416), INFO or a held OK on any programme, and OK on one
+  that is on later, opens the **recording page** (nothing is recorded until it is asked for there)
   (`screens::livetv::record`): this episode, the series or the film, with the server's own settings
   (`/media/subscriptions/template`) under the cards and all of them on a page of their own. It is a
   view inside the guide's page, not a page: a channel playing in the guide's box ends when another

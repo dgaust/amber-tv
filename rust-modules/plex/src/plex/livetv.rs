@@ -339,8 +339,6 @@ pub struct RecordTemplate {
     pub prefs: Vec<(String, String)>,
     /// The same settings as the server describes them, for a page that offers them.
     pub settings: Vec<RecordSetting>,
-    /// The one the server would pick itself.
-    pub selected: bool,
 }
 
 /// One setting of a recording rule, as the server describes it.
@@ -382,15 +380,8 @@ pub fn parse_templates(body: &[u8]) -> Vec<RecordTemplate> {
             }).collect()
         });
         Some(RecordTemplate { kind: n(m, "type"), section: n(m, "targetLibrarySectionID"), parameters, prefs,
-            settings: parse_settings(m), selected: m.get("selected").and_then(|x| x.as_bool()) == Some(true) })
+            settings: parse_settings(m) })
     }).collect()
-}
-
-/// The one the server marks selected, else the first.
-pub fn parse_template(body: &[u8]) -> Option<RecordTemplate> {
-    let mut all = parse_templates(body);
-    let at = all.iter().position(|t| t.selected).unwrap_or(0);
-    (at < all.len()).then(|| all.swap_remove(at))
 }
 
 impl RecordTemplate {
@@ -524,15 +515,6 @@ impl Client {
         Some(parse_rules(&body))
     }
 
-    /// Record `guid` (a show's, or a film's): read the server's template for it, create a rule from
-    /// it. `Ok` is the new rule's id. `Err` says why not, for the event log and the guide's note.
-    /// THIS WRITES to the server.
-    pub fn livetv_record(&self, guid: &str) -> Result<String, String> {
-        let body = self.livetv_template_body(guid).ok_or("no template from the server")?;
-        let tpl = parse_template(&body).ok_or("the server's template was empty")?;
-        self.livetv_create(&tpl)
-    }
-
     fn livetv_template_body(&self, guid: &str) -> Option<Vec<u8>> {
         self.body_2xx_bulk(&format!("/media/subscriptions/template?guid={}", enc(guid)), &[crate::http::ACCEPT_JSON])
     }
@@ -630,7 +612,7 @@ mod tests {
     fn a_template_becomes_the_create_request() {
         let body = br#"{"MediaContainer":{"size":1,"SubscriptionTemplate":[{"MediaSubscription":[{"parameters":"hints%5Bguid%5D=g&params%5BlibraryType%5D=2","selected":true,"type":2,"targetLibrarySectionID":3,
             "Setting":[{"id":"onlyNewAirings","value":"1"},{"id":"lineupChannel","value":""},{"id":"minVideoQuality","value":"0"}]}]}]}}"#;
-        let t = parse_template(body).unwrap();
+        let t = parse_templates(body).remove(0);
         assert_eq!((t.kind, t.section), (2, 3));
         assert_eq!(t.prefs, [("onlyNewAirings".to_string(), "1".to_string()), ("minVideoQuality".to_string(), "0".to_string())],
             "an empty value is left out");
@@ -649,13 +631,12 @@ mod tests {
     #[test]
     fn an_episode_is_offered_on_its_own_and_as_its_series() {
         let t = parse_templates(EPISODE_TEMPLATE);
-        assert_eq!(t.iter().map(|t| (t.kind, t.selected)).collect::<Vec<_>>(), [(4, true), (2, false)]);
+        assert_eq!(t.iter().map(|t| t.kind).collect::<Vec<_>>(), [4, 2]);
         assert_eq!(t[0].settings.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["startOffsetMinutes", "lineupChannel", "startTimeslot"],
             "a hidden setting is not offered");
         assert!(t[0].prefs.iter().any(|(k, _)| k == "oneShot"), "but it is sent back");
         assert_eq!(t[0].settings[1].choices, [(String::new(), "Any".to_string()), ("C2.146.ersatztv.org".into(), "2 Brit Com".into())]);
         assert_eq!(t[0].settings[2].choices[1], ("1798621337".to_string(), "08:02 PM".to_string()), "a label is decoded");
-        assert_eq!(parse_template(EPISODE_TEMPLATE).unwrap().kind, 4, "REC takes the one the server selects");
     }
     #[test]
     fn a_chosen_setting_replaces_the_default_in_the_create_request() {
@@ -678,7 +659,7 @@ mod tests {
     }
     #[test]
     fn an_empty_template_is_none() {
-        assert!(parse_template(br#"{"MediaContainer":{"size":0}}"#).is_none());
+        assert!(parse_templates(br#"{"MediaContainer":{"size":0}}"#).is_empty());
     }
     #[test]
     fn rules_read_with_their_ids() {

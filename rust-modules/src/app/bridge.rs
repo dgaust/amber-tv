@@ -3468,6 +3468,10 @@ impl Bridge {
                 super::livetv::cancel_rule(id);
                 AppCommandOutcome::Completed
             }
+            Ok(AppFx::LiveTv(plx_screens::livetv::LiveTvOut::NoRecord)) => {
+                super::livetv::cannot_record();
+                AppCommandOutcome::Completed
+            }
             Ok(AppFx::LiveTv(plx_screens::livetv::LiveTvOut::OpenRecord { show, episode })) => {
                 super::livetv::open_record(show, episode);
                 AppCommandOutcome::Completed
@@ -3478,10 +3482,6 @@ impl Bridge {
             }
             Ok(AppFx::LiveTv(plx_screens::livetv::LiveTvOut::EditRule { id, setting, value })) => {
                 super::livetv::edit_rule(id, setting, value);
-                AppCommandOutcome::Completed
-            }
-            Ok(AppFx::LiveTv(plx_screens::livetv::LiveTvOut::Record { show, episode, title })) => {
-                super::livetv::toggle_record(show, episode, title);
                 AppCommandOutcome::Completed
             }
             // Amber: BACK with the guide's sidebar holding focus: Home, then the selected page, its sidebar focus on

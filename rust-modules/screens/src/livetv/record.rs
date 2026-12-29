@@ -567,7 +567,8 @@ impl RecordView {
 
     fn card_words(&self, act: Act, model: &LiveTvModel, now: i64) -> (&'static str, String) {
         let at = || if self.subject.begins > now { format!("{} at {}", day(self.subject.begins, now), clock(self.subject.begins)) }
-            else if self.subject.begins > 0 { "On now".to_owned() } else { String::new() };
+            else if self.subject.ends > now { format!("On now, until {}", clock(self.subject.ends)) }
+            else if self.subject.begins > 0 { "When it is on again".to_owned() } else { String::new() };
         match act {
             Act::Record(RecKind::Film) => ("Record this film", at()),
             Act::Record(RecKind::Series) => ("Record the series", match self.offers(model, RecKind::Series).iter().find(|o| o.id == EPISODES).map(|o| o.value.as_str()) {

@@ -5,7 +5,7 @@
 //! focused programme is a white plate; what has already aired of a programme is dimmed. Up/Down
 //! move between channels keeping the time, Left/Right between programmes; Left from the earliest
 //! one goes to the sidebar. OK on a programme that is on now tunes its channel and plays it; on one that is on
-//! later it opens the recording page ([`record`]), a view inside this page. INFO or a held OK opens it for either.
+//! later it opens the recording page ([`record`]), a view inside this page. REC, INFO or a held OK opens it for either.
 //!
 //! The page owns no data: the application hands it a snapshot (`LiveTvScreen::input`) - the
 //! channels with their programmes and the wall clock - and the page asks for a tune with
@@ -129,12 +129,10 @@ pub struct LiveTvModel {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LiveTvOut {
     Tune { channel: String },
-    /// Amber: record the focused airing's show or film, or cancel its rule (the application knows
-    /// which). WRITES to the server.
-    /// `show` is what a series rule is made for, `episode` the airing's own (equal for a film).
-    Record { show: String, episode: String, title: String },
     /// Amber: end a recording rule. WRITES to the server.
     CancelRule { id: String },
+    /// Amber: the focused programme has no guid to make a rule for: say that it cannot be recorded.
+    NoRecord,
     /// Amber: the recording page opened for a programme: read what the server offers for it (reads only).
     OpenRecord { show: String, episode: String },
     /// Amber: record as set up on the recording page; `settings` are the ones changed. WRITES to the server.
@@ -291,7 +289,7 @@ impl LiveTvScreen {
     fn record_focused<H: ContentLike>(&mut self, fx: &mut Effects<'_, H>) {
         let Some((row, s)) = self.focused() else { return };
         if s.record_guid.is_empty() {
-            fx.push(Fx::App(AppFx::LiveTv(LiveTvOut::Record { show: String::new(), episode: String::new(), title: s.title.clone() })));
+            fx.push(Fx::App(AppFx::LiveTv(LiveTvOut::NoRecord)));
             return;
         }
         let subject = RecordSubject {
@@ -749,12 +747,12 @@ impl LiveTvScreen {
             let hint = if !self.model.note.is_empty() {
                 self.model.note.clone()
             } else {
-                // OK plays what is on now, so there a held OK opens the recording page
-                let key = if s.begins > self.now { "OK" } else { "Hold OK" };
+                // OK plays what is on now, so there it has to be held
+                let key = if s.begins > self.now { "OK or REC" } else { "REC or hold OK" };
                 if series { format!("Recording the series \u{b7} {key} to change it") }
                 else if single && !film { format!("Recording this episode \u{b7} {key} to change it") }
                 else if recording { format!("Recording this film \u{b7} {key} to change it") }
-                else { format!("{key} to set up a recording \u{b7} REC to record it straight away") }
+                else { format!("{key} to set up a recording") }
             };
             let ink = if recording { theme::TEXT_PRIMARY() } else { theme::TEXT_SECONDARY() };
             let cy = 352.0 + HEAD_SHIFT;
@@ -1048,10 +1046,7 @@ impl<H: ContentLike> Machine<H> for LiveTvScreen {
             ScreenEvent::Activate(e) if *e == ELEM => self.key_press(Key::Ok, fx),
             ScreenEvent::Activate(e) if *e != ELEM && *e < plx_ui::dispatch::STRIP_BASE => self.pick(*e, holds, fx),
             ScreenEvent::PressCommit(_) if holds => self.key_press(Key::Ok, fx),
-            ScreenEvent::PressHold(_) if holds && (self.tabs || self.moving || self.on_video || self.record.is_some()) => {
-                plx_ui::dispatch::take_rec_hold();
-                Handled::Yes
-            }
+            ScreenEvent::PressHold(_) if holds && (self.tabs || self.moving || self.on_video || self.record.is_some()) => Handled::Yes,
             // BACK in the recording page goes up a level, and from its first back to the guide
             ScreenEvent::Input(input) if holds && self.record.is_some() && matches!(input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. }) =>
                 self.record_input(fx, |view, _, _| view.back()),
@@ -1075,26 +1070,12 @@ impl<H: ContentLike> Machine<H> for LiveTvScreen {
                 Handled::Yes
             }
             ScreenEvent::PressHold(_) if holds && self.recs => {
-                // REC on a rule ends it; anything else opens its page, as OK does
-                let rule = self.focused_rule().filter(|_| self.on_rules());
-                if let Some(r) = rule.filter(|_| plx_ui::dispatch::take_rec_hold()) {
-                    fx.push(Fx::App(AppFx::LiveTv(LiveTvOut::CancelRule { id: r.id })));
-                } else {
-                    self.open_rule(fx);
-                }
-                Handled::Yes
-            }
-            // INFO or a held OK: the recording page, for a programme that is on now too
-            ScreenEvent::PressHold(_) if holds && !plx_ui::dispatch::take_rec_hold() => {
-                self.record_focused(fx);
+                self.open_rule(fx);
                 Handled::Yes
             }
             ScreenEvent::PressHold(_) if holds => {
-                if let Some((_, s)) = self.focused() {
-                    // REC: the application steps episode -> series -> off
-                    let episode = if s.episode_guid.is_empty() { s.record_guid.clone() } else { s.episode_guid.clone() };
-                    fx.push(Fx::App(AppFx::LiveTv(LiveTvOut::Record { show: s.record_guid.clone(), episode, title: s.title.clone() })));
-                }
+                // REC, INFO or a held OK: the recording page, for a programme that is on now too
+                self.record_focused(fx);
                 Handled::Yes
             }
             // a colour key (red, green, yellow, blue) on the grid picks the focused channel up; again, it is dropped
@@ -1442,6 +1423,66 @@ mod tests {
         s.input(m, NOW);
         assert!(s.on_rules());
         assert_eq!(s.focused_rule().map(|r| r.id), Some("1".into()));
+    }
+
+    /// A host with no stores: the page is fed by hand.
+    struct Bare;
+    impl crate::registry::ScreenInputsLike for Bare {
+        fn screen_inputs<'a>(_: &Cx<'a, Self>) -> &'a crate::registry::ScreenInputs { crate::registry::caption_fixture() }
+    }
+    impl plx_machine::machine::Host for Bare {
+        type Arg = crate::registry::SettingsPage;
+        type Fx = AppFx;
+        type Msg = crate::registry::AppMsg;
+        type Elem = u32;
+        type Views<'a> = ();
+        type Init = crate::registry::NoInit;
+        type Memory = crate::registry::PageMemory;
+    }
+
+    /// REC (INFO and a held OK too) on whatever has focus: what the page asked the application for.
+    fn rec(s: &mut LiveTvScreen) -> Vec<LiveTvOut> {
+        let cx: Cx<'_, Bare> = Cx {
+            views: (),
+            tick: plx_machine::machine::Tick { ms: 0, dt_us: 16_667 },
+            measure: &plx_ui::fixture::FixtureMeasure,
+            press: Default::default(),
+            focus: plx_machine::machine::FocusRead { current: Some(FocusKey { entry: EntryId(0), elem: ELEM }), ..Default::default() },
+            owner: plx_machine::machine::InputOwner::Entry(EntryId(0)),
+        };
+        let mut present = plx_machine::present::Present::new();
+        let mut out = Vec::new();
+        let mut fx = Effects::new(&mut out, MachineId::Instance(InstanceId(0)), &mut present);
+        Machine::<Bare>::step(s, &ScreenEvent::PressHold(plx_machine::machine::PressId(1)), &cx, &mut fx);
+        out.into_iter().filter_map(|e| match e.fx { Fx::App(AppFx::LiveTv(o)) => Some(o), _ => None }).collect()
+    }
+
+    /// REC on a programme that has already started: the recording page, and nothing recorded until it is asked for there.
+    #[test]
+    fn rec_on_a_programme_that_is_on_now_opens_its_recording_page() {
+        let mut s = screen();
+        let mut m = model(3, None);
+        m.rows[0].slots[0].record_guid = "show".into();
+        m.rows[0].slots[0].episode_guid = "ep".into();
+        s.input(m, NOW);
+        assert_eq!(rec(&mut s), [LiveTvOut::OpenRecord { show: "show".into(), episode: "ep".into() }]);
+        assert!(s.record.is_some());
+        assert_eq!(rec(&mut s), [], "pressed again there, it neither records nor steps on");
+    }
+
+    #[test]
+    fn rec_on_a_line_of_recordings_opens_it_and_does_not_end_it() {
+        let mut s = with_recs();
+        s.in_rules = true;
+        assert_eq!(rec(&mut s), [LiveTvOut::OpenRecord { show: "g1".into(), episode: String::new() }]);
+    }
+
+    #[test]
+    fn rec_on_a_programme_without_a_guid_says_so() {
+        let mut s = screen();
+        s.input(model(3, None), NOW);
+        assert_eq!(rec(&mut s), [LiveTvOut::NoRecord]);
+        assert!(s.record.is_none());
     }
 
     #[test]
