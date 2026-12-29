@@ -8,6 +8,7 @@
 //!
 //! * a title goes to the launch-link door (`app::deeplink`), which leaves what is playing, lands on
 //!   Home and plays it, so a remote start and one from another app on the television are one path;
+//! * a live channel goes through the same door and is handed to the guide's own tune (`app::livetv`);
 //! * play, pause, stop, seek and skip are the player's own requests (`PlayerReq`), the ones its keys ask.
 //!
 //! It works while Amber is on screen. In the background the request is dropped, as every other socket is,
@@ -60,11 +61,11 @@ impl Remote {
     }
 }
 
-/// The player request a transport command is, `None` for a title to open.
+/// The player request a transport command is, `None` for a title to open or a channel to tune.
 fn request(action: &Action) -> Option<PlayerReq> {
     let step = |dir| PlayerReq::Command(HudCommand::Seek(SeekBy::Setting(dir)));
     Some(match action {
-        Action::PlayMedia { .. } => return None,
+        Action::PlayMedia { .. } | Action::TuneChannel { .. } => return None,
         Action::Play => PlayerReq::Transport(Some(true)),
         Action::Pause => PlayerReq::Transport(Some(false)),
         Action::Stop => PlayerReq::Exit,
@@ -139,11 +140,22 @@ pub(crate) fn receive(app: &mut super::App, enabled: bool, stands: bool, now: u3
     }
     for act in deliver(app, out) {
         plx_base::eventlog::log(&format!("remote: {act:?}"));
+        if act == Action::Stop {
+            // Also what is only on its way: a channel being tuned, a title waiting for its server.
+            app.deeplink.forget();
+            super::livetv::cancel_tune();
+        }
         match (request(&act), act) {
             (_, Action::PlayMedia { machine: named, rk, offset_ms, .. }) => {
                 let known = |id: &str| plx_plex::plex::id_of_machine(id).is_some();
                 let link = deeplink::Link {
                     server: server_of(named, &machine, known), rk, action: deeplink::Action::Play, start_ms: offset_ms };
+                deeplink::arrive(&mut app.pages, &mut app.deeplink, &mut app.menu_play_await, link, stands, now);
+            }
+            (_, Action::TuneChannel { machine: named, key }) => {
+                let known = |id: &str| plx_plex::plex::id_of_machine(id).is_some();
+                let link = deeplink::Link {
+                    server: server_of(named, &machine, known), rk: key, action: deeplink::Action::Tune, start_ms: None };
                 deeplink::arrive(&mut app.pages, &mut app.deeplink, &mut app.menu_play_await, link, stands, now);
             }
             (Some(req), _) if super::bridge::player(&app.pages).is_some() => {
@@ -160,7 +172,7 @@ pub(crate) fn tell(app: &mut super::App, now: u32) {
         return;
     }
     let shown = readout(app);
-    let busy = !app.deeplink.is_idle() || app.menu_play_await.is_some();
+    let busy = !app.deeplink.is_idle() || app.menu_play_await.is_some() || super::livetv::tune_in_flight();
     let mut out = Vec::new();
     app.companion.machine.frame(now, &shown, busy, &mut out);
     deliver(app, out);

@@ -10268,11 +10268,32 @@ fn live_video_release(app: &mut super::App) {
     }
 }
 
+/// Is a playing channel on a page that does not show it? `shown`: the player or the guide is up.
+/// `player_coming`: the player's page has been asked for and its fade is not over.
+fn live_left_behind(shown: bool, player_coming: bool) -> bool {
+    !shown && !player_coming
+}
+
+#[cfg(test)]
+mod live_left_behind_tests {
+    use super::live_left_behind;
+
+    /// A channel started from Home (On Now, or asked for by a Plex app) can be playing before the fade to
+    /// the player's page is over. That is arriving, not leaving: it was stopped there, and Home came back.
+    #[test]
+    fn a_channel_whose_player_is_still_fading_in_plays_on() {
+        assert!(!live_left_behind(false, true));
+        assert!(live_left_behind(false, false), "on Home with nothing coming: it was left behind");
+        assert!(!live_left_behind(true, false));
+    }
+}
+
 /// Amber: a live channel left playing in the guide's box ends when the viewer moves to any page but the guide (or the
 /// player): the picture and the sound stop with the page that showed them. A tune in flight is not leaving.
 fn live_orphan_stop(app: &mut super::App) {
-    if matches!(app.route(), AppArg::Player | AppArg::LiveTv) || !super::livetv::playing_live() { return; }
-    if super::livetv::tuning_label().is_some() || super::bridge::player(&app.pages).is_some() { return; }
+    if !super::livetv::playing_live() || super::livetv::tuning_label().is_some() { return; }
+    let shown = matches!(app.route(), AppArg::Player | AppArg::LiveTv) || super::bridge::player(&app.pages).is_some();
+    if !live_left_behind(shown, super::bridge::player_arriving(&app.pages)) { return; }
     if plx_media::player::state(&app.player.session) == plx_media::player::PlaybackState::Idle { return; }
     log("livetv: leaving the guide - ending the channel playing in its box");
     super::livetv::forget_box();

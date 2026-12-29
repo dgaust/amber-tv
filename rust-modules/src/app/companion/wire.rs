@@ -23,6 +23,8 @@ pub(crate) enum Action {
     /// Start `rk`, on the server with this `machineIdentifier` (the one that relayed it when absent), at
     /// `offset_ms`: `None` resumes where it was left. `queue` is the controller's own play queue.
     PlayMedia { machine: Option<String>, rk: String, offset_ms: Option<i64>, queue: Queue },
+    /// Tune a live channel, named by its address on the server (`parse_channel_key`).
+    TuneChannel { machine: Option<String>, key: String },
     Play,
     Pause,
     Stop,
@@ -50,6 +52,9 @@ pub(crate) struct Command {
     pub(crate) proxy_id: String,
     pub(crate) command_id: i64,
     pub(crate) request: Request,
+    /// The `key` a `playMedia` came with, as the server relayed it, for the event log: its own query
+    /// (where a token would be) is left off. Empty for any other command.
+    pub(crate) key: String,
 }
 
 type Params = Vec<(String, String)>;
@@ -71,6 +76,11 @@ fn rating_key(params: &Params) -> Option<String> {
     // Only a library item's own path: `/playQueues/7` ends in digits too and is not one.
     let rk = param(params, "key")?.split('?').next()?.strip_prefix("/library/metadata/")?.trim_end_matches('/');
     valid(rk).then(|| rk.to_owned())
+}
+
+/// A `playMedia`'s key without its own query, cut short of a hostile length.
+fn plain_key(params: &Params) -> &str {
+    param(params, "key").and_then(|k| k.split('?').next()).filter(|k| k.len() <= 300).unwrap_or_default()
 }
 
 /// The controller's queue: `playQueueID`, or the number in `containerKey=/playQueues/7?own=1`.
@@ -106,6 +116,12 @@ fn decode(path: &str, params: &Params) -> Request {
         "/player/playback/playMedia" => {
             // Music and photos are not played from here: a track has no page to start it from.
             let video = param(params, "type").is_none_or(|t| t.eq_ignore_ascii_case("video"));
+            // A channel has no library item until it is tuned, so its address stands for it.
+            let key = plain_key(params);
+            if video && plx_plex::plex::livetv::parse_channel_key(key).is_some() {
+                return act(Action::TuneChannel {
+                    machine: param(params, "machineIdentifier").map(str::to_owned), key: key.to_owned() });
+            }
             match rating_key(params).filter(|_| video) {
                 Some(rk) => act(Action::PlayMedia {
                     machine: param(params, "machineIdentifier").map(str::to_owned),
@@ -181,7 +197,8 @@ fn command(attrs: Params, container_id: i64, own_id: &str) -> Result<Option<Comm
     if params.len() > MAX_QUERY_PARAMS {
         return Err(WireError::TooLarge);
     }
-    Ok(Some(Command { proxy_id, command_id, request: decode(path, &params) }))
+    let key = if path == "/player/playback/playMedia" { plain_key(&params).to_owned() } else { String::new() };
+    Ok(Some(Command { proxy_id, command_id, request: decode(path, &params), key }))
 }
 
 fn parse_query(raw: &str) -> Result<Params, WireError> {
@@ -501,6 +518,28 @@ mod tests {
         assert_eq!(c.request, Request::Act(Action::PlayMedia {
             machine: Some("m-1".into()), rk: "99".into(), offset_ms: Some(15_000),
             queue: Queue { id: "7".into(), item: String::new() } }));
+    }
+
+    #[test]
+    fn a_channel_is_tuned_by_its_address_on_the_server() {
+        let play = |attrs: &str| one(&format!(
+            r#"<MediaContainer><Command path="/player/playback/playMedia" commandID="1" {attrs}/></MediaContainer>"#));
+        let tune = |key: &str| Request::Act(Action::TuneChannel { machine: Some("m-1".into()), key: key.into() });
+        let sent = play(r#"queryKey="/livetv/dvrs/18/channels/102" queryType="video" queryMachineidentifier="m-1" queryOffset="0""#);
+        assert_eq!(sent.request, tune("/livetv/dvrs/18/channels/102"));
+        assert_eq!(sent.key, "/livetv/dvrs/18/channels/102");
+        // As one query string the key is encoded once more; its channel keeps its own encoding.
+        let sent = play(r#"query="type=video&amp;machineIdentifier=m-1&amp;key=%2Flivetv%2Fdvrs%2F18%2Fchannels%2FABC%252FNews""#);
+        assert_eq!(sent.request, tune("/livetv/dvrs/18/channels/ABC%2FNews"));
+        assert_eq!(play(r#"queryKey="/livetv/dvrs/18/channels/102" queryType="music""#).request, Request::Ignored);
+        assert_eq!(play(r#"queryKey="/livetv/dvrs/18/channels/""#).request, Request::Ignored);
+        assert_eq!(play(r#"queryKey="/livetv/sessions/abc""#).request, Request::Ignored);
+    }
+
+    #[test]
+    fn the_key_told_to_the_log_carries_no_token() {
+        let sent = one(r#"<MediaContainer><Command path="/player/playback/playMedia" commandID="1" queryKey="/library/metadata/5?X-Plex-Token=secret"/></MediaContainer>"#);
+        assert_eq!(sent.key, "/library/metadata/5");
     }
 
     #[test]

@@ -58,11 +58,19 @@ use plx_machine::machine::{Fx, LogLine, MachineId, NavOp};
 use plx_plex::plex::ServerId;
 use plx_screens::registry::{AppArg, AppFx, PlayerReq};
 
+use super::livetv::ChannelAt;
+
 use super::bridge::AppHost;
 
 /// What the launch asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Action { Open, Play }
+pub(crate) enum Action {
+    Open,
+    Play,
+    /// Amber: tune a live channel (`app::companion` only). `rk` is then the channel's address, as a live
+    /// session's is its path: `/livetv/dvrs/<dvr>/channels/<channel>`.
+    Tune,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Link {
@@ -126,6 +134,8 @@ pub(crate) trait LinkRoster {
     fn by_machine(&self, machine: &str) -> Option<ServerId>;
     /// The signed-in current server, once there is one.
     fn current(&self) -> Option<ServerId>;
+    /// Amber: the channel this address names in the current server's guide.
+    fn channel(&self, key: &str) -> ChannelAt;
 }
 
 /// Where the stack's root stands, as the link reads it.
@@ -153,6 +163,8 @@ pub(crate) struct LinkEnv<'a> {
     /// A playback session stands: a player page is up, a parked one awaits its restore, or an
     /// engine is live that is not a preview. See [`session_stands`].
     pub(crate) session_stands: bool,
+    /// Amber: that session is a live channel, which another channel replaces in place.
+    pub(crate) live_plays: bool,
     pub(crate) roster: &'a dyn LinkRoster,
 }
 
@@ -163,6 +175,8 @@ pub(crate) struct LinkOut {
     /// The wait that lands the item: `(server, ratingKey, open instead of play)`. `MenuPlayAwait`
     /// is an inline driver with no effect value, so this stays an app-loop write.
     pub(crate) arm: Option<(ServerId, String, bool)>,
+    /// Amber: the channel to tune, by the guide's id (`livetv::tune_asked`), the other app-loop write.
+    pub(crate) tune: Option<String>,
     /// Where the armed play starts ([`Link::start_ms`]).
     pub(crate) start_ms: Option<i64>,
     /// This step emitted `PlayerReq::Exit`: the link is ending playback, so a DID foreground that
@@ -247,12 +261,32 @@ impl DeepLink {
             }
             return out;
         };
+        // A channel has to be in the guide, which is the current server's.
+        let mut channel = None;
+        if link.action == Action::Tune {
+            let at = if env.roster.current() == Some(sid) { env.roster.channel(&link.rk) } else { ChannelAt::Unknown };
+            match at {
+                ChannelAt::Here(id) => channel = Some(id),
+                ChannelAt::Wait if !expired(env.now, deadline) => return out,
+                ChannelAt::Wait | ChannelAt::Unknown => {
+                    out.fx.push(log_line(format!("deeplink: not tuned ({})",
+                        if at == ChannelAt::Wait { "the guide did not load" } else { "no such channel in the guide" })));
+                    self.0 = LinkState::Idle;
+                    return out;
+                }
+            }
+        }
         // The window comes first: an Exit drained while hidden would tear the session down (the
         // scrobble, the transcode stop, the hub refetch) before the DID's `network_changed` and
         // reread resume, and a 0x106 right behind it would find the link already leaving and
         // restore the film just to be stopped. The DID steps the link with the window up
         // (`did_foreground_with_link`), so the Exit and the superseding DID land together there.
         if !env.foreground {
+            return out;
+        }
+        if channel.is_some() && env.session_stands && env.live_plays {
+            self.0 = LinkState::Idle;
+            out.tune = channel;
             return out;
         }
         // The resolve above came first, so a link that can never open never stops the viewer's
@@ -277,6 +311,10 @@ impl DeepLink {
             return out;
         }
         let LinkState::Waiting { link, .. } = std::mem::take(&mut self.0) else { return out };
+        if channel.is_some() {
+            out.tune = channel;
+            return out;
+        }
         out.fx.push(Fx::App(AppFx::Store(
             plx_data::stores::StoreId::Metadata,
             plx_data::stores::StoreCmd::Metadata(plx_data::stores::metadata::MetadataCmd::RequestDetail {
@@ -313,6 +351,9 @@ impl DeepLink {
         DeepLink(LinkState::Waiting { link, server_deadline, crossed_sign_in })
     }
 
+    /// Amber: what was asked for is not wanted any more.
+    pub(crate) fn forget(&mut self) { self.0 = LinkState::Idle; }
+
     /// Nothing is waiting to open.
     pub(crate) fn is_idle(&self) -> bool { matches!(self.0, LinkState::Idle) }
 
@@ -343,6 +384,7 @@ impl LinkRoster for GlobalRoster {
     fn current(&self) -> Option<ServerId> {
         plx_plex::plex::client_opt().map(|_| plx_plex::plex::current_server())
     }
+    fn channel(&self, key: &str) -> ChannelAt { super::livetv::channel_at(key) }
 }
 
 /// Does a playback session stand: a player page mounted, a parked one awaiting its restore, or a
@@ -399,6 +441,7 @@ fn link_env(
         nav_pending: pages.has_pending_navigation(),
         home_settled: super::bridge::top_settled_on(pages, &AppArg::Home),
         session_stands,
+        live_plays: super::livetv::playing_live(),
         roster: &GlobalRoster,
     }
 }
@@ -427,6 +470,13 @@ pub(crate) fn perform(
     menu_play_await: &mut Option<super::input::MenuPlayAwait>,
     now: u32,
 ) {
+    // Amber: a channel still being tuned must not start over the title that was asked for after it.
+    if out.leaves_playback || out.arm.is_some() {
+        super::livetv::cancel_tune();
+    }
+    if let Some(channel) = out.tune {
+        super::livetv::tune_asked(channel);
+    }
     for fx in out.fx {
         match fx {
             Fx::Nav(op) => pages.request(MachineId::Nav, op),
@@ -519,6 +569,13 @@ mod tests {
             self.named.filter(|(m, _)| *m == machine).map(|(_, sid)| sid)
         }
         fn current(&self) -> Option<ServerId> { self.current }
+        fn channel(&self, key: &str) -> ChannelAt {
+            match key.rsplit('/').next() {
+                Some("102") => ChannelAt::Here("102".into()),
+                Some("late") => ChannelAt::Wait,
+                _ => ChannelAt::Unknown,
+            }
+        }
     }
 
     const KNOWN: FixedRoster = FixedRoster { named: Some(("abc", ServerId::UNSET)), current: Some(ServerId::UNSET) };
@@ -533,6 +590,7 @@ mod tests {
             nav_pending: false,
             home_settled: true,
             session_stands: false,
+            live_plays: false,
             roster,
         }
     }
@@ -668,6 +726,53 @@ mod tests {
             Link { server: None, rk: "7".into(), action: Action::Play, start_ms: Some(0) }, None, false);
         let out = link.step(LinkEvent::Frame, &env(&KNOWN));
         assert!(matches!(out.arm, Some((_, ref rk, false)) if rk == "7") && out.start_ms == Some(0));
+    }
+
+    fn tuning(channel: &str) -> DeepLink {
+        DeepLink::waiting_for_test(Link {
+            server: None, rk: format!("/livetv/dvrs/18/channels/{channel}"), action: Action::Tune, start_ms: None }, None, false)
+    }
+
+    #[test]
+    fn link_step_a_channel_is_tuned_from_home() {
+        let mut link = tuning("102");
+        let out = link.step(LinkEvent::Frame, &env(&KNOWN));
+        assert_eq!(out.tune.as_deref(), Some("102"));
+        assert!(fx_names(&out.fx).is_empty() && out.arm.is_none() && link.is_idle());
+    }
+
+    #[test]
+    fn link_step_a_channel_ends_a_film_first_and_replaces_a_channel_in_place() {
+        let mut link = tuning("102");
+        let out = link.step(LinkEvent::Frame, &standing(&KNOWN));
+        assert_eq!(fx_names(&out.fx), ["exit"]);
+        assert!(out.leaves_playback && out.tune.is_none() && link.is_leaving());
+        let mut link = tuning("102");
+        let mut e = standing(&KNOWN);
+        e.live_plays = true;
+        e.home_settled = false;
+        let out = link.step(LinkEvent::Frame, &e);
+        assert_eq!(out.tune.as_deref(), Some("102"));
+        assert!(fx_names(&out.fx).is_empty() && !out.leaves_playback && link.is_idle());
+    }
+
+    #[test]
+    fn link_step_a_channel_the_guide_lacks_never_stops_the_film() {
+        let mut link = tuning("nope");
+        let out = link.step(LinkEvent::Frame, &standing(&KNOWN));
+        assert_eq!(fx_names(&out.fx), ["log:deeplink: not tuned (no such channel in the guide)"]);
+        assert!(out.tune.is_none() && !out.leaves_playback && link.is_idle());
+    }
+
+    #[test]
+    fn link_step_a_channel_waits_for_the_guide_and_gives_up() {
+        let mut link = tuning("late");
+        let mut e = env(&KNOWN);
+        assert!(fx_names(&link.step(LinkEvent::Frame, &e).fx).is_empty() && !link.is_idle());
+        e.now += SERVER_WAIT_MS;
+        let out = link.step(LinkEvent::Frame, &e);
+        assert_eq!(fx_names(&out.fx), ["log:deeplink: not tuned (the guide did not load)"]);
+        assert!(out.tune.is_none() && link.is_idle());
     }
 
     #[test]

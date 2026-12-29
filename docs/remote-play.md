@@ -1,7 +1,8 @@
 # Remote play
 
 A Plex app on a phone, or Plex in a browser, can start a film or an episode on Amber and steer it:
-play, pause, stop, seek, skip back and forward, previous and next.
+play, pause, stop, seek, skip back and forward, previous and next. It can also tune a live channel, which
+Plex's own apps do not ask for; [remote-live-tv.md](remote-live-tv.md) is how another app does.
 
 ## How it works
 
@@ -25,6 +26,9 @@ brought up, and the title plays, from the position the controller named, else wh
 position of 0 counts as none: Plex's phone app sends it for a title left half way. Sign-in,
 the profile picker and a menu that is open are never interrupted; the title starts once they are gone. The
 other commands are the player's own requests, the ones the remote's keys ask for.
+
+A channel goes through that door too, and is then tuned as the guide tunes it (`app::livetv::tune`). A film is
+ended first; a channel is replaced in place.
 
 The wire details come from upstream's work on the same feature (plyn-tv/plyn #1700 and #1703).
 

@@ -121,6 +121,9 @@ fn poll(
                 match parse_envelope(&body, client.companion_id()) {
                     Ok(found) if !found.is_empty() => {
                         for command in found {
+                            if !command.key.is_empty() {
+                                plx_base::eventlog::log(&format!("remote: playMedia key={}", command.key));
+                            }
                             if commands.send(command).is_err() {
                                 return;
                             }

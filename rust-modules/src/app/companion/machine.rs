@@ -70,7 +70,7 @@ impl Machine {
 
     /// One command, with what the player shows now. `own_machine` is the server that relayed it.
     pub(crate) fn command(&mut self, command: Command, own_machine: &str, now: u32, shown: &Readout, out: &mut Vec<Out>) {
-        let Command { proxy_id, command_id, request } = command;
+        let Command { proxy_id, command_id, request, .. } = command;
         let shown = self.view(shown, true, now);
         match request {
             Request::Poll { wait: false } => out.push(Out::Reply { proxy_id, xml: timeline_xml(command_id, &shown) }),
@@ -101,14 +101,21 @@ impl Machine {
                     *id = (*id).max(command_id);
                 }
                 self.settle_until = Some(now.wrapping_add(SETTLE_MS));
+                let step = if shown.state == PlayState::Stopped { Step::Opening } else { Step::Leaving };
                 match &action {
+                    Action::TuneChannel { machine, key } => {
+                        self.asked = Some(Asked {
+                            machine: machine.clone().unwrap_or_else(|| own_machine.to_owned()),
+                            rk: key.clone(), at_ms: 0, queue: Queue::default(), step, idle_since: None,
+                        });
+                    }
                     Action::PlayMedia { machine, rk, offset_ms, queue } => {
                         self.asked = Some(Asked {
                             machine: machine.clone().unwrap_or_else(|| own_machine.to_owned()),
                             rk: rk.clone(),
                             at_ms: offset_ms.unwrap_or(0),
                             queue: queue.clone(),
-                            step: if shown.state == PlayState::Stopped { Step::Opening } else { Step::Leaving },
+                            step,
                             idle_since: None,
                         });
                     }
@@ -210,7 +217,7 @@ impl Machine {
 mod tests {
     use super::*;
 
-    fn cmd(id: i64, request: Request) -> Command { Command { proxy_id: format!("p{id}"), command_id: id, request } }
+    fn cmd(id: i64, request: Request) -> Command { Command { proxy_id: format!("p{id}"), command_id: id, request, key: String::new() } }
     fn playing(rk: &str, time_ms: i64) -> Readout {
         Readout { state: PlayState::Playing, machine: "m".into(), rk: rk.into(), time_ms, duration_ms: 90_000,
             queue: Queue { id: "1".into(), item: "2".into() }, ..Default::default() }
@@ -244,6 +251,25 @@ mod tests {
         send(&mut m, 6, Request::Unsubscribe, 1_200, &playing("9", 2_100));
         assert!(!m.listening());
         assert_eq!(frame(&mut m, 9_000, &playing("9", 9_900), false), vec![]);
+    }
+
+    /// The film stops on the way to a channel, and the channel takes seconds to tune: neither is told as
+    /// "stopped". A channel has no library key to tell.
+    #[test]
+    fn a_channel_is_buffering_from_the_ask_until_it_plays() {
+        let mut m = Machine::default();
+        send(&mut m, 1, Request::Subscribe, 0, &playing("9", 1_000));
+        send(&mut m, 2, Request::Act(Action::TuneChannel { machine: None, key: "/livetv/dvrs/18/channels/102".into() }),
+            100, &playing("9", 1_100));
+        for now in [200, 3_000, 9_000] {
+            let out = frame(&mut m, now, &Readout::default(), true);
+            if let [Out::Timeline { xml, .. }] = &out[..] {
+                assert!(xml.contains(r#"type="video" state="buffering""#) && !xml.contains("ratingKey") && !xml.contains(" key="), "{xml}");
+            }
+        }
+        let live = Readout { rk: "/livetv/sessions/abc".into(), ..playing("9", 2_000) };
+        let out = frame(&mut m, 9_100, &live, false);
+        assert!(told(&out).1.contains(r#"state="playing""#), "{out:?}");
     }
 
     #[test]
