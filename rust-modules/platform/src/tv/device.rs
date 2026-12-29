@@ -114,6 +114,35 @@ pub fn device() -> &'static Hardware {
     HW.get().unwrap_or(&NO_HARDWARE)
 }
 
+/// Amber: what the set is sold as (`OLED65B9PTA`), which nyx's file does not say: there `device_name` is
+/// the SoC's (`m16p3`), the same on every set of a generation.
+static SOLD_AS: OnceLock<String> = OnceLock::new();
+
+/// The model on the box, once [`start_model_read`] has it.
+pub fn sold_as() -> Option<&'static str> {
+    SOLD_AS.get().map(String::as_str)
+}
+
+/// Ask the TV for its model on a worker: a bus call, which must not hold the boot.
+pub fn start_model_read() {
+    plx_base::task::spawn_small("tv-model", || {
+        let model = (super::port().model_name)().as_deref().and_then(parse_model);
+        plx_base::eventlog::log(&format!("webos: sold as {}", model.as_deref().unwrap_or("unknown")));
+        if let Some(model) = model {
+            let _ = SOLD_AS.set(model);
+        }
+    });
+}
+
+/// `{"modelName":"OLED65B9PTA.AAUQLH","returnValue":true}` as `OLED65B9PTA`: the part after the dot is a
+/// sales region's. PURE; anything that is not a short plain word is no model.
+fn parse_model(raw: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let model = v["modelName"].as_str()?.split('.').next()?.trim();
+    let plain = (1..=32).contains(&model.len()) && model.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    plain.then(|| model.to_string())
+}
+
 /// The boot probe's answer. First write wins, like the `OnceLock` it lands in.
 pub fn publish_hardware(hw: Hardware) {
     let _ = HW.set(hw);
@@ -182,6 +211,17 @@ pub fn publish_probe(probe: Probe) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_model_is_the_one_on_the_box() {
+        let read = |name: &str| parse_model(&format!(r#"{{"modelName":"{name}","returnValue":true}}"#));
+        assert_eq!(read("OLED65B9PTA.AAUQLH").as_deref(), Some("OLED65B9PTA"));
+        assert_eq!(read("65SM8600PTA").as_deref(), Some("65SM8600PTA"));
+        for bad in ["", ".AAU", "a b", "x\\r\\nX-Plex-Token: t"] {
+            assert_eq!(read(bad), None, "{bad:?}");
+        }
+        assert_eq!(parse_model(r#"{"returnValue":false}"#), None);
+    }
 
     /// The Interface resolution setting is webOS 1-3; unknown (0) and 4+ are not.
     #[test]

@@ -1658,8 +1658,8 @@ Measured against a local server with a Guest token:
 - **One persisted client identifier.** Every new `X-Plex-Client-Identifier` the server sees raises
   a new-device alert on the account, so the feed sends the same identifier the rest of the app does
   and never mints one per connection. It sends the identity headers (`Client-Identifier`, `Product`,
-  `Version`, `Platform`, `Platform-Version`, `Device`, `Device-Name`) and no `X-Plex-Provides`: this
-  client is not a controllable player.
+  `Version`, `Platform`, `Platform-Version`, `Device`, `Device-Name`) and no `X-Plex-Provides`: the
+  feed is not how a player is reached (`docs/remote-play.md` is).
 
 What the parser accepts, leniently: a `data` JSON whose `NotificationContainer.type` is `playing`
 (or absent) and whose `PlaySessionStateNotification` array lists the sessions, or whose type is

@@ -369,6 +369,8 @@ pub(crate) struct MenuPlayAwait {
     /// A miss logs and leaves the stack as it is instead of opening the page: a launch link's key
     /// came from outside the app, so a page for it may not exist (`app::deeplink`).
     stay_on_miss: bool,
+    /// Amber: where a launch link's play starts, in ms; `None` where Resume would.
+    start_ms: Option<i64>,
 }
 
 /// Which asynchronous load a [`MenuPlayAwait`] is waiting on. Both phases are polled by the one
@@ -391,13 +393,13 @@ impl MenuPlayAwait {
     fn new(sid: plx_plex::plex::ServerId, expect: String, season_index: Option<i64>, hud_ms: u32, now: u32) -> Self {
         Self {
             sid, expect, season_index, hud_ms, deadline: now.wrapping_add(12_000), phase: MenuPlayPhase::Detail,
-            open: false, stay_on_miss: false,
+            open: false, stay_on_miss: false, start_ms: None,
         }
     }
 
     /// The wait for a launch link's item (`app::deeplink`), its detail request just issued.
-    pub(crate) fn for_link(sid: plx_plex::plex::ServerId, rk: String, open: bool, now: u32) -> Self {
-        Self { open, stay_on_miss: true, ..Self::new(sid, rk, None, plx_screens::player::input::HUD_LINGER_MS, now) }
+    pub(crate) fn for_link(sid: plx_plex::plex::ServerId, rk: String, open: bool, start_ms: Option<i64>, now: u32) -> Self {
+        Self { open, stay_on_miss: true, start_ms, ..Self::new(sid, rk, None, plx_screens::player::input::HUD_LINGER_MS, now) }
     }
 }
 
@@ -547,7 +549,7 @@ pub(crate) unsafe fn menu_play_tick(
     let Some(wait) = menu_play_await.clone() else {
         return;
     };
-    let MenuPlayAwait { sid, ref expect, season_index, hud_ms, deadline, phase, open, stay_on_miss } = wait;
+    let MenuPlayAwait { sid, ref expect, season_index, hud_ms, deadline, phase, open, stay_on_miss, start_ms } = wait;
     // Something else already moved the app onto the player this frame (a different press, an
     // auto-advance) — the wait is moot and must not fire a second Play on top of it.
     if super::bridge::player(pages).is_some() {
@@ -585,7 +587,7 @@ pub(crate) unsafe fn menu_play_tick(
             return;
         }
         *menu_play_await = None;
-        play_loaded_hero(ps, pa, pages, bridge, sid, expect, hud_ms);
+        play_loaded_hero(ps, pa, pages, bridge, sid, expect, hud_ms, start_ms);
         return;
     }
     let landed = bridge.metadata_view().current()
@@ -644,7 +646,7 @@ pub(crate) unsafe fn menu_play_tick(
         return;
     }
     *menu_play_await = None;
-    play_loaded_hero(ps, pa, pages, bridge, sid, expect, hud_ms);
+    play_loaded_hero(ps, pa, pages, bridge, sid, expect, hud_ms, start_ms);
 }
 
 /// **The play door of a [`MenuPlayAwait`]:** the landing may play only through the one door every
@@ -678,6 +680,7 @@ unsafe fn play_door_open(
 
 /// The end of a settled [`MenuPlayAwait`]: play the loaded item's hero (a show's next episode, or
 /// `episodes[0]` of the selected season), or open its page when nothing is playable.
+#[allow(clippy::too_many_arguments)]
 unsafe fn play_loaded_hero(
     ps: &mut plx_media::route::PlaybackSession,
     pa: &mut plx_media::player::adapter::PlayerAdapter,
@@ -686,8 +689,10 @@ unsafe fn play_loaded_hero(
     sid: plx_plex::plex::ServerId,
     expect: &str,
     hud_ms: u32,
+    start_ms: Option<i64>,
 ) {
     if let Some(resume_ns) = super::playback::request_loaded_hero(ps, bridge.metadata_mut()) {
+        let resume_ns = start_ms.map_or(resume_ns, |ms| ms.saturating_mul(1_000_000));
         start_playback(ps, pa, resume_ns, Origin::Here, hud_ms, None, pages, bridge);
     } else {
         super::bridge::open_detail(pages, bridge, sid, expect, None, None);

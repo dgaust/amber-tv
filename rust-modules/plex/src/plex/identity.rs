@@ -132,18 +132,31 @@ pub const VENDOR: &str = "LG";
 /// ([`plx_base::paths::app_id`]) and they hold separate session files, so each mints its own
 /// `X-Plex-Client-Identifier` and each appears as its own authorized device. Without the suffix
 /// the account grows two entries spelled identically, and revoking "the one on the TV" is a
-/// coin flip. The shipped app's name is unchanged, which matters because it is already in every
-/// existing user's device list — a rename there would read as a new, unknown device.
+/// coin flip. The device is known by its client identifier, so the entry a television already has takes
+/// the name [`name_of`] gives it rather than a second one appearing.
+///
+/// Amber: the set's model is in it (`Amber (OLED65B9PTA)`), which tells two televisions in one house apart
+/// where a person picks one to play on. The TV answers for it shortly after boot; `LG TV` until then, or
+/// where it does not.
 pub fn device_name() -> &'static str {
-    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    NAME.get_or_init(|| match plx_base::paths::flavour() {
-        None => "Amber (LG TV)".to_string(),
-        Some(f) => format!("Amber {f} (LG TV)"),
-    })
+    static NAMED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    static UNNAMED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    match plx_platform::tv::device::sold_as() {
+        Some(model) => NAMED.get_or_init(|| name_of(plx_base::paths::flavour(), model)),
+        None => UNNAMED.get_or_init(|| name_of(plx_base::paths::flavour(), "LG TV")),
+    }
 }
 
-/// What this client offers the network. It plays; it is not a controller and not a server.
-pub const PROVIDES: &str = "player";
+fn name_of(flavour: Option<&str>, set: &str) -> String {
+    match flavour {
+        None => format!("Amber ({set})"),
+        Some(f) => format!("Amber {f} ({set})"),
+    }
+}
+
+/// What this client offers the network: it plays, and a controller can reach it through the server
+/// (`companion`). The same words LG's Plex app registers with.
+pub const PROVIDES: &str = "client,player";
 
 /// The `User-Agent` every request sends: the libcurl requests (plex.tv, discover.provider.plex.tv,
 /// the player's HTTPS source) and the hand-built plaintext request in `net/src/stream.rs`.
@@ -206,9 +219,14 @@ mod tests {
         assert!(!super::VENDOR.to_ascii_lowercase().starts_with("plex"));
     }
 
-    /// The shipped app's device name must not move — it is already in every existing user's
-    /// authorized-device list, and a rename there reads as a new, unknown device. A flavoured
-    /// install must move, or the two separate sign-ins are indistinguishable in that list.
+    #[test]
+    fn the_device_name_tells_two_televisions_apart() {
+        assert_eq!(super::name_of(None, "OLED65B9PTA"), "Amber (OLED65B9PTA)");
+        assert_eq!(super::name_of(Some("debug"), "65SM8600PTA"), "Amber debug (65SM8600PTA)");
+    }
+
+    /// The name keeps its shape: the app, then the set (whose model the host does not know). A flavoured
+    /// install must differ, or the two separate sign-ins are indistinguishable in the account's list.
     #[test]
     fn only_a_flavoured_install_renames_the_device() {
         let name = super::device_name();

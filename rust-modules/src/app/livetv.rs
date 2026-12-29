@@ -251,6 +251,44 @@ pub(crate) fn move_channel(id: &str, dir: i32) {
     plx_data::layout::update(|l| plx_data::layout::Layout::step(&mut l.channel_order, &shown, id, dir));
 }
 
+/// Amber: where a channel another device asked for stands ([`find_channel`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ChannelAt {
+    /// The guide has not answered this run, so it cannot be told yet.
+    Wait,
+    /// The guide has no such channel.
+    Unknown,
+    Here(String),
+}
+
+/// Find the channel `key` addresses (`/livetv/dvrs/<dvr>/channels/<channel>`) in the guide. `fresh`: the
+/// guide is the server's answer from this run, not the copy the last one left.
+fn find_channel(key: &str, dvr: Option<&LiveDvr>, channels: &[LiveChannel], fresh: bool) -> ChannelAt {
+    let missing = if fresh { ChannelAt::Unknown } else { ChannelAt::Wait };
+    let Some(asked) = plx_plex::plex::livetv::parse_channel_key(key) else { return ChannelAt::Unknown };
+    if dvr.is_none_or(|d| d.key != asked.dvr) { return missing; }
+    channels.iter().find(|c| c.id == asked.sent).or_else(|| channels.iter().find(|c| c.id == asked.decoded))
+        .map_or(missing, |c| ChannelAt::Here(c.id.clone()))
+}
+
+pub(crate) fn channel_at(key: &str) -> ChannelAt {
+    with(|s| find_channel(key, s.dvr.as_ref(), &s.channels,
+        s.loaded_at != 0 && matches!(s.status, LiveStatus::Ready | LiveStatus::None)))
+}
+
+/// Is a channel on its way: being tuned, or tuned and not yet playing?
+pub(crate) fn tune_in_flight() -> bool {
+    with(|s| s.tuning.is_some() || s.ready.is_some())
+}
+
+/// Amber: tune a channel another device asked for. It takes over from a tune still in flight, where the
+/// guide's own OK is ignored: the later request is the one meant.
+pub(crate) fn tune_asked(channel: String) {
+    if with(|s| s.tuning.as_ref() == Some(&channel)) { return; }
+    cancel_tune();
+    tune(channel);
+}
+
 /// Tune `channel` and, when the server answers with a live session, hand it to the frame loop.
 /// Amber: set when OK on the picture (or on the playing channel) asks for it full screen; `run` takes it.
 static PROMOTE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -432,6 +470,30 @@ mod no_server_tests {
         tick(1_800_000_000, false);
         assert!(!with(|s| s.loading), "a load began with no server to ask, so none will ever begin again");
         assert_eq!(with(|s| s.loaded_at), 0, "the first load is still due once a server is installed");
+    }
+}
+
+#[cfg(test)]
+mod asked_tests {
+    use super::*;
+
+    #[test]
+    fn a_channel_is_found_by_its_id_on_its_own_dvr() {
+        let dvr = LiveDvr { key: "18".into(), epg: "e".into(), mappings: Vec::new() };
+        let ch = |id: &str| LiveChannel { id: id.into(), number: "7".into(), ..Default::default() };
+        let all = [ch("102"), ch("ABC/News"), ch("50%25")];
+        let at = |key: &str| find_channel(key, Some(&dvr), &all, true);
+        assert_eq!(at("/livetv/dvrs/18/channels/102"), ChannelAt::Here("102".into()));
+        assert_eq!(at("/livetv/dvrs/18/channels/ABC%2FNews"), ChannelAt::Here("ABC/News".into()));
+        assert_eq!(at("/livetv/dvrs/18/channels/ABC/News"), ChannelAt::Here("ABC/News".into()), "decoded on the way");
+        assert_eq!(at("/livetv/dvrs/18/channels/50%25"), ChannelAt::Here("50%25".into()), "an id that looks encoded");
+        assert_eq!(at("/livetv/dvrs/18/channels/7"), ChannelAt::Unknown, "its number is not its id");
+        assert_eq!(at("/livetv/dvrs/19/channels/102"), ChannelAt::Unknown, "another DVR's");
+        // the last run's copy can say where a channel is, not that there is none
+        assert_eq!(find_channel("/livetv/dvrs/18/channels/102", Some(&dvr), &all, false), ChannelAt::Here("102".into()));
+        assert_eq!(find_channel("/livetv/dvrs/18/channels/103", Some(&dvr), &all, false), ChannelAt::Wait);
+        assert_eq!(find_channel("/livetv/dvrs/18/channels/102", None, &[], false), ChannelAt::Wait);
+        assert_eq!(find_channel("/livetv/dvrs/18/channels/102", None, &[], true), ChannelAt::Unknown);
     }
 }
 

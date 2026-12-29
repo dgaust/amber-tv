@@ -7075,6 +7075,11 @@ pub fn cur_memory_note(ps: &PlaybackSession) -> bool {
 pub fn cur_rk(ps: &PlaybackSession) -> String {
     ps.cur_rk.clone()
 }
+/// Make `ps` the playback of item `rk`, for a player test whose rig installs a fixed one.
+#[cfg(all(test, feature = "hostsim"))]
+pub(crate) fn set_cur_rk_for_test(ps: &mut PlaybackSession, rk: &str) {
+    ps.cur_rk = rk.to_string();
+}
 /// The playing version's `mediaIndex` — see [`PlaybackSession::cur_media_index`].
 fn cur_media_index(ps: &PlaybackSession) -> usize {
     ps.cur_media_index
@@ -8320,7 +8325,9 @@ pub fn scrobble_stop(
         return;
     }
     let (logical_session, pq, pqi) = (sess(ps), pq_id(ps), pq_item_id(ps));
-    let mark_watched = std::mem::take(&mut ps.finished);
+    // Amber: a live channel is not a library item. The server is told it stopped, and that is all.
+    let live = final_report.as_ref().is_some_and(|(rk, ..)| crate::player::is_live_key(rk));
+    let mark_watched = std::mem::take(&mut ps.finished) && !live;
     let (aud, sub) = (cur_audio_sid(ps), cur_sub_sid(ps)); // the selection this playback reported under
     let tsession = take_active_encoder();
     let session = if tsession.is_empty() {
@@ -8360,7 +8367,7 @@ pub fn scrobble_stop(
     // item, and letting two race would let an older one land last. Normally free — the measured
     // baseline for a finished worker is 0 ms.
     drain_scrobble();
-    let stop_mail = final_report.as_ref().map(|(rk, pos_ms, dur_ms)| {
+    let stop_mail = final_report.as_ref().filter(|_| !live).map(|(rk, pos_ms, dur_ms)| {
         let sid = cur_sid(ps);
         // The item's row in the play queue, fetched when the play began: its watched state is the
         // "before" of this stop. A row that cannot be found reads as watched, so an unknown never

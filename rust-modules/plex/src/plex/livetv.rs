@@ -213,6 +213,37 @@ pub fn playback_session_for(path: &str) -> Option<String> {
     s.iter().rev().find(|(p, _)| p == path).map(|(_, id)| id.clone())
 }
 
+/// Amber: a channel's address on the server, `/livetv/dvrs/<dvr>/channels/<channel>` (what a tune posts to), as a
+/// controller names one to play (`docs/remote-play.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChannelKey {
+    pub dvr: String,
+    /// The channel's segment as it arrived, and percent-decoded: whoever relays it may have decoded it already.
+    pub sent: String,
+    pub decoded: String,
+}
+
+pub fn parse_channel_key(key: &str) -> Option<ChannelKey> {
+    let (dvr, sent) = key.strip_prefix("/livetv/dvrs/")?.split_once("/channels/")?;
+    let plain = |s: &str| !s.is_empty() && s.len() <= 200 && !s.chars().any(char::is_control);
+    if !plain(dvr) || dvr.contains('/') || !plain(sent) { return None; }
+    Some(ChannelKey { dvr: dvr.to_owned(), sent: sent.to_owned(), decoded: dec(sent) })
+}
+
+/// `%41` in a path segment; anything that is not a well-formed escape stays as it is.
+fn dec(x: &str) -> String {
+    let b = x.as_bytes();
+    let hex = |i: usize| b.get(i).and_then(|c| char::from(*c).to_digit(16)).map(|d| d as u8);
+    let (mut out, mut i) = (Vec::with_capacity(b.len()), 0);
+    while i < b.len() {
+        match (b[i], hex(i + 1), hex(i + 2)) {
+            (b'%', Some(hi), Some(lo)) => { out.push(hi * 16 + lo); i += 3; }
+            (c, ..) => { out.push(c); i += 1; }
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| x.to_owned())
+}
+
 fn enc(x: &str) -> String {
     let mut out = String::new();
     for b in x.bytes() {
@@ -459,6 +490,20 @@ mod tests {
         assert_eq!((g[0].title.as_str(), g[0].subtitle.as_str(), g[0].season, g[0].episode), ("Outnumbered", "The Internet", 3, 2));
         assert_eq!((g[0].channel.as_str(), g[0].begins, g[0].ends), ("C2.146", 100, 200));
     }
+    #[test]
+    fn a_channels_key_is_read_encoded_or_not() {
+        let k = parse_channel_key("/livetv/dvrs/18/channels/102").unwrap();
+        assert_eq!((k.dvr.as_str(), k.sent.as_str(), k.decoded.as_str()), ("18", "102", "102"));
+        let k = parse_channel_key("/livetv/dvrs/18/channels/ABC%2FNews%20+1").unwrap();
+        assert_eq!((k.sent.as_str(), k.decoded.as_str()), ("ABC%2FNews%20+1", "ABC/News +1"));
+        assert_eq!(parse_channel_key("/livetv/dvrs/18/channels/ABC/News +1").unwrap().sent, "ABC/News +1");
+        assert_eq!(parse_channel_key("/livetv/dvrs/1/channels/50%").unwrap().decoded, "50%");
+        for bad in ["/livetv/dvrs/18/channels/", "/livetv/dvrs//channels/102", "/livetv/dvrs/1/2/channels/102",
+            "/livetv/sessions/abc", "/library/metadata/102", "102", "/livetv/dvrs/18/channels/a\nb"] {
+            assert_eq!(parse_channel_key(bad), None, "{bad:?}");
+        }
+    }
+
     #[test]
     fn a_tune_answers_with_its_session() {
         let body = br#"{"MediaContainer":{"MediaSubscription":[{"MediaGrabOperation":[{"Metadata":{"key":"/livetv/sessions/abc/def/index.m3u8"}}]}]}}"#;

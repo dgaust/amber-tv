@@ -313,6 +313,7 @@ import math
 import os
 import pathlib
 import queue
+from queue import Empty as QueueEmpty
 import random
 import re
 import socket
@@ -325,6 +326,7 @@ import urllib.parse
 import urllib.request
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from xml.sax.saxutils import quoteattr as xml_quoteattr
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))  # demo_library.qr
 import link_conditioner  # noqa: E402
@@ -3224,6 +3226,12 @@ class MockPms:
         self.subscribers = []
         self.sse_opened = 0
         self.sse_ping_s = 10.0
+        # Remote play: queued command envelopes, who polled for them, and what came back.
+        self.remote_commands = queue.Queue()
+        self.remote_command_id = 0
+        self.remote_hold_s = 20.0
+        self.remote_polls = []
+        self.remote_heard = []
         self.unknown = []
         self.writes = []
         # Set by `serve` after binding the listener; ordinary sign-in advertises only this mock.
@@ -3562,6 +3570,38 @@ class MockPms:
                     sub_q.put(frame)
                 delivered = len(self.subscribers)
             return j({"delivered": delivered})
+        if p == "/player/proxy/poll" and method == "GET":
+            # Amber: remote play. Held like the real server's until `POST /_mock/remote` queues a
+            # command, or answered empty when nothing comes.
+            with self.lock:
+                self.remote_polls.append(headers.get("X-Plex-Client-Identifier", ""))
+            try:
+                xml = self.remote_commands.get(timeout=self.remote_hold_s)
+            except QueueEmpty:
+                xml = '<MediaContainer size="0"/>'
+            return 200, "text/xml", xml.encode()
+        if p in ("/player/proxy/response", "/player/proxy/timeline") and method == "POST":
+            form = urllib.parse.parse_qs(body.decode())
+            kind = p.rsplit("/", 1)[-1]
+            with self.lock:
+                self.remote_heard.append({"kind": kind, "commandID": q.get("commandID"),
+                                          "xml": form.get(kind, [""])[0]})
+            return 200, "text/xml", b""
+        if p == "/_mock/remote":
+            # What a controller would send: `POST {"path": "/player/playback/pause", "params": {...}}`,
+            # in the envelope the real server wraps it in. `GET` lists what the player answered.
+            if method == "GET":
+                with self.lock:
+                    return j({"polls": len(self.remote_polls), "heard": list(self.remote_heard)})
+            req = json.loads(body or b"{}")
+            with self.lock:
+                self.remote_command_id += 1
+                command_id = self.remote_command_id
+            attrs = "".join(' query%s=%s' % (k[0].upper() + k[1:], xml_quoteattr(str(v)))
+                            for k, v in req.get("params", {}).items())
+            self.remote_commands.put('<MediaContainer><Command path=%s commandID="%d" clientIdentifier="mock-controller"'
+                                     ' deviceName="Mock"%s/></MediaContainer>' % (xml_quoteattr(req["path"]), command_id, attrs))
+            return j({"commandID": command_id})
         if p == "/_mock/library":
             # TEST-ONLY library change plus the feed frame the server would send for it:
             # `{"op": "add", "title": "<catalog title>"}` (or `"guid"`) gives the first library movie or
@@ -5045,6 +5085,7 @@ def selftest():
     _selftest_plaintext_only_lan()
     _selftest_section_hubs()
     _selftest_notifications()
+    _selftest_remote()
     _selftest_library_feed()
     _selftest_paging()
     _selftest_link()
@@ -5129,6 +5170,33 @@ def _selftest_notifications():
             assert entry["clientIdentifier"] == "mock-other-client"
         assert pms.lib.items[rk]["viewOffset"] == 123000
         assert pms.sse_opened == 1
+    finally:
+        _teardown(srv)
+
+
+def _selftest_remote():
+    """`POST /_mock/remote` reaches the held `/player/proxy/poll` as one `<Command>`, and what the player
+    posts back is listed; a poll nothing answers comes back empty."""
+    import urllib.request
+
+    srv, pms = serve(0, seed=7)
+    try:
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        pms.remote_hold_s = 0.1
+        with urllib.request.urlopen(base + "/player/proxy/poll?wait=1", timeout=5) as reply:
+            assert b"<Command" not in reply.read()
+        post = urllib.request.Request(base + "/_mock/remote", method="POST", data=json.dumps(
+            {"path": "/player/playback/playMedia", "params": {"key": "/library/metadata/5"}}).encode())
+        with urllib.request.urlopen(post, timeout=5) as reply:
+            assert json.load(reply) == {"commandID": 1}
+        with urllib.request.urlopen(base + "/player/proxy/poll?wait=1", timeout=5) as reply:
+            assert b'queryKey="/library/metadata/5"' in reply.read()
+        answer = urllib.request.Request(base + "/player/proxy/response?commandID=1", method="POST",
+                                        data=b"response=%3Cok%2F%3E")
+        urllib.request.urlopen(answer, timeout=5).close()
+        with urllib.request.urlopen(base + "/_mock/remote", timeout=5) as reply:
+            assert json.load(reply) == {"polls": 2, "heard": [
+                {"kind": "response", "commandID": "1", "xml": "<ok/>"}]}
     finally:
         _teardown(srv)
 

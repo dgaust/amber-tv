@@ -157,6 +157,7 @@ pub(crate) mod sonos;
 pub(crate) mod screensaver;
 mod collections_probe;
 pub(crate) mod content;
+pub(crate) mod companion;
 pub(crate) mod deeplink;
 pub(crate) mod reread;
 pub(crate) mod run;
@@ -346,6 +347,8 @@ pub(crate) struct App {
     /// A title another app asked to open (`deeplink`), until Home is up to hand it to
     /// `menu_play_await`.
     pub(crate) deeplink: deeplink::DeepLink,
+    /// Amber: the household server's line for play commands from Plex's own apps.
+    pub(crate) companion: companion::Remote,
     pub(crate) prev: u32,
     /// A playback exit is owed a re-read of Home's hubs and every library's shelves. Armed by
     /// `exit_player`; spent by `playback_tick` once the stop's `stopped` POST has landed
@@ -568,6 +571,7 @@ fn pre_boot_diagnostics() -> plx_telemetry::telemetry::native::Guard {
     // Last: the worker must observe every boot-time environment/trigger mutation above, while a
     // controlled replay which deliberately skips this preflight keeps the conservative Unknown.
     plx_platform::tv::start_capability_probe();
+    plx_platform::tv::device::start_model_read();
     telemetry_guard
 }
 

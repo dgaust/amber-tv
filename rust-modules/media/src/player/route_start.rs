@@ -1422,6 +1422,7 @@ pub(super) fn begin_teardown(ps: &mut crate::route::PlaybackSession, pa: &mut Pl
                 let dur = facts.duration_ns.unwrap_or(0);
                 crate::player::report::ended(ps, pos, dur);
                 let rk = crate::route::cur_rk(ps);
+                let dur = super::timeline::reported_duration_ns(&rk, pos, dur);
                 final_report = (!rk.is_empty() && dur > 0)
                     .then(|| (rk, pos / 1_000_000, dur / 1_000_000));
             } else if ps.backends().feed
@@ -1430,6 +1431,7 @@ pub(super) fn begin_teardown(ps: &mut crate::route::PlaybackSession, pa: &mut Pl
                 let pos = final_position_ns(ps, feed_seek);
                 crate::player::report::ended(ps, pos, dur);
                 let rk = crate::route::cur_rk(ps);
+                let dur = super::timeline::reported_duration_ns(&rk, pos, dur);
                 final_report = (!rk.is_empty() && dur > 0).then(|| (rk, pos / 1_000_000, dur / 1_000_000));
             }
             crate::route::scrobble_stop(ps, final_report, uri_report_th.take());
@@ -1494,6 +1496,7 @@ pub(super) fn final_report(ps: &mut crate::route::PlaybackSession, for_reload: b
         None
     } else {
         let rk = crate::route::cur_rk(ps);
+        let dur = super::timeline::reported_duration_ns(&rk, pos_ns, dur);
         if !rk.is_empty() && dur > 0 {
             Some((
                 rk,

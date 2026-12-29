@@ -55,6 +55,7 @@ mod transcoder;
 // why subscription state must never become a routing input.
 pub mod serverinfo;
 pub mod livetv; // Amber: the DVR's channels, guide grid and tuning
+pub mod companion; // Amber: play commands a controller sends through the server
 pub mod music; // Amber: music libraries, artists, albums, tracks
 
 // The plex.tv ACCOUNT surface (login/discovery/home-users) — a separate service from the PMS

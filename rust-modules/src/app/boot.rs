@@ -2498,6 +2498,7 @@ pub(crate) unsafe fn construct(
         ptr,
         menu_play_await: None,
         deeplink: Default::default(),
+        companion: Default::default(),
         prev,
         refresh_hubs,
         return_hold: Default::default(),
