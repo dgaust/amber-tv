@@ -3,8 +3,8 @@
 For whoever writes the controller (the Unfolded Circle integration, `uc-intg-plex`). Amber's side of remote
 play is in [remote-play.md](remote-play.md).
 
-Status: works against the test server (`tests/mock_pms.py`). Not yet confirmed: that a real Plex Media Server
-relays this `key` unchanged. Amber logs the key it receives, so the first real command settles it.
+Status: works on a television (webOS 4.10) through a real Plex Media Server, 2026-12-29: the server relayed the
+`key` unchanged, and the channel was tuned and played.
 
 ## The command
 
