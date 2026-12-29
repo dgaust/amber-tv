@@ -134,18 +134,20 @@ pub const VENDOR: &str = "LG";
 /// the account grows two entries spelled identically, and revoking "the one on the TV" is a
 /// coin flip. The device is known by its client identifier, so the entry a television already has takes
 /// the name [`name_of`] gives it rather than a second one appearing.
+///
+/// Amber: the set's model is in it (`Amber (OLED65B9PTA)`), which tells two televisions in one house apart
+/// where a person picks one to play on. The TV answers for it shortly after boot; `LG TV` until then, or
+/// where it does not.
 pub fn device_name() -> &'static str {
-    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    NAME.get_or_init(|| name_of(plx_base::paths::flavour(), &plx_platform::tv::device::device().model))
+    static NAMED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    static UNNAMED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    match plx_platform::tv::device::sold_as() {
+        Some(model) => NAMED.get_or_init(|| name_of(plx_base::paths::flavour(), model)),
+        None => UNNAMED.get_or_init(|| name_of(plx_base::paths::flavour(), "LG TV")),
+    }
 }
 
-/// Amber: `Amber (OLED65C2PSC)`. The set's model tells two televisions in one house apart, which matters
-/// where a person picks one to play on; `LG TV` when the model is unknown or not fit for a header.
-fn name_of(flavour: Option<&str>, model: &str) -> String {
-    let model = model.trim();
-    let fit = !model.is_empty() && model.len() <= 40
-        && model.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b' '));
-    let set = if fit { model } else { "LG TV" };
+fn name_of(flavour: Option<&str>, set: &str) -> String {
     match flavour {
         None => format!("Amber ({set})"),
         Some(f) => format!("Amber {f} ({set})"),
@@ -219,11 +221,8 @@ mod tests {
 
     #[test]
     fn the_device_name_tells_two_televisions_apart() {
-        assert_eq!(super::name_of(None, "OLED65C2PSC"), "Amber (OLED65C2PSC)");
-        assert_eq!(super::name_of(Some("debug"), " 65SM8600PTA "), "Amber debug (65SM8600PTA)");
-        for unknown in ["", "  ", "a\r\nX-Plex-Token: b", "T\u{e9}l\u{e9}"] {
-            assert_eq!(super::name_of(None, unknown), "Amber (LG TV)", "{unknown:?}");
-        }
+        assert_eq!(super::name_of(None, "OLED65B9PTA"), "Amber (OLED65B9PTA)");
+        assert_eq!(super::name_of(Some("debug"), "65SM8600PTA"), "Amber debug (65SM8600PTA)");
     }
 
     /// The name keeps its shape: the app, then the set (whose model the host does not know). A flavoured

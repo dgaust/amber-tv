@@ -570,6 +570,22 @@ pub fn sound_output() -> crate::tv::sound::Reply {
     crate::tv::sound::Reply::NoPlatform
 }
 
+/// Amber: what the set is sold as, as the TV's own service answers it; `tv::device` owns the parse.
+/// Run on a worker, with the same bounds as [`sound_output`].
+#[cfg(all(not(feature = "hostsim"), not(any(test, feature = "test-support"))))]
+pub fn model_name() -> Option<String> {
+    ls2::register()
+        .map_err(ls2::Fail::from)
+        .and_then(|client| client.call("luna://com.webos.service.tv.systemproperty/getSystemInfo",
+            r#"{"keys":["modelName"]}"#, std::time::Duration::from_secs(2)))
+        .ok()
+}
+
+#[cfg(any(feature = "hostsim", test, feature = "test-support"))]
+pub fn model_name() -> Option<String> {
+    None
+}
+
 #[cfg(all(not(feature = "hostsim"), not(any(test, feature = "test-support"))))]
 fn launch_home() -> bool {
     let payload = format!("{{\"id\":\"{HOME_APP_ID}\"}}");

@@ -571,6 +571,7 @@ fn pre_boot_diagnostics() -> plx_telemetry::telemetry::native::Guard {
     // Last: the worker must observe every boot-time environment/trigger mutation above, while a
     // controlled replay which deliberately skips this preflight keeps the conservative Unknown.
     plx_platform::tv::start_capability_probe();
+    plx_platform::tv::device::start_model_read();
     telemetry_guard
 }
 
