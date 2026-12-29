@@ -110,7 +110,9 @@ fn decode(path: &str, params: &Params) -> Request {
                 Some(rk) => act(Action::PlayMedia {
                     machine: param(params, "machineIdentifier").map(str::to_owned),
                     rk,
-                    offset_ms: millis(params, "offset"),
+                    // Plex's phone app sends 0 for a title left half way, so 0 names no position. It costs
+                    // the app's "from the beginning", which sends the same 0.
+                    offset_ms: millis(params, "offset").filter(|ms| *ms > 0),
                     queue: queue(params),
                 }),
                 None => Request::Ignored,
@@ -502,12 +504,13 @@ mod tests {
     }
 
     #[test]
-    fn a_play_without_an_offset_resumes_and_one_at_zero_starts_over() {
+    fn a_play_resumes_unless_it_names_a_position() {
         let play = |extra: &str| one(&format!(
             r#"<MediaContainer><Command path="/player/playback/playMedia" commandID="1" queryKey="/library/metadata/5"{extra}/></MediaContainer>"#)).request;
         let at = |offset_ms| Request::Act(Action::PlayMedia { machine: None, rk: "5".into(), offset_ms, queue: Queue::default() });
         assert_eq!(play(""), at(None));
-        assert_eq!(play(r#" queryOffset="0""#), at(Some(0)));
+        assert_eq!(play(r#" queryOffset="0""#), at(None), "a phone's plain Play sends 0 for a title half watched");
+        assert_eq!(play(r#" queryOffset="61000""#), at(Some(61_000)));
     }
 
     #[test]

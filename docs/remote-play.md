@@ -21,7 +21,8 @@ players in Plex's apps.
 | The two threads | `rust-modules/src/app/adapters/companion.rs` |
 
 A title goes through the same door as a launch link (`docs/launch-links.md`): what is playing ends, Home is
-brought up, and the title plays, from the position the controller named, else where Resume would. Sign-in,
+brought up, and the title plays, from the position the controller named, else where Resume would. A
+position of 0 counts as none: Plex's phone app sends it for a title left half way. Sign-in,
 the profile picker and a menu that is open are never interrupted; the title starts once they are gone. The
 other commands are the player's own requests, the ones the remote's keys ask for.
 
