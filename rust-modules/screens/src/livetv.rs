@@ -765,7 +765,7 @@ impl LiveTvScreen {
     }
 
     /// Amber: the Recordings view - what the server has lined up, day by day, and the rules it comes from.
-    fn draw_recs(&self, p: Painter, active: bool) {
+    fn draw_recs(&self, p: Painter, active: bool, measure: &dyn plx_machine::machine::Measure) {
         if !self.model.note.is_empty() {
             Self::text(p, &self.model.note, LEFT + 420.0, 48.0 + HEAD_SHIFT, theme::size::CAPTION, theme::TEXT_SECONDARY(), 0, 780.0);
         }
@@ -787,7 +787,7 @@ impl LiveTvScreen {
             let title = record::joined(&r.title, &r.detail);
             record::airing(p, Rect::new(LEFT, y, RECS_W, REC_H), self.model.sid, &r.thumb, &title,
                 &record::joined(&if r.begins <= self.now { "Recording now".to_owned() } else { record::clock(r.begins) }, &r.channel), if kind.is_empty() { "Will record" } else { kind },
-                active && !on_rules && i == self.rec_sel);
+                active && !on_rules && i == self.rec_sel, measure);
         }
         Self::text(p, "What you record", RULES_X, RECS_HEAD + if self.model.video { UNDER_BOX } else { 0.0 }, theme::size::BODY, theme::TEXT_PRIMARY(), 1, 600.0);
         for (k, r) in self.rules().enumerate().skip(self.rule_first).take(self.rules_visible()) {
@@ -798,7 +798,7 @@ impl LiveTvScreen {
                 (kind, _) => record::joined(kind_word(kind), &r.detail),
             };
             record::airing(p, self.rule_rect(k - self.rule_first), self.model.sid, &r.thumb, &r.title, &line, "",
-                active && on_rules && k == self.rule_sel);
+                active && on_rules && k == self.rule_sel, measure);
         }
     }
 
@@ -1210,7 +1210,7 @@ impl<H: ContentLike> Screen<H> for LiveTvScreen {
         }
         self.record_stops(f, p, video);
         if self.recs {
-            self.draw_recs(p, holds && !self.tabs);
+            self.draw_recs(p, holds && !self.tabs, f.measure);
             return;
         }
         if !video { self.draw_art(p); }

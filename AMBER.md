@@ -141,9 +141,14 @@ keepalive, the guide snapshot).
   screen shown); the HUD shows what is on next; its title follows the guide every frame.
 - **Start buffering**: a broadcast-tuner channel (by source) holds its start until 10 s are buffered,
   15 s at most, so a pause in the feed does not freeze the picture.
-- **DVR**: client calls to record a show or film and cancel a rule. In the guide, REC (scancode 453,
-  not 416) steps the focused airing through episode, series, off; INFO or a held OK does the same.
-  Guide and Recordings are tabs in the library pages' header row.
+- **DVR**: in the guide, REC (scancode 453, not 416) steps the focused airing through episode, series,
+  off. OK on a programme that is on later (INFO or a held OK on any) opens the **recording page**
+  (`screens::livetv::record`): this episode, the series or the film, with the server's own settings
+  (`/media/subscriptions/template`) under the cards and all of them on a page of their own. It is a
+  view inside the guide's page, not a page: a channel playing in the guide's box ends when another
+  page takes over. A rule is changed with `PUT /media/subscriptions/<id>?prefs[..]=..`, which cannot
+  move it to another library. Guide and Recordings are tabs in the library pages' header row;
+  Recordings lists what is coming up by day beside the rules.
 - **Channel order**: a colour key (wcode 486-489 on the Magic Remote) picks the focused channel up,
   Up/Down place it, OK or the key drops it. Kept in the layout file.
 - **Home rows**: Movies On Now and Shows On Now from the guide, and Recent Channels as square tiles a

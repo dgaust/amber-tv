@@ -542,7 +542,7 @@ impl RecordView {
         }
         let kind = self.kind(model);
         if rule.is_some() {
-            if kind == RecKind::Series { self.draw_airings(p, model, now, LEFT, CARDS_Y + CARD_H + 62.0, CARD_W * 2.0 + CARD_GAP, 3); }
+            if kind == RecKind::Series { self.draw_airings(p, model, now, LEFT, CARDS_Y + CARD_H + 62.0, CARD_W * 2.0 + CARD_GAP, 3, measure); }
             return;
         }
         let head = match kind { RecKind::Series => "Options for the series", RecKind::Film => "Options for this film", _ => "Options for this episode" };
@@ -607,7 +607,7 @@ impl RecordView {
         slot.x
     }
 
-    fn draw_airings(&self, p: Painter, model: &LiveTvModel, now: i64, x: f32, y: f32, w: f32, most: usize) {
+    fn draw_airings(&self, p: Painter, model: &LiveTvModel, now: i64, x: f32, y: f32, w: f32, most: usize, measure: &dyn plx_machine::machine::Measure) {
         text(p, "Coming up", x, y, theme::size::BODY, theme::TEXT_PRIMARY(), 1, w);
         let list = self.airings(model);
         if list.is_empty() {
@@ -617,7 +617,7 @@ impl RecordView {
         for (i, a) in list.iter().take(most).enumerate() {
             let r = Rect::new(x, y + 32.0 + i as f32 * AIR_PITCH, w, AIR_H);
             let when = format!("{}, {}", day(a.begins, now), clock(a.begins));
-            airing(p, r, model.sid, &a.thumb, &a.title, &joined(&when, &a.channel_title), if a.scheduled { "Will record" } else { "" }, false);
+            airing(p, r, model.sid, &a.thumb, &a.title, &joined(&when, &a.channel_title), if a.scheduled { "Will record" } else { "" }, false, measure);
         }
     }
 
@@ -632,7 +632,7 @@ impl RecordView {
         for (i, o) in offers.iter().enumerate() {
             let focused = active && !picking && !self.side && i == self.row;
             let r = row_rect(i);
-            line(p, r, o.name, o.shown(), focused, false);
+            line(p, r, o.name, o.shown(), focused, false, measure);
             if picking && i == self.row { p.rring(r, 12.0, 2.0, theme::with_a(theme::TEXT_PRIMARY(), 0.55)); }
         }
         let (w, down) = (RIGHT - SIDE_X, under_box(model));
@@ -646,14 +646,14 @@ impl RecordView {
             let most = picks(model);
             let first = self.first_value(n, most);
             for (i, (v, label)) in o.choices.iter().enumerate().skip(first).take(most) {
-                line(p, value_rect(i - first, down), label, "", active && i == self.value, *v == o.value);
+                line(p, value_rect(i - first, down), label, "", active && i == self.value, *v == o.value, measure);
             }
             if first + most < n {
                 text(p, &format!("{} more below", n - first - most), SIDE_X, PICK_Y + down + most as f32 * ROW_PITCH + 14.0, theme::size::CAPTION, theme::TEXT_SECONDARY(), 0, w);
             }
             return;
         }
-        if kind == RecKind::Series { self.draw_airings(p, model, now, SIDE_X, LIST_Y + down + 20.0, w, if model.video { 3 } else { 4 }); }
+        if kind == RecKind::Series { self.draw_airings(p, model, now, SIDE_X, LIST_Y + down + 20.0, w, if model.video { 3 } else { 4 }, measure); }
         if ruled {
             let note = if model.note.is_empty() { "Changes are saved as you make them." } else { model.note.as_str() };
             text(p, note, SIDE_X, LIST_Y + 516.0, theme::size::CAPTION, theme::TEXT_SECONDARY(), 0, w);
@@ -725,7 +725,7 @@ fn card(p: Painter, r: Rect, title: &str, sub: &str, records: bool, focused: boo
 }
 
 /// One line of a list: its name at the left, its value (or a tick) at the right.
-fn line(p: Painter, r: Rect, name: &str, value: &str, focused: bool, ticked: bool) {
+fn line(p: Painter, r: Rect, name: &str, value: &str, focused: bool, ticked: bool, measure: &dyn plx_machine::machine::Measure) {
     p.rrect(r, 12.0, 12.0, face(focused));
     let (ink, detail) = inks(focused);
     let cy = r.y + r.h * 0.5;
@@ -735,10 +735,9 @@ fn line(p: Painter, r: Rect, name: &str, value: &str, focused: bool, ticked: boo
         right -= 46.0;
     }
     let left = r.x + 28.0;
-    let shown = plx_gfx::text::elide(value, (r.w - 56.0) * 0.6, theme::size::LABEL, 0, false);
-    if !shown.is_empty() {
-        let w = width(&shown, theme::size::LABEL, 0);
-        text(p, &shown, right - w, cy, theme::size::LABEL, detail, 0, w + 2.0);
+    if !value.is_empty() {
+        let w = width(value, theme::size::LABEL, measure).min((r.w - 56.0) * 0.6);
+        text(p, value, right - w, cy, theme::size::LABEL, detail, 0, w + 2.0);
         right -= w + 24.0;
     }
     text(p, name, left, cy, theme::size::LABEL, ink, i32::from(focused), right - left);
@@ -746,7 +745,7 @@ fn line(p: Painter, r: Rect, name: &str, value: &str, focused: bool, ticked: boo
 
 /// One airing: its picture in its own shape, what it is, when and where, and what will happen to it.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn airing(p: Painter, r: Rect, sid: u16, thumb: &str, title: &str, detail: &str, status: &str, focused: bool) {
+pub(super) fn airing(p: Painter, r: Rect, sid: u16, thumb: &str, title: &str, detail: &str, status: &str, focused: bool, measure: &dyn plx_machine::machine::Measure) {
     p.rrect(r, 12.0, 12.0, face(focused));
     let (ink, sub) = inks(focused);
     let slot = Rect::new(r.x + 14.0, r.y + 10.0, 112.0, r.h - 20.0);
@@ -761,7 +760,7 @@ pub(super) fn airing(p: Painter, r: Rect, sid: u16, thumb: &str, title: &str, de
     let x = slot.x + slot.w + 24.0;
     let mut right = r.x + r.w - 28.0;
     if !status.is_empty() {
-        let w = width(status, theme::size::CAPTION, 0);
+        let w = width(status, theme::size::CAPTION, measure);
         text(p, status, right - w, r.y + r.h * 0.5, theme::size::CAPTION, sub, 0, w + 2.0);
         dot(p, right - w - 30.0, r.y + r.h * 0.5, 18.0, if focused { theme::ACCENT_INK() } else { REC_RED });
         right -= w + 54.0;
@@ -770,8 +769,8 @@ pub(super) fn airing(p: Painter, r: Rect, sid: u16, thumb: &str, title: &str, de
     text(p, detail, x, r.y + 64.0, theme::size::CAPTION, sub, 0, right - x);
 }
 
-fn width(s: &str, sz: i32, bold: i32) -> f32 {
-    std::ffi::CString::new(s).map_or(0.0, |c| plx_gfx::text::text_width(c.as_ptr(), sz, bold))
+fn width(s: &str, sz: i32, measure: &dyn plx_machine::machine::Measure) -> f32 {
+    std::ffi::CString::new(s).map_or(0.0, |c| measure.width(&c, sz, false))
 }
 
 /// The part of a picture that covers `r` without stretching it.
@@ -788,7 +787,7 @@ fn cover(r: Rect, iw: f32, ih: f32) -> [f32; 4] {
 
 /// `s` in at most `most` lines; the last carries the rest, for its drawing to elide.
 fn wrap(s: &str, sz: i32, max_w: f32, most: usize, measure: &dyn plx_machine::machine::Measure) -> Vec<String> {
-    let fits = |t: &str| std::ffi::CString::new(t).map_or(0.0, |c| measure.width(&c, sz, false)) <= max_w;
+    let fits = |t: &str| width(t, sz, measure) <= max_w;
     let mut out: Vec<String> = Vec::new();
     if most == 0 { return out; }
     for word in s.split_whitespace() {
