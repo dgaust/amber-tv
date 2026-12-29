@@ -211,3 +211,42 @@ fn the_results_stay_up_while_the_next_letter_is_looked_up_and_down_waits_for_the
     assert!(!t.where_is().contains("below=Results"), "too short to search for: nothing stands in for an answer: {}", t.where_is());
     plx_plex::plex::reset_servers_for_test();
 }
+
+fn live(rk: &str) -> Shelf {
+    Shelf { epoch: 0, window: Default::default(), kind: Kind::Live, items: vec![Item::Media(plx_data::pms::PmsMovie {
+        rk: rk.into(), title: "Late News".into(), ..Default::default() })] }
+}
+
+#[test]
+fn a_programme_on_later_opens_the_guide_and_back_returns_to_the_results() {
+    let _serial = plx_base::testlock::serial();
+    let mut t = Rig::on_home("search-nav-live");
+    t.choose_search();
+    t.rig.search_run(SearchCmd::SetQuery("news".into()));
+    t.rig.stores.search.publish_shelves_for_test(vec![live("livetv:9@9999999999")]);
+    t.run(4);
+    t.press(Key::Ok);
+    let card = t.d.focus();
+    assert!(t.where_is().contains("zone=Results"), "{}", t.where_is());
+    t.press(Key::Ok);
+    t.run(20);
+    assert!(t.d.top_arg() == Some(&AppArg::LiveTv), "the guide");
+    assert_eq!(crate::app::livetv::take_open_at(), Some(("9".into(), 9_999_999_999)), "told where to open");
+    assert!(!t.in_sidebar());
+    assert!(t.rig.search_result_back(&mut t.d, plx_ui::consts::Key::Back));
+    t.run(6);
+    assert!(t.d.top_arg() == Some(&AppArg::Search));
+    assert_eq!(t.d.focus(), card);
+    assert_eq!(t.rig.stores.search.query(), "news");
+}
+
+#[test]
+fn back_on_a_guide_chosen_from_the_sidebar_is_still_the_guides_own() {
+    let _serial = plx_base::testlock::serial();
+    let mut t = Rig::on_home("search-nav-guide");
+    t.choose_search();
+    super::nav_tab(&mut t.d, &mut t.rig, HomeTab::LiveTv, None, None);
+    t.run(6);
+    assert!(t.d.top_arg() == Some(&AppArg::LiveTv));
+    assert!(!t.rig.search_result_back(&mut t.d, plx_ui::consts::Key::Back), "Search is not under it");
+}

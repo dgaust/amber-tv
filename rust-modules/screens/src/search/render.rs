@@ -27,9 +27,9 @@ pub(super) struct Resources {
     scope_line: Option<CString>,
     recents: Option<plx_data::search::recents::RecentsSnapshot>,
     recent_runs: Vec<CString>,
-    titles: [CString; 6],
-    count_keys: [Option<(Kind, usize)>; 6],
-    counts: [CString; 6],
+    titles: [CString; 10],
+    count_keys: [Option<(Kind, usize)>; 10],
+    counts: [CString; 10],
     owner: CString,
 }
 
@@ -129,8 +129,8 @@ impl Resources {
 ///
 /// Only a row that is all here is counted: a row read in windows holds twelve or twenty-four cards of
 /// however many there are, and that is not a number of results. The top row has none of its own.
-fn count_keys(shelves: &[plx_data::search::Shelf]) -> [Option<(Kind, usize)>; 6] {
-    let mut keys = [None; 6];
+fn count_keys(shelves: &[plx_data::search::Shelf]) -> [Option<(Kind, usize)>; 10] {
+    let mut keys = [None; 10];
     for shelf in shelves.iter().filter(|s| s.kind != Kind::Top && !s.window.before && !s.window.after) {
         keys[layout::ordinal(shelf.kind) as usize] = Some((shelf.kind, shelf.items.len()));
     }
@@ -406,6 +406,9 @@ pub(super) fn empty_pair(area: Rect, header_h: f32, statement_h: f32) -> (f32, f
 /// already a thumb-less collection row by the time it lands (`search::CollectionHit::from_tag`).
 pub(super) fn tile_art(kind: Kind, item: &Item) -> Art<'_> {
     match (kind, item) {
+        (Kind::Artist, Item::Media(media)) => Art::Person { sid: media.sid.raw(), key: &media.thumb, res: (300, 300) },
+        (_, Item::Media(media)) if plx_data::search::music_key(&media.rk).is_some() =>
+            Art::Thumb { sid: media.sid.raw(), key: &media.thumb, res: if kind == Kind::Top { (250, 375) } else { (300, 300) } },
         (Kind::Episode, Item::Media(media)) => Art::Still(Some(tile_facts::of(media))),
         (_, Item::Media(media)) => Art::Poster(Some(tile_facts::of(media))),
         (_, Item::Collection(hit)) => Art::Poster(Some(tile_facts::of(&hit.item))),

@@ -180,6 +180,10 @@
     "many": "{count} общих источников",
     "other": "{count} общего источника"
   },
+  "browse.search.live": "Прямой эфир",
+  "browse.search.artists": "Исполнители",
+  "browse.search.albums": "Альбомы",
+  "browse.search.songs": "Песни",
   "browse.search.top": "Лучшие результаты",
   "browse.search.searching": "Поиск: {sources}",
   "browse.search.unreachable": "Недоступно: {sources}",

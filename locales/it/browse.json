@@ -170,6 +170,10 @@
     "many": "{count} sorgenti condivise",
     "other": "{count} sorgenti condivise"
   },
+  "browse.search.live": "TV in diretta",
+  "browse.search.artists": "Artisti",
+  "browse.search.albums": "Album",
+  "browse.search.songs": "Brani",
   "browse.search.top": "Risultati migliori",
   "browse.search.searching": "Ricerca in {sources}",
   "browse.search.unreachable": "Impossibile raggiungere {sources}",

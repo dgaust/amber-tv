@@ -15,7 +15,7 @@ const MAX: usize = 10;
 const DEPTH: usize = super::LIMIT as usize;
 
 /// `text`, lowercased, accents folded, as words of letters and digits.
-fn words(text: &str) -> Vec<String> {
+pub(super) fn words(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut open = false;
     for c in text.chars().flat_map(char::to_lowercase) {
@@ -36,7 +36,7 @@ fn article(word: &str) -> bool { matches!(word, "the" | "a" | "an") }
 /// How well `name` answers `query`, best first; `None` when the name does not match at all (the
 /// server found it by something else). 0 is the name itself, 1 a name that starts with it, 2 one with
 /// a later word starting with it, 3 one holding every typed word in any order.
-fn score(query: &[String], name: &str) -> Option<u8> {
+pub(super) fn score(query: &[String], name: &str) -> Option<u8> {
     let name = words(name);
     if query.is_empty() || name.is_empty() { return None; }
     let typed = query.concat();
@@ -49,14 +49,14 @@ fn score(query: &[String], name: &str) -> Option<u8> {
     query.iter().all(|word| name.iter().any(|n| n.starts_with(word.as_str()))).then_some(3)
 }
 
-/// People in the row. A library knows thousands of cast members, so two letters match dozens of them
-/// and they crowded out every film; the Cast & Crew shelf has them all.
-const PEOPLE: usize = 3;
+/// Cards of any one kind but films and shows. A library knows thousands of cast members and songs, so two
+/// letters match dozens of them and they crowded out every film; their own shelves have them all.
+const EACH: usize = 3;
 
-/// Between equal matches a film or a show comes first, then a person or a collection, then one episode of
-/// something.
+/// Between equal matches a film or a show comes first, then a person, a collection, an artist, an album or
+/// what is on Live TV, then one episode or song.
 fn class(kind: Kind) -> u8 {
-    match kind { Kind::Movie | Kind::Show => 0, Kind::Episode => 2, _ => 1 }
+    match kind { Kind::Movie | Kind::Show => 0, Kind::Episode | Kind::Track => 2, _ => 1 }
 }
 
 /// The row for `query` over `shelves`, or `None` when it has nothing to add.
@@ -69,11 +69,10 @@ pub(super) fn shelf(query: &str, shelves: &[Shelf]) -> Option<Shelf> {
         }
     }
     found.sort_unstable();
-    let mut people = 0;
+    let mut taken = vec![0; shelves.len()];
     found.retain(|(_, _, _, row)| {
-        let person = shelves[*row].kind == Kind::Person;
-        people += usize::from(person);
-        !person || people <= PEOPLE
+        taken[*row] += 1;
+        taken[*row] <= EACH || matches!(shelves[*row].kind, Kind::Movie | Kind::Show)
     });
     found.truncate(MAX);
     // the start of the first shelf, in its own order: the shelf already says it

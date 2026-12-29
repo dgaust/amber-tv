@@ -170,6 +170,10 @@
     "many": "{count} fuentes compartidas",
     "other": "{count} fuentes compartidas"
   },
+  "browse.search.live": "TV en directo",
+  "browse.search.artists": "Artistas",
+  "browse.search.albums": "Álbumes",
+  "browse.search.songs": "Canciones",
   "browse.search.top": "Mejores resultados",
   "browse.search.searching": "Buscando en {sources}",
   "browse.search.unreachable": "No se puede conectar con {sources}",

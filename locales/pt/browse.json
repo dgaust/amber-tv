@@ -170,6 +170,10 @@
     "many": "{count} de origens partilhadas",
     "other": "{count} origens partilhadas"
   },
+  "browse.search.live": "TV ao vivo",
+  "browse.search.artists": "Artistas",
+  "browse.search.albums": "Álbuns",
+  "browse.search.songs": "Músicas",
   "browse.search.top": "Melhores resultados",
   "browse.search.searching": "A pesquisar em {sources}",
   "browse.search.unreachable": "{sources} inacessível",

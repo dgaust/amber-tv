@@ -126,12 +126,15 @@ pub const MIN_QUERY: usize = 2;
 
 /// The typed shelves, in the order they are drawn — **fixed**, never the server's ranking.
 /// `ui_kits/tv-app/SearchScreen.jsx`: "Results are ranked inside a shelf, never across them."
-pub const KINDS: [Kind; 5] = [
+pub const KINDS: [Kind; 8] = [
     Kind::Movie,
     Kind::Show,
     Kind::Episode,
     Kind::Person,
     Kind::Collection,
+    Kind::Artist,
+    Kind::Album,
+    Kind::Track,
 ];
 
 /// How many shelves there are — the index space every per-source projection is keyed by.
@@ -150,6 +153,12 @@ pub enum Kind {
     /// The best matches by name out of every other kind ([`top`]). Never asked of a server and never
     /// paged, so it is not one of [`KINDS`].
     Top,
+    /// What is on Live TV now or in the hours the guide holds. The application answers it from the guide
+    /// it keeps ([`SearchState::live`]), so it is not one of [`KINDS`] either.
+    Live,
+    Artist,
+    Album,
+    Track,
 }
 
 impl Kind {
@@ -162,6 +171,10 @@ impl Kind {
             Kind::Person => plx_platform::i18n::msg::browse_detail_cast(),
             Kind::Collection => plx_platform::i18n::msg::browse_kind_collections(),
             Kind::Top => plx_platform::i18n::msg::browse_search_top(),
+            Kind::Live => plx_platform::i18n::msg::browse_search_live(),
+            Kind::Artist => plx_platform::i18n::msg::browse_search_artists(),
+            Kind::Album => plx_platform::i18n::msg::browse_search_albums(),
+            Kind::Track => plx_platform::i18n::msg::browse_search_songs(),
         }
     }
     /// The count read-out beside it — how many RESULTS are on this shelf, as one complete
@@ -184,7 +197,10 @@ impl Kind {
             Kind::Episode => &["episode"],
             Kind::Person => &["actor", "director"],
             Kind::Collection => &["collection"],
-            Kind::Top => &[],
+            Kind::Top | Kind::Live => &[],
+            Kind::Artist => &["artist"],
+            Kind::Album => &["album"],
+            Kind::Track => &["track"],
         }
     }
 }
@@ -844,6 +860,8 @@ pub struct SearchState {
     query: Option<Arc<str>>,
     shelves: Option<Arc<Vec<Shelf>>>,
     state: State,
+    /// The guide's answer to the query, handed in by the application ([`Kind::Live`]).
+    live_tv: Vec<PmsMovie>,
 
     /// The CONTENT epoch — bumped by every query change and every reset. Read by the screen to
     /// notice that the shelves under it have been replaced, including by something the screen did
@@ -917,6 +935,7 @@ impl Default for SearchState {
             query: None,
             shelves: None,
             state: State::Idle,
+            live_tv: Vec::new(),
             gen: 0,
             visible: 0,
             clients: ClientKeys::default(),
@@ -1145,6 +1164,7 @@ fn set_query_with_directory(
             None => supersede(state, adapter),
         }
         state.shelves = None;
+        state.live_tv.clear();
         state.state = if real_query { State::Searching } else { State::Idle };
         // …and the debounce restarts with it: the fetch is owed to the LAST keystroke, not to
         // the first one of the burst.
@@ -1509,8 +1529,17 @@ fn rebuild(state: &mut SearchState) {
     let epochs: [u32; NKIND] = std::array::from_fn(|k| state.wins[k].committed);
     let mut shelves = merge_refs(&sources, &favs(state), &los, &epochs);
     // The best matches by name, off the rows' first windows: paging a row does not move them.
-    let best = if los.iter().all(|lo| *lo == 0) { top::shelf(state.query(), &shelves) }
-        else { top::shelf(state.query(), &merge_refs(&sources, &favs(state), &[0; NKIND], &epochs)) };
+    let firsts = los.iter().any(|lo| *lo != 0).then(|| merge_refs(&sources, &favs(state), &[0; NKIND], &epochs));
+    // The Music page plays from the server the app is on, so another server's music has nowhere to open.
+    let here = state.clients.current();
+    for shelf in &mut shelves {
+        if matches!(shelf.kind, Kind::Artist | Kind::Album | Kind::Track) { shelf.items.retain(|it| it.sid() == here); }
+    }
+    shelves.retain(|shelf| !shelf.items.is_empty());
+    let live = live_shelf(&state.live_tv);
+    let at = shelves.iter().position(|s| !matches!(s.kind, Kind::Movie | Kind::Show | Kind::Episode)).unwrap_or(shelves.len());
+    shelves.splice(at..at, live);
+    let best = top::shelf(state.query(), firsts.as_deref().map(|f| with_live(f, &state.live_tv)).as_deref().unwrap_or(&shelves));
     shelves.splice(0..0, best);
     let items: usize = shelves.iter().map(|s| s.items.len()).sum();
     plx_base::eventlog::log(&format!(
@@ -1520,6 +1549,15 @@ fn rebuild(state: &mut SearchState) {
         items
     ));
     state.shelves = Some(Arc::new(shelves));
+}
+
+fn live_shelf(cards: &[PmsMovie]) -> Option<Shelf> {
+    (!cards.is_empty()).then(|| Shelf { kind: Kind::Live, items: cards.iter().cloned().map(Item::Media).collect(),
+        window: Window::default(), epoch: 0 })
+}
+
+fn with_live(shelves: &[Shelf], cards: &[PmsMovie]) -> Vec<Shelf> {
+    shelves.iter().cloned().chain(live_shelf(cards)).collect()
 }
 
 /// The merged result set: [`KINDS`] order, empty shelves omitted, sources taken **round robin** so
@@ -2000,7 +2038,9 @@ fn project(
         for m in &hub.metadata {
             // `includeCollections=1` puts the collection hub's rows HERE, as full rows
             // ([`CollectionHit`]); every other type is the ordinary card.
-            out[k].push(if m.kind == "collection" {
+            out[k].push(if let Some(card) = music_card(m, sid) {
+                Item::Media(card)
+            } else if m.kind == "collection" {
                 Item::Collection(CollectionHit::from_row(m, sid))
             } else {
                 Item::Media(parse_item(m, sid))
@@ -2046,6 +2086,47 @@ fn project(
     out
 }
 
+/// How well `name` answers `query` (0 best), by the rule the Top results row uses; `None` when it does not.
+pub fn name_match(query: &str, name: &str) -> Option<u8> { top::score(&top::words(query), name) }
+
+/// What a card with a [`crate::pms::MUSIC_KEY_PREFIX`] key opens.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MusicKey { Artist, Album, Track }
+
+/// An artist, album or song as a card: the key says which and carries the rating key, `show_title` the
+/// artist, and `show_rk` and `summary` the key and name of the album a song is on. `None` for anything that is not music.
+fn music_card(m: &plx_plex::plex::Metadata, sid: ServerId) -> Option<PmsMovie> {
+    if m.rating_key.is_empty() || !matches!(m.kind.as_str(), "artist" | "album" | "track") { return None; }
+    let first = |all: &[&String]| all.iter().find(|s| !s.is_empty()).map_or_else(String::new, |s| (*s).clone());
+    Some(PmsMovie {
+        sid,
+        sec: m.library_section_id,
+        rk: format!("{}{}:{}", crate::pms::MUSIC_KEY_PREFIX, m.kind, m.rating_key),
+        title: m.title.clone(),
+        year: m.year as std::os::raw::c_int,
+        dur_ns: m.duration * 1_000_000,
+        // a song has no picture of its own: its album's, else its artist's
+        thumb: first(&[&m.thumb, &m.parent_thumb, &m.grandparent_thumb]),
+        show_title: if m.kind == "track" { m.grandparent_title.clone() } else { m.parent_title.clone() },
+        show_rk: m.parent_rating_key.clone(),
+        summary: if m.kind == "track" { m.parent_title.clone() } else { String::new() },
+        ..Default::default()
+    })
+}
+
+/// The kind and rating key of a music card's key.
+pub fn music_key(rk: &str) -> Option<(MusicKey, &str)> {
+    let (kind, rk) = rk.strip_prefix(crate::pms::MUSIC_KEY_PREFIX)?.split_once(':')?;
+    let kind = match kind { "artist" => MusicKey::Artist, "album" => MusicKey::Album, "track" => MusicKey::Track, _ => return None };
+    (!rk.is_empty()).then_some((kind, rk))
+}
+
+/// Is `rk` a card of the application's own (a channel, a piece of music), not an item of the server's that a
+/// read of the server could answer about?
+pub fn is_app_key(rk: &str) -> bool {
+    rk.starts_with(crate::pms::MUSIC_KEY_PREFIX) || rk.starts_with(crate::pms::LIVE_KEY_PREFIX)
+}
+
 /// Are these two rows the same tag? `tagKey` is plex.tv's and global; `id` is server-local and
 /// dense from 1, so it may only be compared **within one server** — two servers' id 921 are two
 /// different people, and folding on it across sources would merge strangers.
@@ -2061,8 +2142,8 @@ fn same_tag(a: &TagHit, b: &TagHit) -> bool {
     a.sid == b.sid && !a.id.is_empty() && a.id == b.id && a.name == b.name
 }
 
-/// Which shelf a hub feeds, or `None` for one this screen does not draw (`album`, `artist`,
-/// `track`, `playlist`, `tag`, …).
+/// Which shelf a hub feeds, or `None` for one this screen does not draw (`playlist`, `photo`,
+/// `tag`, …).
 ///
 /// Matched on `hubIdentifier` — the stable, locale-independent name — with `type` as a fallback:
 /// on `/hubs/search` this server sets both to the same slug (as does `plex-openapi.json`'s own
@@ -2188,6 +2269,15 @@ fn run_with_optional_directory(
         SearchCmd::ApplyView { at, edit } => apply_view(state, &at, edit),
         SearchCmd::Page { kind, before, seen } => page(state, kind, before, seen),
         SearchCmd::PageCancel { kind, seen } => cancel_page(state, kind, seen),
+        SearchCmd::SetLive(crate::stores::search::LiveCards(cards)) => {
+            if state.live_tv == cards { return false; }
+            state.live_tv = cards;
+            // it joins an answer that is up, or stands alone once the servers have had their say; it does not
+            // go up ahead of them, to be pushed down the page a moment later
+            let answered = state.shelves.is_some() || matches!(state.state, State::Ready | State::Failed);
+            if answered { rebuild(state); }
+            answered
+        }
     }
 }
 

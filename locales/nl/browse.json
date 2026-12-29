@@ -160,6 +160,10 @@
     "one": "{count} gedeelde bron",
     "other": "{count} gedeelde bronnen"
   },
+  "browse.search.live": "Live-tv",
+  "browse.search.artists": "Artiesten",
+  "browse.search.albums": "Albums",
+  "browse.search.songs": "Nummers",
   "browse.search.top": "Beste resultaten",
   "browse.search.searching": "Zoeken in {sources}",
   "browse.search.unreachable": "{sources} onbereikbaar",

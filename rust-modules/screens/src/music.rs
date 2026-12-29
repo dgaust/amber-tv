@@ -106,6 +106,9 @@ pub struct MusicModel {
     pub open_now_playing: bool,
     /// Another page asked for this album (a card on Home).
     pub open_album: Option<MusicItem>,
+    /// Search asked for this artist, album or song: the page opens on it and holds nothing behind it, so BACK
+    /// returns to the results. A song plays, in its album.
+    pub open: Option<MusicItem>,
 }
 
 /// What the page asks of the application.
@@ -218,6 +221,8 @@ pub struct MusicScreen {
     stars: i32,
     asked: Vec<String>,
     want_play: Option<(String, bool)>,
+    /// The song the page was opened on, played when its album's tracks arrive.
+    want_track: Option<String>,
     /// The viewer opened a list from here; the first time its data arrives the cursor is reset.
     fresh: bool,
     /// Speakers: Left / Right change the volume of the row under the cursor (Right starts it; OK or Back ends it).
@@ -253,10 +258,16 @@ impl MusicScreen {
             stars: 0,
             asked: Vec::new(),
             want_play: None,
+            want_track: None,
             fresh: true,
             adjust: false,
             lyrics_on: false,
         }
+    }
+
+    /// Is BACK about to leave the page, not step back inside it?
+    pub fn at_its_first_view(&self) -> bool {
+        self.stack.is_empty() && !self.tabs && !self.adjust
     }
 
     pub fn wants_model(&self) -> bool {
@@ -271,6 +282,7 @@ impl MusicScreen {
         }
         let open = model.open_now_playing && model.now.is_some() && self.view != View::NowPlaying;
         let album = model.open_album.clone();
+        let found = model.open.clone();
         // Amber: another server or library (or one that has just come back): its lists are asked for afresh
         if model.sid != self.model.sid || model.section_title != self.model.section_title || model.status != self.model.status {
             self.asked.clear();
@@ -280,6 +292,20 @@ impl MusicScreen {
             self.stack.clear();
             self.view = View::Home;
             self.push(View::NowPlaying);
+        } else if let Some(item) = found {
+            self.stack.clear();
+            self.cur = 0;
+            self.first = 0;
+            self.tabs = false;
+            self.fresh = true;
+            self.rest_scroll();
+            self.want_track = (item.kind == MusicKind::Track).then(|| item.rk.clone());
+            self.view = match item.kind {
+                MusicKind::Artist => View::Artist(item),
+                MusicKind::Track => View::Album(MusicItem { kind: MusicKind::Album, rk: item.parent_rk.clone(), title: item.parent_title.clone(),
+                    parent_title: item.grandparent_title.clone(), thumb: item.cover().to_owned(), ..Default::default() }),
+                _ => View::Album(item),
+            };
         } else if let Some(a) = album {
             self.stack.clear();
             self.view = View::Home;
@@ -1603,6 +1629,19 @@ impl<H: ContentLike> Machine<H> for MusicScreen {
                         self.want_play = None;
                         Self::out(fx, MusicOut::Play { items, start: 0, shuffle });
                         self.push(View::NowPlaying);
+                    }
+                }
+                // the song Search opened: its album has arrived
+                if let Some(rk) = self.want_track.clone() {
+                    if let Some(l) = self.key().and_then(|k| self.model.lists.get(&k)).filter(|l| l.loaded) {
+                        self.want_track = None;
+                        if let Some(start) = l.items.iter().position(|t| t.rk == rk) {
+                            let items = l.items.clone();
+                            self.fresh = false;
+                            self.cur = start + 2;
+                            Self::out(fx, MusicOut::Play { items, start, shuffle: false });
+                            self.push(View::NowPlaying);
+                        }
                     }
                 }
                 Handled::No

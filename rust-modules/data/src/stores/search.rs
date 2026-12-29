@@ -12,6 +12,14 @@ use std::sync::Arc;
 
 pub use crate::search::view::SearchSnapshot;
 
+/// The guide's cards. Printed as a count: what someone looked for on TV is not for a log.
+#[derive(Clone)]
+pub struct LiveCards(pub Vec<crate::pms::PmsMovie>);
+
+impl std::fmt::Debug for LiveCards {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "LiveCards({})", self.0.len()) }
+}
+
 #[derive(Clone, Debug)]
 pub enum SearchCmd {
     /// The field's text; a change of the TRIMMED terms supersedes the answer and restarts the
@@ -39,6 +47,8 @@ pub enum SearchCmd {
     /// window moving now would take the card it stands on out of it. `seen` is the window start the
     /// slide was asked from; a slide that has since landed makes this a no-op.
     PageCancel { kind: crate::search::Kind, seen: usize },
+    /// The guide's answer to the query: what is on Live TV now or soon.
+    SetLive(LiveCards),
 }
 
 /// One Search owner: logical state, the worker adapter all current fetches capture, and notice.
@@ -102,13 +112,14 @@ impl SearchStore {
         let mut keys = super::HeldKeys::new();
         for item in self.state.shelves().iter().flat_map(|shelf| shelf.items.iter()) {
             if let crate::search::Item::Media(m) = item {
+                // a channel or an album is no item the server's read-back could answer about
+                if crate::search::is_app_key(&m.rk) { continue; }
                 super::push_held(&mut keys, m.sid, &m.rk);
             }
         }
         keys
     }
 
-    #[cfg(any(test, feature = "test-support"))]
     pub fn query(&self) -> &str {
         self.state.query()
     }

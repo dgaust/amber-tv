@@ -4018,8 +4018,15 @@ class MockPms:
             return j(self.container(SearchResult=page, **extra))
         if p == "/hubs/search":
             lim = q.get("limit", "")
-            return j(self.container(Hub=lib.search(q.get("query", ""), int(lim) if lim.isdigit() else 3,
-                                                   include_collections=q.get("includeCollections") == "1")))
+            hubs = lib.search(q.get("query", ""), int(lim) if lim.isdigit() else 3,
+                              include_collections=q.get("includeCollections") == "1")
+            # Amber: with MOCK_MUSIC=1 the music hubs answer too, as PMS 1.43.5's do
+            if os.environ.get("MOCK_MUSIC"):
+                hits = search_matcher(q.get("query", ""))
+                for kind, rows in zip(("artist", "album", "track"), self._music_items()):
+                    rows = [dict(r, librarySectionID=90) for r in rows if hits(r["title"])][:int(lim) if lim.isdigit() else 3]
+                    hubs.append({"title": kind, "type": kind, "hubIdentifier": kind, "size": len(rows), "Metadata": rows})
+            return j(self.container(Hub=hubs))
         if p == "/photo/:/transcode" and (hit := self.cw_art_photo(q, lib)) is not None:
             return hit
         if p == "/photo/:/transcode" and catalog:

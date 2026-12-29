@@ -633,6 +633,102 @@ mod airing_descriptor_tests {
     }
 }
 
+/// The programme the guide should open on, until its page takes it.
+static OPEN_AT: Mutex<Option<(String, i64)>> = Mutex::new(None);
+pub(crate) fn open_at(channel: String, begins: i64) {
+    if let Ok(mut o) = OPEN_AT.lock() { *o = Some((channel, begins)); }
+}
+pub(crate) fn take_open_at() -> Option<(String, i64)> { OPEN_AT.lock().ok().and_then(|mut o| o.take()) }
+
+/// When the guide last changed: with the minute, what [`search`] answers from.
+pub(crate) fn loaded_at() -> i64 { with(|s| s.loaded_at) }
+
+/// What the guide holds for `query`: on now, or beginning in the hours it covers.
+pub(crate) fn search(query: &str, now: i64) -> Vec<plx_data::pms::PmsMovie> {
+    let sid = plx_plex::plex::current_server();
+    let clock = |at: i64| plx_platform::i18n::local_clock_time(at)
+        .and_then(|hm| plx_platform::i18n::current().time_of_day(hm)).map(|t| t.replace('\u{202f}', " ")).unwrap_or_default();
+    with(|s| find(query, &s.channels, &s.grid, now)).into_iter().map(|(c, p)| {
+        let on = p.begins <= now;
+        let when = if on { plx_ui::fmt::time_left((p.ends - now) * 1000) } else { clock(p.begins) };
+        plx_data::pms::PmsMovie {
+            sid,
+            rk: format!("{}{}@{}", plx_data::pms::LIVE_KEY_PREFIX, c.id, p.begins),
+            title: if p.subtitle.is_empty() { p.title.clone() } else { format!("{} \u{b7} {}", p.title, p.subtitle) },
+            // the card's second line: where, and when
+            show_title: [c.title.as_str(), when.as_str()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" \u{b7} "),
+            thumb: if p.thumb.is_empty() { c.thumb.clone() } else { p.thumb },
+            art: p.art,
+            dur_ns: (p.ends - p.begins) * 1_000_000_000,
+            resume_ms: if on { (now - p.begins) * 1000 } else { 0 },
+            ..Default::default()
+        }
+    }).collect()
+}
+
+/// The channel and beginning a [`search`] card's key names.
+pub(crate) fn search_key(rk: &str) -> Option<(&str, i64)> {
+    let (channel, begins) = rk.strip_prefix(plx_data::pms::LIVE_KEY_PREFIX)?.rsplit_once('@')?;
+    Some((channel, begins.parse().ok()?))
+}
+
+/// Pure: the airings that answer `query`, best match first and then soonest. A programme answers by its own name,
+/// its episode's, or, while it is on, its channel's. One that is on a channel again and again is named once there,
+/// the next time it is on.
+fn find(query: &str, channels: &[LiveChannel], grid: &[LiveProgramme], now: i64) -> Vec<(LiveChannel, LiveProgramme)> {
+    const MOST: usize = 12;
+    let name = |text: &str| plx_data::search::name_match(query, text);
+    let channel_hits: Vec<Option<u8>> = channels.iter().map(|c| name(&c.title)).collect();
+    let mut found: Vec<(u8, i64, usize, &LiveProgramme)> = grid.iter().filter(|p| p.ends > now).filter_map(|p| {
+        let at = channels.iter().position(|c| c.id == p.channel)?;
+        let by_channel = channel_hits[at].filter(|_| p.begins <= now);
+        let score = [name(&p.title), name(&p.subtitle), by_channel].into_iter().flatten().min()?;
+        Some((score, p.begins, at, p))
+    }).collect();
+    found.sort_by_key(|(score, begins, at, _)| (*score, *begins, *at));
+    let mut seen: Vec<(usize, &str)> = Vec::new();
+    found.retain(|(_, _, at, p)| {
+        let key = (*at, p.title.as_str());
+        let new = !seen.contains(&key);
+        if new { seen.push(key); }
+        new
+    });
+    found.truncate(MOST);
+    found.into_iter().map(|(_, _, at, p)| (channels[at].clone(), p.clone())).collect()
+}
+
+#[cfg(test)]
+mod search_tests {
+    use super::*;
+    fn channel(id: &str, title: &str) -> LiveChannel { LiveChannel { id: id.into(), title: title.into(), ..Default::default() } }
+    fn airing(channel: &str, title: &str, sub: &str, begins: i64) -> LiveProgramme {
+        LiveProgramme { channel: channel.into(), title: title.into(), subtitle: sub.into(), begins, ends: begins + 30, ..Default::default() }
+    }
+    fn names(query: &str, now: i64) -> Vec<String> {
+        let channels = [channel("a", "Nine"), channel("b", "7mate")];
+        let grid = [airing("a", "Nine News", "", 0), airing("a", "The Simpsons", "Bart Sells His Soul", 30), airing("a", "The Simpsons", "Homer Goes", 60),
+            airing("b", "The Simpsons", "Bart Gets an F", 0), airing("b", "Late News", "", 60), airing("gone", "The Simpsons", "", 0)];
+        find(query, &channels, &grid, now).into_iter().map(|(c, p)| format!("{}@{}:{}", p.title, c.title, p.begins)).collect()
+    }
+    #[test]
+    fn a_programme_is_found_on_every_channel_once_the_next_time_it_is_on() {
+        assert_eq!(names("simpsons", 10), ["The Simpsons@7mate:0", "The Simpsons@Nine:30"]);
+        assert_eq!(names("simpsons", 40), ["The Simpsons@Nine:30"], "what has finished is no answer");
+    }
+    #[test]
+    fn a_channel_answers_with_what_is_on_it_now_and_an_episode_by_its_own_name() {
+        assert_eq!(names("7mate", 10), ["The Simpsons@7mate:0"]);
+        assert_eq!(names("homer goes", 10), ["The Simpsons@Nine:60"]);
+        assert_eq!(names("news", 10), ["Nine News@Nine:0", "Late News@7mate:60"]);
+        assert!(names("zz", 10).is_empty());
+    }
+    #[test]
+    fn a_cards_key_names_its_channel_and_beginning() {
+        assert_eq!(search_key("livetv:C32.197.ersatztv.org@1700000000"), Some(("C32.197.ersatztv.org", 1_700_000_000)));
+        assert_eq!(search_key("livetv:9"), None);
+    }
+}
+
 /// Amber: what is airing now on each channel, as Home's "On Now" row (`plx_data::pms::set_live_row`).
 /// Called every frame; the data layer ignores a list equal to the one it holds.
 pub(crate) fn publish_on_now(now: i64) {

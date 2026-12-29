@@ -180,6 +180,10 @@
     "many": "{count} агульных крыніц",
     "other": "{count} агульнай крыніцы"
   },
+  "browse.search.live": "Жывое тэлебачанне",
+  "browse.search.artists": "Выканаўцы",
+  "browse.search.albums": "Альбомы",
+  "browse.search.songs": "Песні",
   "browse.search.top": "Найлепшыя вынікі",
   "browse.search.searching": "Пошук: {sources}",
   "browse.search.unreachable": "Недаступныя: {sources}",

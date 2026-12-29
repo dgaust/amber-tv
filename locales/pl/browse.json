@@ -180,6 +180,10 @@
     "many": "{count} udostępnionych źródeł",
     "other": "{count} udostępnionego źródła"
   },
+  "browse.search.live": "Telewizja na żywo",
+  "browse.search.artists": "Wykonawcy",
+  "browse.search.albums": "Albumy",
+  "browse.search.songs": "Utwory",
   "browse.search.top": "Najlepsze wyniki",
   "browse.search.searching": "Wyszukiwanie: {sources}",
   "browse.search.unreachable": "Niedostępne: {sources}",

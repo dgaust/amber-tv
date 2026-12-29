@@ -170,6 +170,10 @@
     "many": "{count} fonts compartides",
     "other": "{count} fonts compartides"
   },
+  "browse.search.live": "TV en directe",
+  "browse.search.artists": "Artistes",
+  "browse.search.albums": "Àlbums",
+  "browse.search.songs": "Cançons",
   "browse.search.top": "Millors resultats",
   "browse.search.searching": "Cercant a {sources}",
   "browse.search.unreachable": "No es pot connectar amb {sources}",

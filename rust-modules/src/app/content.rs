@@ -822,6 +822,37 @@ fn search_target(item: &plx_data::search::Item, request: &plx_screens::registry:
     }
 }
 
+/// A result that is the application's own: a channel, a programme, or a piece of music. A page it opens is put over
+/// Search, so BACK returns to the results (`Bridge::search_result_back`).
+fn open_app_card(pages: &mut plx_ui::dispatch::Dispatcher<bridge::AppHost>, card: &plx_data::pms::PmsMovie,
+    ret: ReturnState<u32, PageMemory>) -> plx_machine::machine::AppCommandOutcome {
+    use plx_data::search::MusicKey;
+    use plx_machine::machine::AppCommandOutcome;
+    use plx_plex::plex::music::{MusicItem, MusicKind};
+    // PLAY on the card asks for the same thing
+    let _ = plx_ui::dispatch::take_play_hold();
+    if let Some((kind, rk)) = plx_data::search::music_key(&card.rk) {
+        if !crate::app::music::available() { return AppCommandOutcome::Refused; }
+        let item = MusicItem { rk: rk.to_owned(), title: card.title.clone(), thumb: card.thumb.clone(), year: card.year, ..Default::default() };
+        crate::app::music::open(match kind {
+            MusicKey::Artist => MusicItem { kind: MusicKind::Artist, ..item },
+            MusicKey::Album => MusicItem { kind: MusicKind::Album, parent_title: card.show_title.clone(), parent_rk: card.show_rk.clone(), ..item },
+            MusicKey::Track => MusicItem { kind: MusicKind::Track, parent_title: card.summary.clone(), parent_rk: card.show_rk.clone(),
+                grandparent_title: card.show_title.clone(), ..item },
+        });
+        bridge::nav_push_with_return(pages, AppArg::Music, ret);
+        return AppCommandOutcome::Completed;
+    }
+    let Some((channel, begins)) = crate::app::livetv::search_key(&card.rk) else { return AppCommandOutcome::Refused };
+    if begins <= crate::app::clock::unix_ms().map_or(0, |ms| ms / 1000) {
+        crate::app::livetv::tune(channel.to_owned());
+    } else {
+        crate::app::livetv::open_at(channel.to_owned(), begins);
+        bridge::nav_push_with_return(pages, AppArg::LiveTv, ret);
+    }
+    AppCommandOutcome::Completed
+}
+
 /// One Search command, at its original FIFO slot with the emission-time bookmark.
 pub(crate) fn execute_search_command(
     pages: &mut plx_ui::dispatch::Dispatcher<bridge::AppHost>, rig: &mut bridge::Bridge,
@@ -849,6 +880,9 @@ pub(crate) fn execute_search_command(
         }
         SearchReq::Detail { .. } | SearchReq::Person { .. } | SearchReq::Collection { .. } => {
             let Some((item, _)) = rig.search_selection(pages, entry, ret.focus) else { return AppCommandOutcome::Refused };
+            if let (plx_data::search::Item::Media(card), SearchReq::Detail { rk, .. }) = (&item, &request) {
+                if card.rk == *rk && plx_data::search::is_app_key(rk) { return open_app_card(pages, card, ret); }
+            }
             let Some(target) = search_target(&item, &request) else { return AppCommandOutcome::Refused };
             bridge::nav_push_with_return(pages, target, ret);
         }

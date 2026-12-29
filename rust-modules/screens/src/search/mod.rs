@@ -108,7 +108,7 @@ pub struct SearchScreen {
     /// [`layout::ordinal`]. Not part of the state hash. It only records the last ask so a
     /// `PageCancel` can name its window: every ask the shelf emits is forwarded, a repeat
     /// included. The shelf paces the repeats and the store takes an identical ask idempotently.
-    page_sent: [Option<(usize, bool, usize)>; 6],
+    page_sent: [Option<(usize, bool, usize)>; 10],
     /// The answer to the query as it was a letter ago, shown until the next one lands: at a couple
     /// of seconds a letter, a page that empties at each of them is empty for much of the search.
     held: Option<plx_data::search::view::SearchSnapshot>,
@@ -128,7 +128,7 @@ impl SearchScreen {
             recent_clear_pending: false, publication: None, content_dirty: true,
             fade: plx_ui::xfade::Xfade::new(), ground: plx_ui::widgets::PageGround::new(),
             owner_row: None, owner: String::new(), owner_alpha: Spring::at(0.0), restored: None, render: Default::default(),
-            notices: 0, page_sent: [None; 6], held: None, land: false, raise: false }
+            notices: 0, page_sent: [None; 10], held: None, land: false, raise: false }
     }
     fn key(&self, elem: u32) -> FocusKey<u32> { FocusKey { entry: self.entry, elem } }
     fn real_query(&self) -> bool { plx_data::search::terms(self.draft.query()).is_some() }
@@ -220,7 +220,7 @@ impl SearchScreen {
         if !self.rows.is_empty() {
             self.rows.clear();
             self.rows_gen = self.rows_gen.wrapping_add(1);
-            self.page_sent = [None; 6];
+            self.page_sent = [None; 10];
         }
     }
 
@@ -369,6 +369,8 @@ impl SearchScreen {
             match item {
                 Item::Media(media) if !media.rk.is_empty() => {
                     self.remember(fx);
+                    // a channel or a piece of music has no item menu: a hold does what a press does
+                    let held = held && !plx_data::search::is_app_key(&media.rk);
                     fx.push(Fx::App(AppFx::Search(if held {
                         SearchReq::ItemMenu { sid: media.sid, rk: media.rk.clone() }
                     } else { SearchReq::Detail { sid: media.sid, rk: media.rk.clone() } })));
@@ -757,7 +759,7 @@ impl<H: SearchLike> StackPage<H> for SearchScreen {
             out.push(SectionSpec::new(Sec::Clear, plx_ui::cards::Kind::Custom { height: 0.0, focusable: true }, CLEAR_GROUP));
         }
         for row in &self.rows {
-            let elem = if matches!(row.kind, Kind::Movie | Kind::Show | Kind::Episode | Kind::Top) { ElemKind::Card } else { ElemKind::Bare };
+            let elem = if !matches!(row.kind, Kind::Person | Kind::Collection) { ElemKind::Card } else { ElemKind::Bare };
             // Search owns the vertical model: explicit links between rows and a seat projected from
             // where the move came from, not the shelf's remembered card.
             out.push(SectionSpec::new(Sec::Row(row.kind, self.rows_gen),
@@ -781,7 +783,7 @@ impl<H: SearchLike> StackPage<H> for SearchScreen {
     /// Only a library item opens an item menu on a hold; a collection hit opens its page.
     fn card_has_menu(&self, cx: &Cx<'_, H>, _k: Sec, elem: &u32) -> bool {
         let key = FocusKey { entry: self.entry, elem: *elem };
-        matches!(self.selected_item(Some(key), cx), Some(Item::Media(media)) if crate::registry::item_has_menu(media))
+        matches!(self.selected_item(Some(key), cx), Some(Item::Media(media)) if !plx_data::search::is_app_key(&media.rk) && crate::registry::item_has_menu(media))
     }
     fn elem_of(&self, k: Sec) -> Option<u32> {
         match k { Sec::Head => Some(FIELD), Sec::Clear if !self.recents.is_empty() => Some(CLEAR), _ => None }

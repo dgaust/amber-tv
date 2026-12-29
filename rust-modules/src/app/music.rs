@@ -87,6 +87,8 @@ static GEN: AtomicU32 = AtomicU32::new(0);
 /// Set by the blue key on another page: the music page opens on Now Playing when it next gets its snapshot.
 /// An album another page asked to open (by key), until the music page takes it.
 static OPEN_ALBUM: Mutex<Option<String>> = Mutex::new(None);
+/// What Search asked the music page to open, until it takes it ([`open`]).
+static OPEN: Mutex<Option<MusicItem>> = Mutex::new(None);
 /// Where on the track the TV's own player starts when the music comes back from a speaker (ms).
 static RESUME_MS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 static OPEN_NP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -522,6 +524,7 @@ fn build_model(s: &mut Shared, now: Option<NowPlaying>) -> MusicModel {
         lyric_known: Default::default(),
         note: if now_secs() < s.note_until { s.note.clone() } else { String::new() },
         open_now_playing: OPEN_NP.swap(false, Ordering::AcqRel),
+        open: OPEN.lock().ok().and_then(|mut o| o.take()),
         open_album: OPEN_ALBUM.lock().ok().and_then(|mut o| o.take()).and_then(|rk| {
             s.lists.values().flat_map(|l| l.items.iter()).find(|i| i.kind == MusicKind::Album && i.rk == rk).cloned()
         }),
@@ -1097,6 +1100,12 @@ pub(crate) fn stop() {
         return sonos::stop();
     }
     ENGINE.with(|e| e.borrow_mut().stop_asked = true);
+}
+
+/// Open `item` (an artist, an album or a song) on the Music page (a result of Search asks).
+pub(crate) fn open(item: MusicItem) {
+    if let Ok(mut o) = OPEN.lock() { *o = Some(item); }
+    with(bump);
 }
 
 /// Open album `rk` on the Music page (a card on Home asks).

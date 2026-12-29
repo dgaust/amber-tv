@@ -26,8 +26,8 @@ fn hubs_map_onto_the_fixed_shelf_order_and_actor_plus_director_are_one_shelf() {
     let mut movie = hub("movie", "movie");
     movie.metadata = vec![meta("movie", "1971", "A Close Shave")];
     let mut album = hub("album", "album");
-    album.metadata = vec![meta("album", "9", "Not A Shelf")];
-    // wire order: people first, then a film, then a hub with no shelf at all
+    album.metadata = vec![meta("album", "9", "Shaving Songs")];
+    // wire order: people first, then a film, then a hub of the last shelves
     mc.hub = vec![actor, director, movie, album];
 
     let p = project(&mc, ServerId::UNSET, NO_FAVS);
@@ -39,6 +39,7 @@ fn hubs_map_onto_the_fixed_shelf_order_and_actor_plus_director_are_one_shelf() {
         "actor and director are ONE shelf, in hub order"
     );
     assert!(p[4].is_empty(), "Collections");
+    assert_eq!(p[6].iter().map(|i| i.title()).collect::<Vec<_>>(), ["Shaving Songs"], "Albums");
 
     // …and the drawn order is KINDS, whatever the wire said
     let sh = merge_favs(&[Source {
@@ -48,7 +49,7 @@ fn hubs_map_onto_the_fixed_shelf_order_and_actor_plus_director_are_one_shelf() {
     }]);
     assert_eq!(
         sh.iter().map(|s| s.kind).collect::<Vec<_>>(),
-        [Kind::Movie, Kind::Person]
+        [Kind::Movie, Kind::Person, Kind::Album]
     );
 }
 
@@ -516,4 +517,49 @@ fn a_tag_shaped_collection_hit_routes_by_section_and_tag_id() {
     let no_section = crate::search::CollectionHit { item: PmsMovie { sec: 0, ..hit.item.clone() }, ..hit.clone() };
     assert!(no_section.route().is_none(), "no section");
     assert!(crate::search::CollectionHit { tag: 0, ..hit.clone() }.route().is_none(), "no tag id");
+}
+
+/// Amber: artists, albums and songs arrive in the same answer and become cards that say what they are.
+#[test]
+fn music_rows_become_cards_the_app_can_open() {
+    let mut mc = MediaContainer::default();
+    let mut track = hub("track", "track");
+    let mut row = meta("track", "77", "Low Tide Radio");
+    row.parent_rating_key = "70".into();
+    row.parent_title = "Glass Harbour".into();
+    row.grandparent_title = "Velvet Static".into();
+    row.parent_thumb = "/cover".into();
+    track.metadata = vec![row];
+    mc.hub = vec![track];
+    let p = project(&mc, ServerId::UNSET, NO_FAVS);
+    let Item::Media(card) = &p[7][0] else { panic!("a song is a card") };
+    assert_eq!(music_key(&card.rk), Some((MusicKey::Track, "77")));
+    assert_eq!((card.show_rk.as_str(), card.summary.as_str(), card.show_title.as_str(), card.thumb.as_str()),
+        ("70", "Glass Harbour", "Velvet Static", "/cover"), "its album, artist and cover");
+    assert!(is_app_key(&card.rk) && !is_app_key("77"));
+    assert_eq!(music_key("music:5"), None, "Home's album cards are not worded this way");
+}
+
+/// Amber: the guide's cards wait for the servers' answer, then stand after the episodes.
+#[test]
+fn live_tv_joins_the_answer_and_never_goes_up_ahead_of_it() {
+    use crate::stores::search::{LiveCards, SearchCmd, SearchStore};
+    let _guard = plx_base::testlock::serial();
+    plx_plex::plex::reset_servers_for_test();
+    let sid = plx_plex::plex::register_for_test("search-live", "127.0.0.1", 1, "a", "search");
+    let mut store = SearchStore::default();
+    let card = |rk: &str, title: &str| crate::pms::PmsMovie { sid, rk: rk.into(), title: title.into(), ..Default::default() };
+    store.run(SearchCmd::SetQuery("news".into()));
+    store.run(SearchCmd::SetLive(LiveCards(vec![card("livetv:9@100", "Nightly News")])));
+    assert!(store.snapshot().view().shelves().is_empty(), "nothing has answered yet");
+    store.publish_shelves_for_test(vec![
+        Shelf { epoch: 0, window: Default::default(), kind: Kind::Movie, items: vec![Item::Media(card("1", "Newsies"))] },
+        Shelf { epoch: 0, window: Default::default(), kind: Kind::Collection, items: vec![Item::Media(card("2", "Old"))] }]);
+    store.run(SearchCmd::SetLive(LiveCards(vec![card("livetv:9@200", "News at Ten")])));
+    let kinds = |store: &SearchStore| store.snapshot().view().shelves().iter().map(|s| s.kind).collect::<Vec<_>>();
+    assert_eq!(kinds(&store), [Kind::Top, Kind::Movie, Kind::Live, Kind::Collection]);
+    store.run(SearchCmd::SetQuery("other".into()));
+    store.publish_shelves_for_test(vec![Shelf { epoch: 0, window: Default::default(), kind: Kind::Movie, items: vec![Item::Media(card("1", "Other"))] }]);
+    assert!(!kinds(&store).contains(&Kind::Live), "another query's programmes are gone");
+    plx_plex::plex::reset_servers_for_test();
 }

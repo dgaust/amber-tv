@@ -33,7 +33,8 @@ pub(super) const CLEAR_H: f32 = 60.0;
 pub(super) const RECENT_CAP: usize = plx_data::search::recents::CAP;
 
 /// Every row the page can hold, at its [`ordinal`].
-pub(super) const ROWS: [Kind; 6] = [Kind::Movie, Kind::Show, Kind::Episode, Kind::Person, Kind::Collection, Kind::Top];
+pub(super) const ROWS: [Kind; 10] = [Kind::Movie, Kind::Show, Kind::Episode, Kind::Person, Kind::Collection, Kind::Top,
+    Kind::Live, Kind::Artist, Kind::Album, Kind::Track];
 pub(super) fn ordinal(kind: Kind) -> u32 {
     match kind {
         Kind::Movie => 0,
@@ -42,6 +43,10 @@ pub(super) fn ordinal(kind: Kind) -> u32 {
         Kind::Person => 3,
         Kind::Collection => 4,
         Kind::Top => 5,
+        Kind::Live => 6,
+        Kind::Artist => 7,
+        Kind::Album => 8,
+        Kind::Track => 9,
     }
 }
 pub(super) fn group(kind: Kind) -> GroupId {
@@ -49,6 +54,8 @@ pub(super) fn group(kind: Kind) -> GroupId {
 }
 static EPISODE: RowStyle = RowStyle { w: 420.0, h: 236.0, ..RowStyle::HOME };
 static PERSON: RowStyle = RowStyle { w: 250.0, h: 250.0, circular: true, ..RowStyle::HOME };
+/// A record sleeve.
+static COVER: RowStyle = RowStyle { w: 250.0, h: 250.0, ..RowStyle::HOME };
 static POSTER: RowStyle = RowStyle { w: CARD_W, h: CARD_H, ..RowStyle::HOME };
 
 /// The row style of `kind`'s shelf: the poster shelf's, with the still and the headshot sized to
@@ -56,7 +63,8 @@ static POSTER: RowStyle = RowStyle { w: CARD_W, h: CARD_H, ..RowStyle::HOME };
 pub(super) fn style(kind: Kind) -> &'static RowStyle {
     match kind {
         Kind::Episode => &EPISODE,
-        Kind::Person => &PERSON,
+        Kind::Person | Kind::Artist => &PERSON,
+        Kind::Album | Kind::Track => &COVER,
         _ => &POSTER,
     }
 }
@@ -65,7 +73,7 @@ pub(super) fn style(kind: Kind) -> &'static RowStyle {
 /// landscape still and the Person row a headshot: neither is a poster, and both keep the legacy
 /// block under every setting.
 pub(super) fn is_poster(kind: Kind) -> bool {
-    matches!(kind, Kind::Movie | Kind::Show | Kind::Collection | Kind::Top)
+    matches!(kind, Kind::Movie | Kind::Show | Kind::Collection | Kind::Top | Kind::Live)
 }
 /// A shelf block's height under a caption band of `band` px (a shelf's live
 /// [`Shelf::under_band`](plx_ui::cards::Shelf::under_band), or [`card_row::under_band`] of a
@@ -137,7 +145,7 @@ mod tests {
     fn full() -> f32 {
         plx_ui::cards::under_band(1.0)
     }
-    const ALL: [Kind; 5] = plx_data::search::KINDS;
+    const ALL: [Kind; 10] = ROWS;
 
     #[test]
     fn the_reserved_caption_band_holds_the_block_the_shared_component_draws() {

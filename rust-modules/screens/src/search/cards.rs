@@ -52,6 +52,18 @@ impl<H: SearchLike> CardSource<H> for RowCards<'_> {
             Item::Collection(hit) => Some(&hit.item),
             Item::Tag(_) => None,
         };
+        if let Item::Media(row) = item {
+            // a channel or a piece of music: its name, then the line the search made for it
+            if plx_data::search::is_app_key(&row.rk) {
+                let line = match plx_data::search::music_key(&row.rk) {
+                    // on its own shelf an artist needs no second line; among other kinds it says what it is
+                    Some((plx_data::search::MusicKey::Artist, _)) if self.kind == Kind::Top => Kind::Artist.title(),
+                    Some((plx_data::search::MusicKey::Artist, _)) => "",
+                    _ => row.show_title.as_str(),
+                };
+                return TileLabel::titled(&row.title, line);
+            }
+        }
         if self.kind == Kind::Top {
             // kinds are mixed here, so the second line says what it is when a year would not
             let line = match item {

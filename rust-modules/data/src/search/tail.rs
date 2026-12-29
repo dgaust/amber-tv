@@ -85,7 +85,9 @@ impl Lane {
     pub fn from_preview(kind: Kind, preview: &[Item]) -> Lane {
         let p = preview.len();
         let people = kind == Kind::Person;
-        Lane { inited: true, growth: kind == Kind::Collection, sample: people, preview: preview.to_vec(),
+        // music has no typed listing here (`SearchKind`), so it is read on as collections are
+        let growth = matches!(kind, Kind::Collection | Kind::Artist | Kind::Album | Kind::Track);
+        Lane { inited: true, growth, sample: people, preview: preview.to_vec(),
             cov: (p, p), end: (p == 0 || (!people && p < super::LIMIT as usize)).then_some(p), ..Lane::EMPTY }
     }
 

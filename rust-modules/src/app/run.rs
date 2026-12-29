@@ -1382,6 +1382,10 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
             app.note_presentation_damage(plx_machine::present::Provenance::Lifecycle);
             return;
         }
+        if (state & 0xff) == 1 && app.boot_initial.is_none() && app.bridge.search_result_back(&mut app.pages, key) {
+            app.note_presentation_damage(plx_machine::present::Provenance::Lifecycle);
+            return;
+        }
         if (state & 0xff) == 1 && app.boot_initial.is_none() && app.bridge.rail_return_key(&mut app.pages, key) {
             app.note_presentation_damage(plx_machine::present::Provenance::Lifecycle);
             return;

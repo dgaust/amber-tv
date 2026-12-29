@@ -160,6 +160,10 @@
     "one": "{count} megosztott forrás",
     "other": "{count} megosztott forrás"
   },
+  "browse.search.live": "Élő TV",
+  "browse.search.artists": "Előadók",
+  "browse.search.albums": "Albumok",
+  "browse.search.songs": "Dalok",
   "browse.search.top": "Legjobb találatok",
   "browse.search.searching": "Keresés: {sources}",
   "browse.search.unreachable": "Nem érhető el: {sources}",

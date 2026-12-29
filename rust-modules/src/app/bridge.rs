@@ -676,6 +676,8 @@ pub(crate) struct Bridge {
     home_commands: std::collections::VecDeque<HomeCmd>,
     /// Search was chosen: its page is told to raise the keyboard once it stands on top.
     search_type: bool,
+    /// What the guide was last searched for: the words, the guide's load and the minute.
+    live_searched: Option<(String, i64, i64)>,
     library_commands: std::collections::VecDeque<plx_screens::registry::LibraryCmd>,
     library_pages: Option<(u32, LibraryViews)>,
     library_page_visit: Option<LibraryPageVisit>,
@@ -976,6 +978,7 @@ impl Bridge {
             strip: plx_ui::widgets::StripRender::new(),
             home_commands: std::collections::VecDeque::new(),
             search_type: false,
+            live_searched: None,
             library_commands: std::collections::VecDeque::new(),
             library_pages: None,
             library_page_visit: None,
@@ -1676,6 +1679,35 @@ impl Bridge {
         }
     }
 
+    /// The guide's answer to the query in the Search box, asked again when the words, the guide or the minute change.
+    fn feed_live_search(&mut self, d: &Dispatcher<AppHost>, now: i64) {
+        if d.top_arg() != Some(&AppArg::Search) { return; }
+        let Some(query) = plx_data::search::terms(self.stores.search.query()).map(str::to_owned) else {
+            self.live_searched = None;
+            return;
+        };
+        let asked = (query, crate::app::livetv::loaded_at(), now / 60);
+        if self.live_searched.as_ref() == Some(&asked) { return; }
+        let cards = crate::app::livetv::search(&asked.0, now);
+        self.live_searched = Some(asked);
+        self.search_run(plx_data::stores::search::SearchCmd::SetLive(plx_data::stores::search::LiveCards(cards)));
+    }
+
+    /// BACK on a Music or Live TV page that a result of Search opened: the results again, in one press, as from any
+    /// other result. (As pages of the sidebar's own they answer BACK by opening it.) Steps back inside the page come first.
+    pub(crate) fn search_result_back(&mut self, d: &mut Dispatcher<AppHost>, key: plx_ui::consts::Key) -> bool {
+        if key != plx_ui::consts::Key::Back || crate::app::chrome::editing() { return false; }
+        if Self::home_focus(d).is_none_or(|f| f.elem >= plx_ui::dispatch::STRIP_BASE) { return false; }
+        let entries = &d.nav.tabs.stack.entries;
+        if entries.len() < 2 || entries[entries.len() - 2].arg != AppArg::Search { return false; }
+        let Some(page) = d.nav.top_page().and_then(|e| e.inst.as_ref()).and_then(|i| i.screen.as_any()) else { return false };
+        let leaves = page.downcast_ref::<plx_screens::music::MusicScreen>().map(|s| s.at_its_first_view())
+            .or_else(|| page.downcast_ref::<plx_screens::livetv::LiveTvScreen>().map(|s| s.at_rest()));
+        if leaves != Some(true) { return false; }
+        nav_pop(d);
+        true
+    }
+
     /// Amber: Live TV's load clock, and the guide page's snapshot when it is up.
     pub(crate) fn livetv_feed(&mut self, d: &mut Dispatcher<AppHost>) {
         let now = crate::app::clock::unix_ms().map_or(0, |ms| ms / 1000);
@@ -1692,6 +1724,7 @@ impl Bridge {
             }
         }
         crate::app::livetv::publish_on_now(now);
+        self.feed_live_search(d, now);
         crate::app::livetv::keepalive(crate::app::clock::unix_ms().unwrap_or(0) as u64);
         let Some(id) = top else { return };
         let Some(inst) = d.nav.entry_mut(id).and_then(|e| e.inst.as_mut()) else { return };
@@ -1700,6 +1733,7 @@ impl Bridge {
         // the snapshot is rebuilt only when the guide, the tune or the minute moved, or the page
         // is new (an empty page takes one at once)
         thread_local! { static FED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
+        if let Some((channel, begins)) = crate::app::livetv::take_open_at() { screen.open_at(channel, begins); }
         let stamp = crate::app::livetv::model_stamp(now);
         if !screen.wants_model() && FED.with(|f| f.get()) == stamp { return; }
         FED.with(|f| f.set(stamp));

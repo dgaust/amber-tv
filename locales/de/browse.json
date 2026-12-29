@@ -160,6 +160,10 @@
     "one": "{count} geteilte Quelle",
     "other": "{count} geteilte Quellen"
   },
+  "browse.search.live": "Live-TV",
+  "browse.search.artists": "Künstler",
+  "browse.search.albums": "Alben",
+  "browse.search.songs": "Titel",
   "browse.search.top": "Top-Treffer",
   "browse.search.searching": "Suche läuft: {sources}",
   "browse.search.unreachable": "{sources} nicht erreichbar",

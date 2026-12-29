@@ -188,6 +188,8 @@ pub struct LiveTvScreen {
     rec_first: usize,
     /// Focus is on the tab row.
     tabs: bool,
+    /// The programme the guide was asked to open on ([`LiveTvScreen::open_at`]): its channel and when it begins.
+    at: Option<(String, i64)>,
     /// Amber: the focused channel has been picked up (a colour key) and Up/Down carry it.
     moving: bool,
     hcaps: TabStrip,
@@ -199,7 +201,7 @@ impl LiveTvScreen {
     pub const SHAPE: &'static str = "LiveTvScreen{entry:u32,row:u32,slot:u32,recs:u32,sel:u32,tabs:u32}";
 
     pub fn new(entry: EntryId, instance: InstanceId) -> Self {
-        Self { entry, instance, on_video: false, model: LiveTvModel::default(), now: 0, row: 0, slot: 0, first_row: 0, window: 0, recs: false, rec_sel: 0, rec_first: 0, tabs: false, moving: false, hcaps: TabStrip::new(), hpop: CtlPop::new() }
+        Self { entry, instance, on_video: false, model: LiveTvModel::default(), now: 0, row: 0, slot: 0, first_row: 0, window: 0, recs: false, rec_sel: 0, rec_first: 0, at: None, tabs: false, moving: false, hcaps: TabStrip::new(), hpop: CtlPop::new() }
     }
 
     /// Amber: where a playing live channel's video is placed while the guide is up (1920x1080 screen space): top right,
@@ -209,6 +211,14 @@ impl LiveTvScreen {
         let (w, h) = (416.0, 234.0);
         Rect::new(RIGHT - w + plx_ui::widgets::PAGE_SHIFT_CLOSED, 136.0, w, h)
     }
+
+    /// Open on the programme that begins at `begins` on `channel` (a result of Search), not on what is on now.
+    pub fn open_at(&mut self, channel: String, begins: i64) {
+        self.at = Some((channel, begins));
+    }
+
+    /// Is BACK about to leave the page, not put down a channel being moved?
+    pub fn at_rest(&self) -> bool { !self.moving }
 
     /// Amber: a page that has had no snapshot yet; the feed rebuilds one for it whatever its stamp.
     pub fn wants_model(&self) -> bool {
@@ -240,6 +250,11 @@ impl LiveTvScreen {
                     self.slot = self.model.rows[r].slots.iter().position(|s| s.begins == begins)
                         .unwrap_or_else(|| self.slot_at(r, begins));
                 }
+            }
+            if let Some((row, begins)) = self.at.take().and_then(|(id, begins)| Some((self.model.rows.iter().position(|r| r.id == id)?, begins))) {
+                self.row = row;
+                self.slot = self.slot_at(row, begins);
+                self.follow();
             }
             self.rec_sel = self.rec_sel.min(self.model.recs.len().saturating_sub(1));
             self.row = self.row.min(self.model.rows.len().saturating_sub(1));

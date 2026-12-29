@@ -632,6 +632,22 @@
     },
     "description": "browse search shared_sources"
   },
+  "browse.search.live": {
+    "value": "Live TV",
+    "description": "heading of the search row of programmes on Live TV now or in the next hours"
+  },
+  "browse.search.artists": {
+    "value": "Artists",
+    "description": "heading of the search row of music artists"
+  },
+  "browse.search.albums": {
+    "value": "Albums",
+    "description": "heading of the search row of music albums"
+  },
+  "browse.search.songs": {
+    "value": "Songs",
+    "description": "heading of the search row of songs"
+  },
   "browse.search.top": {
     "value": "Top results",
     "description": "heading of the search row holding the best matches by name, of any kind"
