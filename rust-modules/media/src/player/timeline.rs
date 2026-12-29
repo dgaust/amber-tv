@@ -34,6 +34,22 @@ impl TimelineSnapshot {
     }
 }
 
+/// Is this the key of a live channel's session rather than of a library item?
+pub(crate) fn is_live_key(rating_key: &str) -> bool {
+    rating_key.starts_with("/livetv/")
+}
+
+/// Amber: the duration an item is reported to the server with. A live channel's stream has none, and
+/// a report without one is not sent: the server then ended a playing channel after about three
+/// minutes, and listed a stopped one as playing for as long. It goes out as the position plus an hour.
+pub(super) fn reported_duration_ns(rating_key: &str, position_ns: i64, duration_ns: i64) -> i64 {
+    if duration_ns <= 0 && is_live_key(rating_key) {
+        position_ns.max(0) + 3_600_000_000_000
+    } else {
+        duration_ns
+    }
+}
+
 struct MailboxState {
     stopped: bool,
     latest: Option<TimelineSnapshot>,

@@ -1139,12 +1139,11 @@ fn pump_frame(ps: &mut crate::route::PlaybackSession, pa: &mut super::adapter::P
     // maps its worker token to the current attempt and settles the route, after installation.
     pa.drain_load_outcomes(ps);
     if let Some(attempt) = pa.active_feed_attempt() {
-        // Amber: a live session's stream has no duration, and a sample without one is not
-        // reported - so PMS heard no timeline for a live grab and ended it after about three
-        // minutes. It reports the position plus an hour, so the session stays "playing".
         let mut duration = super::duration_ns(ps).unwrap_or(0);
-        if duration <= 0 && crate::route::timeline_identity().is_some_and(|(rk, _)| rk.starts_with("/livetv/")) {
-            duration = ps.readout().raw().playpos_ns.max(0) + 3_600_000_000_000;
+        if duration <= 0 {
+            if let Some((rk, _)) = crate::route::timeline_identity() {
+                duration = super::timeline::reported_duration_ns(&rk, ps.readout().raw().playpos_ns, duration);
+            }
         }
         let snapshot = super::timeline::TimelineSnapshot::from_feed(ps.readout(), duration);
         pa.publish_timeline(attempt, snapshot);
@@ -3123,6 +3122,23 @@ mod flight_tests {
         let target = format!("time={}&", SEEK_TARGET_NS / 1_000_000);
         assert_eq!(stopped.len(), 1, "one final Plex report: {stopped:?}");
         assert!(stopped[0].contains(&target), "the pending seek is the stop position: {stopped:?}");
+    }
+
+    /// A live channel's stream has no duration. Its stop was dropped for that, and the server went on
+    /// listing the channel as playing for minutes.
+    #[test]
+    fn stopping_a_live_channel_tells_the_server() {
+        let mut rig = Rig::direct(0);
+        crate::route::set_cur_rk_for_test(&mut rig.ps, "/livetv/sessions/abc");
+        FEED_SHARED.duration_ns.store(0, Relaxed);
+        rig.frame();
+        crate::player::stop_bufferfeed(&mut rig.ps, &mut rig.pa);
+        crate::route::drain_scrobble();
+        let stopped: Vec<_> = rig.flight.requests().into_iter()
+            .filter(|line| line.contains("/:/timeline?") && line.contains("state=stopped"))
+            .collect();
+        assert_eq!(stopped.len(), 1, "one final Plex report: {stopped:?}");
+        assert!(stopped[0].contains("time=60000&duration=3660000&"), "{stopped:?}");
     }
 
     /// Taps that arrive during a seek's flight coalesce to the LAST one: the first landing is

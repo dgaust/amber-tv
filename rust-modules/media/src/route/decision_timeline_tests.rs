@@ -707,6 +707,36 @@ fn a_finishing_stop_past_the_servers_threshold_posts_stopped_alone() {
     reset_player_control_for_test(&ps);
 }
 
+/// A live channel's stop is told to the server and to nobody else: a channel has no resume point to
+/// patch or read back, and cannot be marked watched.
+#[test]
+fn a_live_channels_stop_leaves_no_resume_point_and_no_view() {
+    let mut ps = crate::route::PlaybackSession::IDLE;
+    let _g = fresh_registry(&mut ps);
+    drain_scrobble();
+    reset_session(&mut ps);
+    reset_player_control_for_test(&ps);
+    let _ = take_landed_stops();
+
+    let server = RecordingServer::start();
+    let sid = plx_plex::plex::register_for_test("live-stop", "127.0.0.1", server.port, "tok", "live-stop-client");
+    let rk = "/livetv/sessions/abc";
+    apply_plan(&mut ps, Plan { sid, sess: "logical-live".into(), ..Default::default() }, rk);
+
+    ps.finished = true;
+    scrobble_stop(&mut ps, Some((rk.into(), 7_000, 3_607_000)), None);
+    drain_scrobble();
+    let lines = server.lines();
+    assert_eq!(lines.len(), 1, "only the `stopped` report: {lines:?}");
+    assert!(lines[0].contains("state=stopped"), "{}", lines[0]);
+    assert!(take_landed_stops().is_empty(), "nothing for the app to patch or read back");
+
+    server.stop();
+    plx_plex::plex::reset_servers_for_test();
+    reset_session(&mut ps);
+    reset_player_control_for_test(&ps);
+}
+
 /// A `finished` flag no stop took (Up Next with nothing playing to stop) must not mark the item
 /// the next request starts: every playback request clears it.
 #[test]
