@@ -648,6 +648,18 @@
     "value": "Songs",
     "description": "heading of the search row of songs"
   },
+  "browse.search.artist": {
+    "value": "Artist",
+    "description": "what a card in the search row of best matches is, before the artist's name: an artist"
+  },
+  "browse.search.album": {
+    "value": "Album",
+    "description": "what a card in the search row of best matches is, before the artist's name: an album"
+  },
+  "browse.search.song": {
+    "value": "Song",
+    "description": "what a card in the search row of best matches is, before the artist's name: a song"
+  },
   "browse.search.top": {
     "value": "Top results",
     "description": "heading of the search row holding the best matches by name, of any kind"

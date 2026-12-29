@@ -1733,3 +1733,23 @@ fn left_off_the_pages_left_edge_seats_the_navigation_strip() {
         Enter::Fresh { focus: FocusTarget::ContainerGroup(g) }))) if *g == plx_ui::containers::tabs::STRIP)),
         "…and it seats the navigation strip");
 }
+
+/// Amber: among other kinds a piece of music says what it is (OK plays a song and opens an album); on its own
+/// shelf it need not, and a song names its album there, since several cards may be the same song.
+#[test]
+fn a_piece_of_music_says_what_it_is_among_other_kinds() {
+    let card = |kind: &str, artist: &str, album: &str| Item::Media(plx_data::pms::PmsMovie {
+        rk: format!("{}{kind}:7", plx_data::pms::MUSIC_KEY_PREFIX), title: "Lanterns".into(), show_title: artist.into(), summary: album.into(), ..Default::default() });
+    let line = |kind: Kind, item: Item| {
+        let items = [item];
+        let cards = cards::RowCards { policy: crate::registry::captions::policy(), kind, elems: &[7], items: &items, sources: &[], window: Default::default(), epoch: 0 };
+        let label = plx_ui::cards::CardSource::<HostFixture>::label(&cards, 0);
+        label.caption.map_or_else(String::new, |c| c.into_string().unwrap())
+    };
+    assert_eq!(line(Kind::Top, card("artist", "", "")), "Artist");
+    assert_eq!(line(Kind::Top, card("album", "Juno Park", "")), "Album \u{b7} Juno Park");
+    assert_eq!(line(Kind::Top, card("track", "Juno Park", "Northbound")), "Song \u{b7} Juno Park");
+    assert_eq!(line(Kind::Artist, card("artist", "", "")), "");
+    assert_eq!(line(Kind::Album, card("album", "Juno Park", "")), "Juno Park");
+    assert_eq!(line(Kind::Track, card("track", "Juno Park", "Northbound")), "Juno Park \u{b7} Northbound");
+}

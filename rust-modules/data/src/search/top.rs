@@ -70,7 +70,14 @@ pub(super) fn shelf(query: &str, shelves: &[Shelf]) -> Option<Shelf> {
     }
     found.sort_unstable();
     let mut taken = vec![0; shelves.len()];
-    found.retain(|(_, _, _, row)| {
+    // one song is on its album, the single and every compilation: once an artist is enough here
+    let mut songs: Vec<(Vec<String>, &str)> = Vec::new();
+    found.retain(|(_, _, at, row)| {
+        if let (Kind::Track, Item::Media(song)) = (shelves[*row].kind, &shelves[*row].items[*at]) {
+            let song = (words(&song.title), song.show_title.as_str());
+            if songs.contains(&song) { return false; }
+            songs.push(song);
+        }
         taken[*row] += 1;
         taken[*row] <= EACH || matches!(shelves[*row].kind, Kind::Movie | Kind::Show)
     });
@@ -106,6 +113,20 @@ mod tests {
         let shelves = [shelf_of(Kind::Movie, &["Rock of Ages", "The Rock"]), shelf_of(Kind::Show, &["Rock"]),
             shelf_of(Kind::Episode, &["Rock Bottom"]), shelf_of(Kind::Person, &["Rock Hudson", "Chris Rock"])];
         assert_eq!(top("rock", &shelves), ["Rock", "The Rock", "Rock of Ages", "Rock Hudson", "Rock Bottom", "Chris Rock"]);
+    }
+
+    /// A song is on its album, the single and every compilation: the row names it once an artist.
+    #[test]
+    fn a_song_on_several_albums_is_one_top_result() {
+        let mut songs = shelf_of(Kind::Track, &["Lanterns", "Lanterns", "Lanterns", "Lanterns"]);
+        for (item, artist) in songs.items.iter_mut().zip(["Harbour Lights", "Harbour Lights", "Juno Park", "Harbour Lights"]) {
+            let Item::Media(card) = item else { unreachable!() };
+            card.show_title = artist.into();
+        }
+        let shelves = [shelf_of(Kind::Album, &["Lanterns Sessions"]), songs];
+        let row = shelf("lanterns", &shelves).unwrap();
+        let named: Vec<_> = row.items.iter().map(|i| match i { Item::Media(m) => (m.title.as_str(), m.show_title.as_str()), _ => unreachable!() }).collect();
+        assert_eq!(named, [("Lanterns", "Harbour Lights"), ("Lanterns", "Juno Park"), ("Lanterns Sessions", "")]);
     }
 
     #[test]

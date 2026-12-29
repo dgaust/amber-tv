@@ -55,13 +55,23 @@ impl<H: SearchLike> CardSource<H> for RowCards<'_> {
         if let Item::Media(row) = item {
             // a channel or a piece of music: its name, then the line the search made for it
             if plx_data::search::is_app_key(&row.rk) {
-                let line = match plx_data::search::music_key(&row.rk) {
-                    // on its own shelf an artist needs no second line; among other kinds it says what it is
-                    Some((plx_data::search::MusicKey::Artist, _)) if self.kind == Kind::Top => Kind::Artist.title(),
-                    Some((plx_data::search::MusicKey::Artist, _)) => "",
-                    _ => row.show_title.as_str(),
+                use plx_data::search::MusicKey;
+                use plx_platform::i18n::msg;
+                let music = plx_data::search::music_key(&row.rk).map(|(what, _)| what);
+                let line = match music {
+                    // among other kinds it says what it is: OK plays a song, and opens an album or an artist
+                    Some(what) if self.kind == Kind::Top => {
+                        let what = match what { MusicKey::Artist => msg::browse_search_artist(), MusicKey::Album => msg::browse_search_album(),
+                            MusicKey::Track => msg::browse_search_song() };
+                        [what, row.show_title.as_str()]
+                    }
+                    Some(MusicKey::Artist) => ["", ""],
+                    // several cards may be one song, on each album it is on
+                    Some(MusicKey::Track) => [row.show_title.as_str(), row.summary.as_str()],
+                    _ => [row.show_title.as_str(), ""],
                 };
-                return TileLabel::titled(&row.title, line);
+                let line = plx_ui::caption_policy::join(line.into_iter().filter(|part| !part.is_empty()).map(str::to_owned).collect());
+                return TileLabel::titled(&row.title, line.as_deref().unwrap_or_default());
             }
         }
         if self.kind == Kind::Top {

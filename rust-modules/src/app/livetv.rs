@@ -717,8 +717,8 @@ pub(crate) fn search(query: &str, now: i64) -> Vec<plx_data::pms::PmsMovie> {
             sid,
             rk: format!("{}{}@{}", plx_data::pms::LIVE_KEY_PREFIX, c.id, p.begins),
             title: if p.subtitle.is_empty() { p.title.clone() } else { format!("{} \u{b7} {}", p.title, p.subtitle) },
-            // the card's second line: where, and when
-            show_title: [c.title.as_str(), when.as_str()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" \u{b7} "),
+            // the card's second line: when, and where. The time leads, as a long channel name would push it out of view
+            show_title: [when.as_str(), c.title.as_str()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" \u{b7} "),
             thumb: if p.thumb.is_empty() { c.thumb.clone() } else { p.thumb },
             art: p.art,
             dur_ns: (p.ends - p.begins) * 1_000_000_000,
@@ -802,7 +802,7 @@ pub(crate) fn publish_on_now(now: i64) {
         recent_ids.hash(&mut h);
         (h.finish() >> 40) as i64
     };
-    let stamp = now / 30 + i64::from(generation()) * 1_000_000_007 + recent_hash * 17_000_000_000_000;
+    let stamp = (now / 30 + i64::from(generation()) * 1_000_000_007) ^ recent_hash.wrapping_mul(17_000_000_000_000);
     if LAST.swap(stamp, Ordering::Relaxed) == stamp { return; }
     let sid = plx_plex::plex::current_server();
     // every channel's airing now, with whether it is a film (no episode, a year) or an episode
