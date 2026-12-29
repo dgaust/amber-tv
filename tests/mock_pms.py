@@ -3841,7 +3841,7 @@ class MockPms:
                     ("lineupChannel", "Limit to channel", "", chans), ("startTimeslot", "Limit to airing time", "-1", "-1:Any"),
                     ("comskipMethod", "Detect commercials", "-1", "-1:Use DVR Setting|0:Disabled|1:Detect and delete commercials|2:Detect commercials and mark for skip")]
             if kind == 2:
-                rows = [("onlyNewAirings", "Airings", "0", "0:New and Repeat Airings|1:New Airings Only")] + rows + [
+                rows = [("onlyNewAirings", "Airings", "1", "0:New and Repeat Airings|1:New Airings Only")] + rows + [
                     ("autoDeletionItemPolicyUnwatchedLibrary", "Keep", "0", "0:All episodes|5:5 latest episodes|3:3 latest episodes|1:Latest episode|-7:Episodes added in the past 7 days"),
                     ("autoDeletionItemPolicyWatchedLibrary", "Delete episodes after playing", "0", "0:Never|1:After a day|7:After a week|100:On next refresh")]
             out = [{"id": i, "label": l, "default": d, "value": (values or {}).get(i, d), "hidden": False, **({"enumValues": e} if e else {})}
@@ -3890,6 +3890,7 @@ class MockPms:
                 for rid, r in LT_RULES.items():
                     if r["guid"] not in (row["guid"], row.get("grandparentGuid")) or (rid, row["guid"]) in seen: continue
                     if r["prefs"].get("lineupChannel", "") not in ("", m["channelIdentifier"]) or m["beginsAt"] < now: continue
+                    if r["prefs"].get("onlyNewAirings") == "1" and not m.get("premiere"): continue
                     seen.add((rid, row["guid"]))
                     ops.append({"id": f"{rid}-{m['beginsAt']}", "mediaSubscriptionID": int(rid), "mediaIndex": 0, "Metadata": row})
             return j(self.container(size=len(ops), MediaGrabOperation=ops))

@@ -57,6 +57,10 @@ pub struct LiveProgramme {
     /// `record_guid`).
     #[serde(default)]
     pub episode_guid: String,
+    /// Amber: the server counts this airing as new (its `premiere` flag, which a guide's `<new/>` becomes):
+    /// what "New Airings Only" goes by.
+    #[serde(default)]
+    pub premiere: bool,
 }
 
 fn s(v: &Value, k: &str) -> String {
@@ -151,6 +155,10 @@ pub fn parse_grid(body: &[u8]) -> Vec<LiveProgramme> {
                 art,
                 record_guid: if episode { s(m, "grandparentGuid") } else { s(m, "guid") },
                 episode_guid: s(m, "guid"),
+                premiere: match media.get("premiere") {
+                    Some(Value::Bool(b)) => *b,
+                    _ => n(media, "premiere") == 1,
+                },
             });
         }
     }
@@ -700,5 +708,15 @@ mod tests {
         assert_eq!(g[0].record_guid, "tv.plex.xmltv://show/Plebs");
         assert_eq!(g[0].episode_guid, "tv.plex.xmltv://episode/Plebs/4/5");
         assert_eq!(g[1].record_guid, "tv.plex.xmltv://movie/M/1999");
+    }
+
+    #[test]
+    fn an_airing_the_server_counts_as_new_is_told_apart() {
+        let body = br#"{"MediaContainer":{"Metadata":[{"type":"episode","title":"a","guid":"g","Media":[
+            {"channelIdentifier":"c","beginsAt":10,"endsAt":20,"premiere":"1"},
+            {"channelIdentifier":"c","beginsAt":20,"endsAt":30,"premiere":true},
+            {"channelIdentifier":"c","beginsAt":30,"endsAt":40,"premiere":false},
+            {"channelIdentifier":"c","beginsAt":40,"endsAt":50}]}]}}"#;
+        assert_eq!(parse_grid(body).iter().map(|p| p.premiere).collect::<Vec<_>>(), [true, true, false, false]);
     }
 }

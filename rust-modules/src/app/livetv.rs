@@ -1141,6 +1141,7 @@ fn form_of(o: &Offer, rules: &[LiveRule], scheduled: &[LiveScheduled], channels:
         channel: p.channel.clone(),
         channel_title: channels.iter().find(|c| c.id == p.channel).map(|c| c.title.clone()).unwrap_or_default(),
         thumb: p.thumb.clone(),
+        new: p.premiere,
         scheduled: scheduled.iter().any(|x| x.begins == p.begins && (x.guid.is_empty() || x.guid == p.episode_guid)),
     }).collect();
     RecordForm { show: o.show.clone(), episode: o.episode.clone(), choices, airings }
@@ -1148,6 +1149,24 @@ fn form_of(o: &Offer, rules: &[LiveRule], scheduled: &[LiveScheduled], channels:
 
 /// How far ahead the recording page lists a show's airings.
 const AIRINGS_AHEAD: i64 = 7 * 86_400;
+
+/// Pure: the server's templates, a series starting on new AND repeat airings. PMS suggests new only, but a guide
+/// that marks nothing as new (every ErsatzTV channel's, most broadcast re-runs) then records nothing at all.
+fn our_defaults(mut templates: Vec<RecordTemplate>) -> Vec<RecordTemplate> {
+    const EPISODES: &str = "onlyNewAirings";
+    const ALL: &str = "0";
+    for t in &mut templates {
+        let Some(st) = t.settings.iter_mut().find(|st| st.id == EPISODES) else { continue };
+        st.value = ALL.into();
+        t.set(EPISODES, ALL);
+    }
+    templates
+}
+
+/// What can be recorded of `guid`, as Amber offers it. `None`: no answer.
+fn templates_of(client: &plx_plex::plex::Client, guid: &str) -> Option<Vec<RecordTemplate>> {
+    client.livetv_templates(guid).map(our_defaults)
+}
 
 /// Amber: the recording page opened: read what the server offers for the programme. Reads only.
 pub(crate) fn open_record(show: String, episode: String) {
@@ -1168,7 +1187,7 @@ pub(crate) fn open_record(show: String, episode: String) {
         }
     });
     let _ = std::thread::Builder::new().name("livetv-record".into()).spawn(move || {
-        let templates = client.livetv_templates(&guid);
+        let templates = templates_of(client, &guid);
         if templates.is_none() { plx_base::eventlog::log("livetv: no recording options from the server"); }
         let libraries = client.sections().map(|c| c.directory.into_iter().filter_map(|d| {
             matches!(d.kind.as_str(), "movie" | "show").then(|| (d.kind == "movie", d.key, d.title))
@@ -1221,7 +1240,7 @@ pub(crate) fn set_record(kind: RecKind, show: String, episode: String, title: St
     recording_job(move |client| {
         let log = |m: &str| plx_base::eventlog::log(&format!("livetv: {m}"));
         // pressed before the page's own read answered: ask now
-        let template = held.or_else(|| client.livetv_templates(&guid)?.into_iter().find(|t| rec_kind(t.kind) == kind));
+        let template = held.or_else(|| templates_of(client, &guid)?.into_iter().find(|t| rec_kind(t.kind) == kind));
         let made = template.ok_or_else(|| "the server doesn't offer it".to_owned()).and_then(|t| client.livetv_create(&chosen(t, &settings)));
         match made {
             Ok(id) => {
@@ -1328,6 +1347,19 @@ mod record_tests {
             "a setting the server did not tell is left out, and the library can no longer be chosen");
         assert_eq!(f.choices[0].options[0].value, "0", "the episode's own choice is untouched");
         assert_eq!(f.airings.iter().map(|a| a.scheduled).collect::<Vec<_>>(), [true, false], "only the airing that was lined up");
+    }
+    /// PMS starts a series on new airings only, and most channels' guides mark nothing as new: the rule records nothing.
+    #[test]
+    fn a_series_starts_on_new_and_repeats_whatever_the_server_suggests() {
+        let mut o = offer();
+        o.templates[1].settings[0].value = "1".into();
+        o.templates[1].prefs = vec![("onlyNewAirings".into(), "1".into())];
+        o.templates = super::our_defaults(o.templates);
+        assert_eq!(super::form_of(&o, &[], &[], &[]).choices[1].options[0].value, "0", "what the page shows");
+        assert_eq!(super::chosen(o.templates[1].clone(), &[]).prefs, [("onlyNewAirings".to_string(), "0".to_string())], "what is sent");
+        assert_eq!(super::chosen(o.templates[1].clone(), &[("onlyNewAirings".into(), "1".into())]).prefs, [("onlyNewAirings".to_string(), "1".to_string())],
+            "new only is still the user's to choose");
+        assert!(o.templates[0].prefs.is_empty(), "an episode's template has no such setting");
     }
     #[test]
     fn what_was_chosen_goes_into_the_request() {

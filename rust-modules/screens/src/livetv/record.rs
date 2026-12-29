@@ -70,11 +70,15 @@ pub struct RecordAiring {
     pub thumb: String,
     /// The server has lined this one up.
     pub scheduled: bool,
+    /// The server counts it as new, not a repeat.
+    pub new: bool,
 }
 
 /// The setting that is the application's, not the server's: the library a recording is saved to.
 pub const LIBRARY: &str = "library";
 const EPISODES: &str = "onlyNewAirings";
+const NONE_NEW: &str = "None of the coming episodes are marked as new, so this may not record anything. Set Episodes to \"New and repeats\" to include them.";
+const NONE_MATCH: &str = "None of the coming episodes match these options, so nothing is lined up yet.";
 const CHANNEL: &str = "lineupChannel";
 const TIMESLOT: &str = "startTimeslot";
 const EARLY: &str = "startOffsetMinutes";
@@ -442,14 +446,26 @@ impl RecordView {
         Outcome::Stay
     }
 
-    /// The show's coming airings, held to the channel and time chosen.
+    /// The show's coming airings, held to the episodes, channel and time chosen.
     fn airings<'a>(&self, model: &'a LiveTvModel) -> Vec<&'a RecordAiring> {
+        self.airings_of(model, self.offers(model, RecKind::Series).iter().any(|o| o.id == EPISODES && o.value == "1"))
+    }
+
+    fn airings_of<'a>(&self, model: &'a LiveTvModel, new_only: bool) -> Vec<&'a RecordAiring> {
         let offers = self.offers(model, RecKind::Series);
         let of = |id: &str| offers.iter().find(|o| o.id == id).map(|o| o.value.clone()).unwrap_or_default();
         let (channel, slot) = (of(CHANNEL), of(TIMESLOT).parse::<i64>().unwrap_or(-1));
         self.form(model).map_or_else(Vec::new, |f| f.airings.iter()
+            // what the server has lined up is coming, however the guide marks it
+            .filter(|a| !new_only || a.new || a.scheduled)
             .filter(|a| channel.is_empty() || a.channel == channel)
             .filter(|a| slot <= 0 || (a.begins - slot).rem_euclid(86_400) == 0).collect())
+    }
+
+    /// The show is coming up, but the options as they stand leave all of it out: what to say about that.
+    fn unmatched(&self, model: &LiveTvModel) -> Option<&'static str> {
+        if self.form(model).is_none_or(|f| f.airings.is_empty()) || !self.airings(model).is_empty() { return None; }
+        Some(if self.airings_of(model, false).is_empty() { NONE_MATCH } else { NONE_NEW })
     }
 
     /// The pointer's stops: `(code, where)`.
@@ -552,6 +568,9 @@ impl RecordView {
             let line = if self.form(model).is_none() { "Reading the options from the server\u{2026}" } else { "The server's own settings will be used." };
             text(p, line, LEFT, TILES_Y + 24.0, theme::size::LABEL, theme::TEXT_SECONDARY(), 0, 1200.0);
         }
+        if let Some(line) = self.unmatched(model).filter(|_| kind == RecKind::Series) {
+            warning(p, line, LEFT, TILES_Y + TILE_H + 56.0, RIGHT - LEFT, measure);
+        }
         let more = self.more(model);
         for (i, o) in offers.iter().take(TILES).enumerate() {
             let focused = active && self.spot == Spot::Tile(i);
@@ -611,7 +630,9 @@ impl RecordView {
     fn draw_airings(&self, p: Painter, model: &LiveTvModel, now: i64, x: f32, y: f32, w: f32, most: usize, measure: &dyn plx_machine::machine::Measure) {
         text(p, "Coming up", x, y, theme::size::BODY, theme::TEXT_PRIMARY(), 1, w);
         let list = self.airings(model);
-        if list.is_empty() {
+        if let Some(line) = self.unmatched(model) {
+            warning(p, line, x, y + 58.0, w, measure);
+        } else if list.is_empty() {
             let line = if self.form(model).is_none() { "Reading the guide\u{2026}" } else { "Nothing in the guide yet." };
             text(p, line, x, y + 58.0, theme::size::LABEL, theme::TEXT_SECONDARY(), 0, w);
         }
@@ -704,6 +725,14 @@ fn dot(p: Painter, x: f32, cy: f32, d: f32, ink: [f32; 4]) {
 }
 pub(super) fn joined(a: &str, b: &str) -> String {
     [a, b].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" \u{b7} ")
+}
+
+/// A line to notice, its sign in front; wraps under itself.
+fn warning(p: Painter, s: &str, x: f32, cy: f32, w: f32, measure: &dyn plx_machine::machine::Measure) {
+    icons::draw(p, Icon::Alert, Rect::new(x, cy - 15.0, 30.0, 30.0), theme::TEXT_PRIMARY());
+    for (i, l) in wrap(s, theme::size::LABEL, w - 50.0, 4, measure).iter().enumerate() {
+        text(p, l, x + 50.0, cy + 36.0 * i as f32, theme::size::LABEL, theme::TEXT_PRIMARY(), 0, w - 50.0);
+    }
 }
 
 fn card(p: Painter, r: Rect, title: &str, sub: &str, records: bool, focused: bool) {
@@ -939,6 +968,33 @@ mod tests {
         assert_eq!(v.airings(&m).len(), 2);
         v.edits.push((RecKind::Series, CHANNEL.into(), "c2".into()));
         assert_eq!(v.airings(&m).iter().map(|a| a.begins).collect::<Vec<_>>(), [200]);
+    }
+
+    #[test]
+    fn new_only_on_a_show_with_nothing_marked_new_says_so() {
+        let (mut v, mut m) = (view(), ready());
+        assert_eq!(v.unmatched(&m), None);
+        v.edits.push((RecKind::Series, EPISODES.into(), "1".into()));
+        assert_eq!((v.airings(&m).len(), v.unmatched(&m)), (0, Some(NONE_NEW)));
+        m.form.as_mut().unwrap().airings[1].new = true;
+        assert_eq!((v.airings(&m).len(), v.unmatched(&m)), (1, None), "one is new, and only that one is listed");
+        // lined up by the server: listed whatever the guide marks
+        let f = m.form.as_mut().unwrap();
+        (f.airings[1].new, f.airings[0].scheduled) = (false, true);
+        assert_eq!((v.airings(&m)[0].begins, v.unmatched(&m)), (100, None));
+        m.form.as_mut().unwrap().airings.clear();
+        assert_eq!(v.unmatched(&m), None, "nothing in the guide at all is not the options' doing");
+    }
+
+    #[test]
+    fn a_channel_that_does_not_show_it_says_so_and_a_recorded_series_is_told_too() {
+        let (mut v, mut m) = (view(), ready());
+        v.edits.push((RecKind::Series, CHANNEL.into(), "c9".into()));
+        assert_eq!(v.unmatched(&m), Some(NONE_MATCH));
+        m = ruled(RecKind::Series);
+        let series = &mut m.form.as_mut().unwrap().choices[1].options;
+        series.iter_mut().find(|o| o.id == EPISODES).unwrap().value = "1".into();
+        assert_eq!(view().unmatched(&m), Some(NONE_NEW));
     }
 
     #[test]

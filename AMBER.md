@@ -149,6 +149,8 @@ keepalive, the guide snapshot).
   page takes over. A rule is changed with `PUT /media/subscriptions/<id>?prefs[..]=..`, which cannot
   move it to another library. Guide and Recordings are tabs in the library pages' header row;
   Recordings lists what is coming up by day beside the rules.
+  A series starts on new and repeats, whatever PMS suggests: only a media's `premiere` flag counts as
+  new, and most guides set it on nothing. The page warns when the options leave out all that is coming.
 - **Channel order**: a colour key (wcode 486-489 on the Magic Remote) picks the focused channel up,
   Up/Down place it, OK or the key drops it. Kept in the layout file.
 - **Home rows**: Movies On Now and Shows On Now from the guide, and Recent Channels as square tiles a
