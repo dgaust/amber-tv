@@ -69,6 +69,8 @@ pub(crate) struct Link {
     pub(crate) server: Option<String>,
     pub(crate) rk: String,
     pub(crate) action: Action,
+    /// Amber: where a `play` starts, in ms; `None` where Resume would (`app::companion`).
+    pub(crate) start_ms: Option<i64>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -100,7 +102,7 @@ pub(crate) fn parse(raw: &str) -> Parsed {
         Some("play") => Action::Play,
         _ => Action::Open,
     };
-    Parsed::Link(Link { server, rk, action })
+    Parsed::Link(Link { server, rk, action, start_ms: None })
 }
 
 /// How long a link waits for its server to appear in the roster once Home is up: shared servers
@@ -161,6 +163,8 @@ pub(crate) struct LinkOut {
     /// The wait that lands the item: `(server, ratingKey, open instead of play)`. `MenuPlayAwait`
     /// is an inline driver with no effect value, so this stays an app-loop write.
     pub(crate) arm: Option<(ServerId, String, bool)>,
+    /// Where the armed play starts ([`Link::start_ms`]).
+    pub(crate) start_ms: Option<i64>,
     /// This step emitted `PlayerReq::Exit`: the link is ending playback, so a DID foreground that
     /// is being composed with it must not restore the film (`ForegroundInput::DidForegroundSuperseded`).
     pub(crate) leaves_playback: bool,
@@ -278,6 +282,7 @@ impl DeepLink {
             plx_data::stores::StoreCmd::Metadata(plx_data::stores::metadata::MetadataCmd::RequestDetail {
                 sid, rk: link.rk.clone() }),
         )));
+        out.start_ms = link.start_ms;
         out.arm = Some((sid, link.rk, link.action == Action::Open));
         out
     }
@@ -308,8 +313,7 @@ impl DeepLink {
         DeepLink(LinkState::Waiting { link, server_deadline, crossed_sign_in })
     }
 
-    /// The route rig's "settled" check.
-    #[cfg(test)]
+    /// Nothing is waiting to open.
     pub(crate) fn is_idle(&self) -> bool { matches!(self.0, LinkState::Idle) }
 
     #[cfg(test)]
@@ -372,13 +376,22 @@ pub(crate) fn link_inputs(
     session_stands: bool,
     now: u32,
 ) -> (LinkEvent, LinkEnv<'static>) {
-    let event = fold_arrivals(&plx_platform::tv::launch::take_all());
+    (fold_arrivals(&plx_platform::tv::launch::take_all()), link_env(pages, foreground, session_stands, now))
+}
+
+/// The frame's facts, without the launch slot.
+fn link_env(
+    pages: &plx_ui::dispatch::Dispatcher<AppHost>,
+    foreground: bool,
+    session_stands: bool,
+    now: u32,
+) -> LinkEnv<'static> {
     let root = match pages.nav.tabs.stack.entries.first().map(|e| &e.arg) {
         Some(AppArg::Login) => Root::Login,
         Some(AppArg::Home) => Root::Home,
         _ => Root::Other,
     };
-    (event, LinkEnv {
+    LinkEnv {
         now,
         foreground,
         root,
@@ -387,7 +400,22 @@ pub(crate) fn link_inputs(
         home_settled: super::bridge::top_settled_on(pages, &AppArg::Home),
         session_stands,
         roster: &GlobalRoster,
-    })
+    }
+}
+
+/// Amber: a title a Plex app asked for (`app::companion`), taken in as a launch link is. The window is
+/// up: commands are only read then.
+pub(crate) fn arrive(
+    pages: &mut plx_ui::dispatch::Dispatcher<AppHost>,
+    link: &mut DeepLink,
+    menu_play_await: &mut Option<super::input::MenuPlayAwait>,
+    asked: Link,
+    session_stands: bool,
+    now: u32,
+) {
+    let env = link_env(pages, true, session_stands, now);
+    let out = link.step(LinkEvent::Arrived(Parsed::Link(asked)), &env);
+    perform(out, pages, menu_play_await, now);
 }
 
 /// Hand a step's output to the executors that already exist. It makes no decisions: a structural
@@ -406,7 +434,7 @@ pub(crate) fn perform(
         }
     }
     if let Some((sid, rk, open)) = out.arm {
-        *menu_play_await = Some(super::input::MenuPlayAwait::for_link(sid, rk, open, now));
+        *menu_play_await = Some(super::input::MenuPlayAwait::for_link(sid, rk, open, out.start_ms, now));
     }
 }
 
@@ -429,7 +457,7 @@ mod tests {
     use super::*;
 
     fn link(server: Option<&str>, rk: &str, action: Action) -> Parsed {
-        Parsed::Link(Link { server: server.map(str::to_owned), rk: rk.to_owned(), action })
+        Parsed::Link(Link { server: server.map(str::to_owned), rk: rk.to_owned(), action, start_ms: None })
     }
 
     /// The cold-launch argument exactly as SAM wrote it on the television (webOS 9.2.2).
@@ -524,7 +552,7 @@ mod tests {
 
     fn waiting(server: Option<&str>, crossed: bool) -> DeepLink {
         DeepLink::waiting_for_test(
-            Link { server: server.map(str::to_owned), rk: "7".into(), action: Action::Open }, None, crossed)
+            Link { server: server.map(str::to_owned), rk: "7".into(), action: Action::Open, start_ms: None }, None, crossed)
     }
 
     #[test]
@@ -624,7 +652,7 @@ mod tests {
         let mut link = DeepLink::default();
         let mut e = env(&KNOWN);
         e.root = Root::Other;
-        let arrived = LinkEvent::Arrived(Parsed::Link(Link { server: None, rk: "9".into(), action: Action::Play }));
+        let arrived = LinkEvent::Arrived(Parsed::Link(Link { server: None, rk: "9".into(), action: Action::Play, start_ms: None }));
         let out = link.step(arrived, &e);
         assert_eq!(fx_names(&out.fx), ["log:deeplink: Play rk=9 server=current"]);
         assert!(!link.is_idle());
@@ -632,6 +660,14 @@ mod tests {
         assert_eq!(fx_names(&out.fx), ["log:deeplink: not opened (bad ratingKey)"]);
         let out = link.step(LinkEvent::Arrived(Parsed::None), &e);
         assert!(fx_names(&out.fx).is_empty() && !link.is_idle());
+    }
+
+    #[test]
+    fn link_step_the_landing_carries_where_to_start() {
+        let mut link = DeepLink::waiting_for_test(
+            Link { server: None, rk: "7".into(), action: Action::Play, start_ms: Some(0) }, None, false);
+        let out = link.step(LinkEvent::Frame, &env(&KNOWN));
+        assert!(matches!(out.arm, Some((_, ref rk, false)) if rk == "7") && out.start_ms == Some(0));
     }
 
     #[test]
@@ -661,8 +697,8 @@ mod tests {
     #[test]
     fn link_step_an_arrival_while_leaving_replaces_the_link_without_a_second_exit() {
         let mut link = DeepLink::leaving_for_test(
-            Link { server: None, rk: "7".into(), action: Action::Open }, 1_000 + LEAVE_WAIT_MS);
-        let arrived = LinkEvent::Arrived(Parsed::Link(Link { server: None, rk: "9".into(), action: Action::Play }));
+            Link { server: None, rk: "7".into(), action: Action::Open, start_ms: None }, 1_000 + LEAVE_WAIT_MS);
+        let arrived = LinkEvent::Arrived(Parsed::Link(Link { server: None, rk: "9".into(), action: Action::Play, start_ms: None }));
         let out = link.step(arrived, &standing(&KNOWN));
         assert_eq!(fx_names(&out.fx), ["log:deeplink: Play rk=9 server=current"]);
         assert!(!out.leaves_playback && link.is_leaving() && link.leaving_rk() == Some("9"));
@@ -671,7 +707,7 @@ mod tests {
     #[test]
     fn link_step_leaving_waits_while_the_session_or_the_stack_moves() {
         let mut link = DeepLink::leaving_for_test(
-            Link { server: None, rk: "7".into(), action: Action::Open }, 1_000 + LEAVE_WAIT_MS);
+            Link { server: None, rk: "7".into(), action: Action::Open, start_ms: None }, 1_000 + LEAVE_WAIT_MS);
         let mut e = env(&KNOWN);
         e.nav_pending = true;
         assert!(fx_names(&link.step(LinkEvent::Frame, &e).fx).is_empty() && link.is_leaving());
@@ -683,7 +719,7 @@ mod tests {
     #[test]
     fn link_step_leaving_returns_to_waiting_once_the_session_is_gone() {
         let mut link = DeepLink::leaving_for_test(
-            Link { server: None, rk: "7".into(), action: Action::Open }, 1_000 + LEAVE_WAIT_MS);
+            Link { server: None, rk: "7".into(), action: Action::Open, start_ms: None }, 1_000 + LEAVE_WAIT_MS);
         let out = link.step(LinkEvent::Frame, &env(&KNOWN));
         assert!(fx_names(&out.fx).is_empty() && out.arm.is_none() && !out.leaves_playback);
         assert!(!link.is_leaving() && !link.is_idle());

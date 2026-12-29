@@ -456,6 +456,26 @@ fn stream_under(
     }
 }
 
+/// Amber: POST a form to the server and answer its status; `None` when it did not answer or the
+/// credential may not ride this origin. The one request here with a body of its own, so it goes through
+/// libcurl for both schemes.
+#[track_caller]
+pub fn post_form(origin: &Origin, path: &str, headers: Vec<String>, form: &[u8], pin: Option<&ResolvePin>) -> Option<u16> {
+    let _guard =
+        plx_base::task::assert_may_block(const { &plx_base::task::BlockingLabel::new("PMS HTTP") });
+    let lines: Vec<&str> = headers.iter().map(String::as_str).collect();
+    if !credential_transport_allowed(origin, path, &lines) {
+        return None;
+    }
+    let (url, resolve) = url_and_resolve(origin, path, pin);
+    match plx_net::net::request_evidence(
+        &url, &headers, "POST", Some(form), plx_net::net::API, false, Some(64 * 1024), resolve.as_deref(),
+    ) {
+        Ok(response) => Some(response.status),
+        Err(failure) => failure.status,
+    }
+}
+
 /// The full URL of `path` on `origin`, and the `CURLOPT_RESOLVE` entry for `pin` when it is for
 /// this very origin (a pin for another host is ignored). Shared by [`tls`] and [`stream_under`].
 fn url_and_resolve(origin: &Origin, path: &str, pin: Option<&ResolvePin>) -> (String, Option<String>) {

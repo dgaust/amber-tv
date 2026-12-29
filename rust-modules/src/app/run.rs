@@ -1243,6 +1243,7 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
         // The notification feed is a live socket the OS will not keep: cancel it at the first edge
         // that says the screen is going (idempotent on the second), reopened by DID foreground.
         app.bridge.notify_suspend();
+        app.companion.suspend();
         // Revoke our borrowed SDL proxies before another frame can use them while backgrounded.
         // SDL owns their lifetime; foreground must query its current window again.
         release_borrowed_window(plx_platform::tv::window::release);
@@ -3057,12 +3058,15 @@ pub(crate) unsafe fn update(app: &mut App, fr: &mut Frame) {
         // failure, or the ceiling) says the wait is over. A title the launch asked for
         // (`deeplink`) arms the same wait once Home is up.
         let stands = link_session_stands(app);
+        let live = matches!(app.rec, super::recorder::Recplay::Off) && !app.bridge.is_controlled_replay();
+        super::companion::receive(app, live, stands, fr.now);
         super::deeplink::frame(&mut app.pages, &mut app.deeplink, &mut app.menu_play_await,
             app.window_activity.allow_present(true), stands, fr.now);
         if app.menu_play_await.is_some() {
             menu_play_tick(&mut app.player.session, &mut app.adapters.player,
                 &mut app.pages, &mut app.bridge, &mut app.menu_play_await, fr.now);
         }
+        super::companion::tell(app, fr.now);
         // Server-side view-state WRITES (Mark as Watched / Unwatched, Remove from Deck): send
         // the next queued one, land the last one's answer and kick the refresh it owes. Route-
         // unconditional for the same reason as the two pumps around it — the user can walk off
@@ -4130,6 +4134,7 @@ mod lifecycle_regression_tests {
             ptr: Pointer::IDLE,
             menu_play_await: Default::default(),
             deeplink: Default::default(),
+            companion: Default::default(),
             prev: Default::default(),
             refresh_hubs: Default::default(),
             return_hold: Default::default(),

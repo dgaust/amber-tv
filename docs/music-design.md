@@ -17,7 +17,7 @@ Goals
 Non-goals for v1
 - Editing metadata, tagging, matching, uploading, downloading/offline sync.
 - Podcasts, audiobooks, radio streaming from plex.tv (Plex's "Tidal"/online music), photos.
-- Casting *to* Amber (it is not a Plex "player" target yet). Remote control from a phone: later.
+- Casting music *to* Amber. Films and episodes can be (`docs/remote-play.md`).
 - Chromecast-style multiroom, equaliser, DSP.
 - Background play after leaving Amber (Home key). See open question Q1.
 

@@ -426,7 +426,7 @@ impl AccountClient {
     ///   PMS has been told this since issue #22, and plex.tv had not been, so an account's list
     ///   said "webOS" with no version while `/status/sessions` said "webOS 6.5.2".
     /// * **`X-Plex-Device-Vendor`** — `LG`. Not a choice this app makes; see [`identity::VENDOR`].
-    /// * **`X-Plex-Provides`** — `player`. plex.tv reports this field back per device in
+    /// * **`X-Plex-Provides`** — `client,player`. plex.tv reports this field back per device in
     ///   `/api/v2/resources` (it is what `Resource::is_server` reads on the way in), so a client
     ///   that never sends it is asking to be classified by absence.
     ///
@@ -533,6 +533,23 @@ impl AccountClient {
             plx_net::net::API, false, None, None);
         note_response_contact(url, &resp);
         resp
+    }
+
+    /// Amber: tell plex.tv that this device is a player reached through the server `machine`, so Plex's
+    /// own apps list it. `POST /devices/{id}` with a form body, as LG's Plex app sends it. A dev-token
+    /// boot against the real plex.tv has no account of its own to speak for and sends nothing.
+    pub fn register_player(&self, machine: &str) -> bool {
+        if plex_tv() == PLEX_TV && plx_base::devtrig::read("token").is_some_and(|t| !t.is_empty()) {
+            return false;
+        }
+        let url = format!("{}/devices/{}", plex_tv(), super::urlenc_str(&self.client_id));
+        let mut headers = self.headers();
+        headers.push("Content-Type: application/x-www-form-urlencoded".to_string());
+        let body = format!("_method=PUT&proxiedBy={}", super::urlenc_str(machine));
+        let resp = plx_net::net::request_evidence(&url, &headers, "POST", Some(body.as_bytes()),
+            plx_net::net::API, false, None, None);
+        note_response_contact(&url, &resp);
+        resp.is_ok_and(|r| (200..300).contains(&r.status))
     }
 
     // ---- login (PIN/QR) ----

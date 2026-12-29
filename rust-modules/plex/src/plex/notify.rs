@@ -360,7 +360,7 @@ impl NotifyEnd {
 impl Client {
     /// The identity headers the feed's request carries: who this device is, so the server groups
     /// the connection under the one device it already knows. `X-Plex-Provides` is deliberately
-    /// absent: it would announce a controllable player, and this client is not one.
+    /// absent: this connection is not how a player is reached (`companion` is).
     pub(super) fn notify_identity_headers(&self) -> Vec<String> {
         vec![
             format!("X-Plex-Client-Identifier: {}", self.client_id),
