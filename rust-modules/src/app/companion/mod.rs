@@ -87,6 +87,13 @@ fn play_state(state: PlaybackState, paused: bool) -> PlayState {
     }
 }
 
+/// The server a title asked for is on, as the launch link names one: `None` is the signed-in server.
+/// While the relaying server's id (`own`) is not learned, a name the roster does not know is taken to be it.
+fn server_of(named: Option<String>, own: &str, known: impl Fn(&str) -> bool) -> Option<String> {
+    let own_known = !own.is_empty();
+    named.filter(|id| !id.is_empty() && (own_known || known(id))).or_else(|| own_known.then(|| own.to_owned()))
+}
+
 /// What the player shows now. A channel left playing in the guide's box is not the player's.
 fn readout(app: &super::App) -> Readout {
     let ps = &app.player.session;
@@ -134,8 +141,9 @@ pub(crate) fn receive(app: &mut super::App, enabled: bool, stands: bool, now: u3
         plx_base::eventlog::log(&format!("remote: {act:?}"));
         match (request(&act), act) {
             (_, Action::PlayMedia { machine: named, rk, offset_ms, .. }) => {
+                let known = |id: &str| plx_plex::plex::id_of_machine(id).is_some();
                 let link = deeplink::Link {
-                    server: Some(named.unwrap_or_else(|| machine.clone())), rk, action: deeplink::Action::Play, start_ms: offset_ms };
+                    server: server_of(named, &machine, known), rk, action: deeplink::Action::Play, start_ms: offset_ms };
                 deeplink::arrive(&mut app.pages, &mut app.deeplink, &mut app.menu_play_await, link, stands, now);
             }
             (Some(req), _) if super::bridge::player(&app.pages).is_some() => {
@@ -183,6 +191,20 @@ mod tests {
         assert_eq!(request(&Action::SeekTo { ms: 61_000 }), Some(PlayerReq::CommitSeek(61_000_000_000)));
         assert_eq!(request(&Action::Next), Some(PlayerReq::Command(HudCommand::Next)));
         assert_eq!(request(&Action::PlayMedia { machine: None, rk: "1".into(), offset_ms: None, queue: Queue::default() }), None);
+    }
+
+    /// A stored session's server is signed in to by address and learns its id later, or never (a sign-in
+    /// with no roster). A title asked for before that must not wait for an id nothing carries.
+    #[test]
+    fn a_title_is_found_before_the_servers_id_is_learned() {
+        let of = |named: Option<&str>, own: &str| server_of(named.map(str::to_owned), own, |id| id == "friend");
+        assert_eq!(of(None, "own").as_deref(), Some("own"));
+        assert_eq!(of(Some("own"), "own").as_deref(), Some("own"));
+        assert_eq!(of(Some("late"), "own").as_deref(), Some("late"), "a share still being discovered is waited for");
+        assert_eq!(of(None, ""), None);
+        assert_eq!(of(Some("own"), ""), None);
+        assert_eq!(of(Some(""), ""), None);
+        assert_eq!(of(Some("friend"), "").as_deref(), Some("friend"));
     }
 
     /// A seek or a rebuffer while the viewer has it paused is still paused, and a failed play is over.

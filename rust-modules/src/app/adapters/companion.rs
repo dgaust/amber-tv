@@ -100,7 +100,8 @@ fn poll(
     let mut register_held: Option<Window> = None;
     while !cancel.load(Ordering::Relaxed) {
         // plex.tv is told once the server has answered: a player it lists has to be reachable.
-        let due = up && !registered && !register_held.as_ref().is_some_and(Window::is_open);
+        // It is listed by the server's id; learning one replaces the client, and with it this connection.
+        let due = up && !registered && !client.machine_id().is_empty() && !register_held.as_ref().is_some_and(Window::is_open);
         if let Some((client_id, token)) = account.filter(|_| due) {
             registered = plx_plex::plex::account::AccountClient::new(client_id, Some(token)).register_player(client.machine_id());
             plx_base::eventlog::log(if registered { "remote: listed as a player" } else { "remote: not listed as a player; trying again later" });
