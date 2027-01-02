@@ -297,7 +297,7 @@ That symbol table says nothing about whether the **panel actually rises**, thoug
 public API in every SDL2 build ever made. `textinput::available()` therefore probes at runtime rather
 than assuming.
 
-### Three traps
+### Four traps
 
 **1. The event is SHIFTED, and the vendored header lies about it.**
 
@@ -336,6 +336,24 @@ positioning.
 
 This is a real constraint on the interaction design, not a footnote: the screen must not treat
 "dismiss and raise again" as a normal gesture, because on some firmwares it is a one-way door.
+
+**4. The first raise in a process can crash inside SDL.**
+
+Read from the disassembly of the OLED's own library (webOS 4.10.2, `libSDL2-2.0.so.0.4.1`, which reports
+itself as 2.0.5), after a SIGSEGV there on 2027-01-02, going from the guide to Search with a channel playing.
+On its first call `WebOSShowScreenKeyboard` mallocs a 32-byte keyboard record and clears only part of it,
+sends `wl_display.get_registry`, then calls `wl_display_dispatch` **once**, and `wl_display_flush`. That is not
+a roundtrip: the one dispatch returns after whatever batch arrives first. If that batch is a frame callback
+or a pointer event, the `text_model_factory` in the record is still uninitialised heap, and SDL hands it to
+`wl_proxy_marshal_constructor` (the crash's `r0` was the ASCII `er 0`). A cleared record would not save it: the
+code after a missing factory uses the text model it failed to make.
+
+`textinput::start` therefore settles the display before the first raise that has focus
+(`tv::window::settle_display`): it drains the queue until two refreshes pass with nothing arriving, six
+drains at most, and logs `display: settled Quiet(n) ms=…` (or `Busy`, when a moving pointer never lets it go
+quiet). This makes the registry's answer the next thing due. It narrows the race and cannot close it, since
+the wait is SDL's. Later raises reuse the record and skip the settle. The simulator cannot show any of this:
+desktop SDL has no panel.
 
 ### On the simulator, which is a different keyboard stack entirely
 

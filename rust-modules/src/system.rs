@@ -789,9 +789,118 @@ unsafe fn update_wayland_info(ok: c_int, info: &[u8; 512]) {
         display: Some(display_present), surface: Some(surface_present) });
 }
 
+/// How [`settle`] ended, with the drains it took.
+#[cfg(any(test, not(feature = "hostsim")))]
+#[derive(Debug, PartialEq, Eq)]
+enum Settled {
+    /// A whole quiet window passed with nothing arriving.
+    Quiet(u32),
+    /// Something kept arriving (a pointer in motion, say) until the rounds ran out.
+    Busy(u32),
+    /// The display connection refused a drain.
+    Failed,
+}
+
+/// The most drains one settle makes, which bounds how long the frame thread can be held.
+#[cfg(any(test, not(feature = "hostsim")))]
+const SETTLE_ROUNDS: u32 = 6;
+
+/// Drain the display until `arrived` reports a quiet window. `drain` answers whether the connection
+/// is still good; `arrived` waits out one window and answers whether anything came in it.
+#[cfg(any(test, not(feature = "hostsim")))]
+fn settle(mut drain: impl FnMut() -> bool, mut arrived: impl FnMut() -> bool) -> Settled {
+    for round in 1..=SETTLE_ROUNDS {
+        if !drain() {
+            return Settled::Failed;
+        }
+        // The last round has no window: another wait could only find work nothing would drain.
+        if round < SETTLE_ROUNDS && !arrived() {
+            return Settled::Quiet(round);
+        }
+    }
+    Settled::Busy(SETTLE_ROUNDS)
+}
+
+/// One quiet window: two refreshes at 60 Hz, so the last presented frame's callback and buffer
+/// release both have time to land inside it.
+#[cfg(not(feature = "hostsim"))]
+const QUIET_MS: c_int = 34;
+
+/// Empty the display's event queue and wait for it to go quiet, for a caller about to let SDL take
+/// the next batch of events as an answer (`textinput`'s trap 4). Main thread only: the drains run
+/// SDL's own listeners, as `SDL_PumpEvents` would. Normally one window or two, at most
+/// `SETTLE_ROUNDS - 1` of them.
+#[cfg(not(feature = "hostsim"))]
+pub(crate) fn settle_display() {
+    let display = unsafe { G_WL_DISPLAY };
+    if display.is_null() {
+        log("display: nothing to settle, no wl_display");
+        return;
+    }
+    let (Some(roundtrip), Some(pending), Some(get_fd)) = (
+        wl_sym("wl_display_roundtrip"),
+        wl_sym("wl_display_dispatch_pending"),
+        wl_sym("wl_display_get_fd"),
+    ) else {
+        log("display: libwayland is missing an entry point, not settled");
+        return;
+    };
+    type DisplayFn = unsafe extern "C" fn(*mut c_void) -> c_int;
+    let roundtrip: DisplayFn = unsafe { std::mem::transmute(roundtrip) };
+    let pending: DisplayFn = unsafe { std::mem::transmute(pending) };
+    let get_fd: DisplayFn = unsafe { std::mem::transmute(get_fd) };
+    let fd = unsafe { get_fd(display) };
+    let began = std::time::Instant::now();
+    let end = settle(
+        || unsafe { roundtrip(display) } >= 0,
+        || {
+            let mut pfd = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+            // An interrupted wait proves nothing about quiet, so anything but a timeout is an arrival.
+            // The queue is asked as well: EGL reads this socket too, and files our events on it.
+            (unsafe { libc::poll(&mut pfd, 1, QUIET_MS) }) != 0 || unsafe { pending(display) } != 0
+        },
+    );
+    log(&format!("display: settled {end:?} ms={}", began.elapsed().as_millis()));
+}
+
+#[cfg(feature = "hostsim")]
+pub(crate) fn settle_display() {}
+
 #[cfg(test)]
 mod wayland_tests {
     use super::*;
+
+    /// Run [`settle`] over a script of quiet windows (`true` = something arrived), and count drains.
+    fn settle_over(script: &[bool]) -> (Settled, u32) {
+        let (mut windows, mut drains) = (script.iter().copied(), 0);
+        let end = settle(|| { drains += 1; true }, || windows.next().unwrap_or(false));
+        (end, drains)
+    }
+
+    /// The last frame's callback and buffer release land a refresh or two after the first drain;
+    /// each one means the queue is no longer empty, so it is drained again before the answer counts.
+    #[test]
+    fn a_settle_drains_again_for_every_late_arrival() {
+        assert_eq!(settle_over(&[]), (Settled::Quiet(1), 1));
+        assert_eq!(settle_over(&[true, true]), (Settled::Quiet(3), 3));
+    }
+
+    /// A pointer in motion never goes quiet. The wait ends anyway, on an emptied queue: every
+    /// arrival that was seen, the last included, has been drained.
+    #[test]
+    fn a_settle_gives_up_on_a_display_that_never_goes_quiet() {
+        let (end, drains) = settle_over(&[true; 64]);
+        assert_eq!(end, Settled::Busy(SETTLE_ROUNDS));
+        assert_eq!(drains, SETTLE_ROUNDS);
+    }
+
+    /// A dead connection ends the settle at once, without waiting out a window on it.
+    #[test]
+    fn a_settle_stops_at_a_failed_drain() {
+        let mut waits = 0;
+        assert_eq!(settle(|| false, || { waits += 1; true }), Settled::Failed);
+        assert_eq!(waits, 0);
+    }
 
     #[test]
     fn failed_refresh_cannot_reuse_a_previous_surface() {

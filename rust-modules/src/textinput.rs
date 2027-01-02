@@ -20,7 +20,7 @@
 //! about whether the PANEL rises, though — those are stock public API in every SDL2 build — so
 //! [`available`] probes at runtime rather than assuming.
 //!
-//! ## Three traps, all of them silent
+//! ## Four traps, three of them silent
 //!
 //! 1. **The event is shifted.** webOS inserts a `Uint32 inputSource` at `+12`, so the UTF-8 text
 //!    starts at **+16**, not the `+12` that stock SDL 2.0.4's `SDL_events.h` declares. That
@@ -38,6 +38,16 @@
 //!    reproduced on webOS 7.4). The community fix is in webosbrew's bundled SDL fork; we call the
 //!    TV's own, so we get the bug with no patch. `SDL_SetTextInputRect` is a no-op here too —
 //!    open and close, no positioning.
+//! 4. **The FIRST raise in a process can SIGSEGV inside SDL.** `WebOSShowScreenKeyboard` mallocs its
+//!    keyboard record without clearing it, asks for the registry, then waits with ONE
+//!    `wl_display_dispatch` and a flush, not a roundtrip. Any other event in that batch ends the
+//!    wait early, and the `text_model_factory` it then creates a model from is whatever the heap
+//!    held. Measured on the OLED (webOS 4.10.2) on 2027-01-02, opening Search over
+//!    Live TV: `SIGSEGV addr=0x30207265` (the ASCII `er 0`) in `wl_proxy_marshal_constructor`, and
+//!    the order of the calls is from that library's disassembly. We cannot patch SDL's wait, so
+//!    [`start`] empties the display first and lets it go quiet, which leaves the registry's answer
+//!    as the next thing to arrive. That narrows the race to an event landing in the moment of the
+//!    call; it does not close it.
 //!
 //! Everything above was re-verified before it was written, against artefacts rather than memory:
 //! `tools/fwcompat.py --lib libSDL2-2.0.so.0 --grep TextInput` (the family, on all 14 images),
@@ -90,8 +100,11 @@ use crate::app::{
 };
 #[cfg(test)]
 use host_test_sdl::{
-    SDL_GetWindowFlags, SDL_HasScreenKeyboardSupport, SDL_StartTextInput, SDL_StopTextInput,
+    settle_display, SDL_GetWindowFlags, SDL_HasScreenKeyboardSupport, SDL_StartTextInput,
+    SDL_StopTextInput,
 };
+#[cfg(not(test))]
+use plx_platform::tv::window::settle_display;
 
 /// The four SDL entry points this module calls, stubbed for the HOST TEST BINARY only.
 ///
@@ -109,17 +122,28 @@ use host_test_sdl::{
 #[allow(non_snake_case)]
 #[cfg(test)]
 mod host_test_sdl {
+    use std::cell::{Cell, RefCell};
     use std::os::raw::{c_int, c_void};
-    /// No window, so no focus bit — which makes [`super::has_focus`] answer `Some(false)` under
-    /// test, the same answer a real television gives when the panel cannot rise.
+    thread_local! {
+        /// Whether the window carries the focus bit. Off unless a test asks for it, the same answer
+        /// a real television gives when the panel cannot rise.
+        pub(super) static FOCUSED: Cell<bool> = const { Cell::new(false) };
+        /// The calls that reach the platform, in order.
+        pub(super) static CALLS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    }
     pub(super) unsafe fn SDL_GetWindowFlags(_w: *mut c_void) -> u32 {
-        0
+        if FOCUSED.get() { super::SDL_WINDOW_INPUT_FOCUS } else { 0 }
+    }
+    pub(super) fn settle_display() {
+        CALLS.with_borrow_mut(|c| c.push("settle"));
     }
     /// No panel on the host, matching what the simulator's own boot probe reports (`support=0`).
     pub(super) unsafe fn SDL_HasScreenKeyboardSupport() -> c_int {
         0
     }
-    pub(super) unsafe fn SDL_StartTextInput() {}
+    pub(super) unsafe fn SDL_StartTextInput() {
+        CALLS.with_borrow_mut(|c| c.push("start"));
+    }
     pub(super) unsafe fn SDL_StopTextInput() {}
 }
 use plx_base::eventlog::log;
@@ -170,6 +194,10 @@ thread_local! {
 /// SDL's flag starts TRUE on a desktop and FALSE on the television (again, see [`start`]), so
 /// reading it would make [`start`] a no-op on one of the two platforms.
 static mut STARTED: bool = false;
+
+/// Whether the panel has been asked for with focus, once, in this process: trap 4. Only that first
+/// request is exposed, because LG's SDL keeps the keyboard record it builds there.
+static mut RAISED: bool = false;
 
 /// The SDL window, for the focus flag alone. See [`bind`].
 static mut WIN: *mut c_void = std::ptr::null_mut();
@@ -261,6 +289,11 @@ pub(crate) fn start() {
                 None => "?".into(), // bind() was never called — a boot-order bug, not a TV fact
             }
         ));
+        // Trap 4. Without focus SDL builds no record, so that raise is not the first.
+        if !*addr_of!(RAISED) && has_focus() == Some(true) {
+            *addr_of_mut!(RAISED) = true;
+            settle_display();
+        }
         SDL_StartTextInput();
     }
 }
@@ -762,6 +795,38 @@ mod tests {
             !got.contains('\u{fffd}'),
             "the cut must not split a codepoint"
         );
+    }
+
+    /// **Trap 4: the first raise waits for a quiet display BEFORE it reaches SDL.** SDL's first raise
+    /// takes one batch of wayland events as its answer, so a stray event there is a SIGSEGV (the
+    /// OLED, 2027-01-02). Without focus SDL never builds the record, so that raise does not count as
+    /// the first; once it is built, later raises pay nothing.
+    #[test]
+    fn the_first_focused_raise_settles_the_display_before_sdl() {
+        let _g = BUF.lock().unwrap_or_else(|e| e.into_inner());
+        let raise = || {
+            host_test_sdl::CALLS.take();
+            start();
+            stop();
+            host_test_sdl::CALLS.take()
+        };
+        let mut win = 0u8;
+        unsafe {
+            *addr_of_mut!(STARTED) = false;
+            *addr_of_mut!(RAISED) = false;
+            *addr_of_mut!(WIN) = addr_of_mut!(win).cast();
+        }
+        let unfocused = raise();
+        host_test_sdl::FOCUSED.set(true);
+        let (first, second) = (raise(), raise());
+        host_test_sdl::FOCUSED.set(false);
+        unsafe {
+            *addr_of_mut!(RAISED) = false;
+            *addr_of_mut!(WIN) = std::ptr::null_mut();
+        }
+        assert_eq!(unfocused, ["start"], "no focus: SDL raises nothing, so there is nothing to guard");
+        assert_eq!(first, ["settle", "start"], "the raise that builds SDL's record must settle first");
+        assert_eq!(second, ["start"], "the record exists: a later raise must not wait again");
     }
 
     /// Commits queue in order and `drain` takes them exactly once — the caller appends them to the

@@ -41,6 +41,7 @@ static PORT: plx_platform::tv::Port = plx_platform::tv::Port {
     arm_opaque_region: crate::system::opaque_region_init,
     opaque_route: crate::system::opaque_route,
     clear_opaque_region: crate::system::clear_opaque_region,
+    settle_display: crate::system::settle_display,
     pump_bus: crate::system::ls2_pump,
     frame_probe_request: crate::system::frame_probe_request,
     frame_probe_prepare_begin: crate::system::frame_probe_prepare_begin,

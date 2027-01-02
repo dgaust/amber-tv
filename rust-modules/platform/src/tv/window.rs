@@ -36,6 +36,12 @@ pub fn clear_opaque_region() {
     (super::port().clear_opaque_region)()
 }
 
+/// Empty the display's event queue and wait, briefly and with a bound, for it to go quiet. Holds the
+/// frame thread: for a one-off before a call that cannot share the queue, never per frame.
+pub fn settle_display() {
+    (super::port().settle_display)()
+}
+
 /// Service the platform bus once; the frame loop calls this every frame.
 pub fn pump_bus() {
     (super::port().pump_bus)()
